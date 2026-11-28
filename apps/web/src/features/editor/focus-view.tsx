@@ -15,7 +15,15 @@ import {
   IconSquareRoundedPlus,
   IconTrash,
 } from '@tabler/icons-react';
-import { useRef, useState, type ComponentType, type DragEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type DragEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -543,6 +551,7 @@ const Field = ({
   onFocus,
   onBlur,
   singleLine = false,
+  inputRef,
   className,
 }: {
   readonly value: string;
@@ -551,6 +560,8 @@ const Field = ({
   readonly onFocus?: () => void;
   readonly onBlur?: () => void;
   readonly singleLine?: boolean;
+  /** The one-line field, to be focused from outside. */
+  readonly inputRef?: Ref<HTMLInputElement>;
   readonly className?: string;
 }) => {
   const props = {
@@ -565,6 +576,7 @@ const Field = ({
     return (
       <input
         {...props}
+        ref={inputRef}
         onChange={(event) => {
           onChange?.(event.target.value);
         }}
@@ -710,6 +722,18 @@ export const FocusView = ({
   const node = draft.nodes.find((candidate) => {
     return candidate.id === id;
   });
+  const summaryField = useRef<HTMLInputElement>(null);
+  /** Whether the node opened has no summary yet, as it is opened; its typing changes nothing. */
+  const opensUnsummed = node?.summary === '' && onChange !== undefined;
+  // A node opened with no summary yet is summed up first. After the text editor, which takes the
+  // focus as it is made: a child's effect runs before its parent's.
+  useEffect(() => {
+    if (opensUnsummed) {
+      summaryField.current?.focus();
+    }
+    // Only when a node is opened, not as its summary is written or its id follows it.
+    // eslint-disable-next-line react/exhaustive-deps
+  }, [opening]);
   if (node === undefined) {
     return null;
   }
@@ -913,6 +937,7 @@ export const FocusView = ({
                 // One line, so the summary keeps as high as the panel's id beside it; a longer one
                 // scrolls in the field.
                 singleLine
+                inputRef={summaryField}
                 className='text-base leading-6'
               />
             </label>
