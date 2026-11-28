@@ -14,7 +14,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import * as React from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -49,7 +49,7 @@ const remPx = (rem: number) =>
 
 /** Whether the log panel is open; a hidden one stays hidden in this browser. */
 const useLogPanel = () => {
-  const [open, setOpen] = useState(() => {
+  const [open, setOpen] = React.useState(() => {
     try {
       return localStorage.getItem(LOG_KEY) !== 'hidden';
     } catch {
@@ -74,7 +74,7 @@ const useLogPanel = () => {
 
 /** Whether the preview animates; off is remembered in this browser for the next test run. */
 const useAnimations = () => {
-  const [animated, setAnimated] = useState(() => {
+  const [animated, setAnimated] = React.useState(() => {
     try {
       return localStorage.getItem(ANIMATIONS_KEY) !== 'off';
     } catch {
@@ -107,10 +107,10 @@ const PREVIEW_WIDTH_SHARE = 0.3;
  */
 const usePreviewScale = () => {
   // Kept in state, because the page first renders only a spinner, without these elements.
-  const [page, pageRef] = useState<HTMLElement | null>(null);
-  const [block, blockRef] = useState<HTMLElement | null>(null);
-  const [scale, setScale] = useState(1);
-  useEffect(() => {
+  const [page, pageRef] = React.useState<HTMLElement | null>(null);
+  const [block, blockRef] = React.useState<HTMLElement | null>(null);
+  const [scale, setScale] = React.useState(1);
+  React.useEffect(() => {
     if (page === null || block === null) {
       return undefined;
     }
@@ -265,7 +265,13 @@ const introVisit = (intro: PlayerIntro): PlaytestVisit => ({
 });
 
 /** A tooltip over a tool; the wrapper lets it show on a disabled button too. */
-const Hint = ({ text, children }: { readonly text: string; readonly children: ReactNode }) => (
+const Hint = ({
+  text,
+  children,
+}: {
+  readonly text: string;
+  readonly children: React.ReactNode;
+}) => (
   <Tooltip>
     <TooltipTrigger asChild>
       <span className='inline-flex'>{children}</span>
@@ -288,8 +294,8 @@ const CodeEntry = ({
   /** `done` is called once the code worked; one that did not stays in the field to be fixed. */
   readonly onCode: (code: string, done: () => void) => void;
 }) => {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
+  const [open, setOpen] = React.useState(false);
+  const [text, setText] = React.useState('');
   const codes = useQuery({
     queryKey: adminKeys.codes,
     queryFn: ({ signal }) => api((client) => client.admin.codes(), { signal }),
@@ -302,7 +308,7 @@ const CodeEntry = ({
       setText('');
       setOpen(false);
     });
-  const submit = (event: FormEvent) => {
+  const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (code !== '' && !busy) {
       send(code);
@@ -389,7 +395,7 @@ export const PlaytestPage = () => {
   const [pageRef, blockRef, scale] = usePreviewScale();
   const graph = useStoryGraph();
   const [view, setView] = useGraphView();
-  const problems = useMemo(
+  const problems = React.useMemo(
     () => (graph.data === undefined ? [] : graphProblems(graph.data)),
     [graph.data],
   );
@@ -402,7 +408,7 @@ export const PlaytestPage = () => {
   const start = intro.data === undefined ? undefined : introVisit(intro.data);
 
   // The path the page opened with is replayed once; from then on the page keeps it.
-  const [opened] = useState(() => search.path ?? '');
+  const [opened] = React.useState(() => search.path ?? '');
   const replay = useQuery({
     queryKey: ['admin', 'playtest', 'replay', opened],
     queryFn: () => replayVisits(start!, opened.split('.')),
@@ -412,7 +418,7 @@ export const PlaytestPage = () => {
   });
   // Steps after the intro; undefined until the first move, while the replayed path stands.
   // The URL follows the moves (see the effect below).
-  const [moves, setMoves] = useState<readonly PlaytestVisit[]>();
+  const [moves, setMoves] = React.useState<readonly PlaytestVisit[]>();
   const visits = moves ?? (opened === '' ? [] : (replay.data ?? []));
   const path: readonly PlaytestVisit[] = start === undefined ? [] : [start, ...visits];
   const current = path.at(-1);
@@ -535,7 +541,7 @@ export const PlaytestPage = () => {
   // subpage, lands on an entry written before the last moves while the page keeps its run, and a
   // reload would then replay another path than the one shown.
   const urlPath = search.path ?? '';
-  useEffect(() => {
+  React.useEffect(() => {
     if (moves === undefined || urlPath === pathParam) {
       return;
     }

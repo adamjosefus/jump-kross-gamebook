@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import * as React from 'react';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -22,18 +22,18 @@ const readPreference = (): ThemePreference => {
   }
 };
 
-export const ThemeContext = createContext<ThemeContextValue>({
+export const ThemeContext = React.createContext<ThemeContextValue>({
   preference: 'system',
   resolved: 'light',
   setPreference: () => undefined,
 });
 
 /** Dark mode via the `dark` class on <html>, following the system unless overridden. */
-export const ThemeProvider = ({ children }: { readonly children: ReactNode }) => {
-  const [preference, setPreferenceState] = useState(readPreference);
-  const [systemDark, setSystemDark] = useState(() => query().matches);
+export const ThemeProvider = ({ children }: { readonly children: React.ReactNode }) => {
+  const [preference, setPreferenceState] = React.useState(readPreference);
+  const [systemDark, setSystemDark] = React.useState(() => query().matches);
 
-  useEffect(() => {
+  React.useEffect(() => {
     const media = query();
     const listener = () => setSystemDark(media.matches);
     media.addEventListener('change', listener);
@@ -42,7 +42,7 @@ export const ThemeProvider = ({ children }: { readonly children: ReactNode }) =>
 
   const resolved = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
 
-  useEffect(() => {
+  React.useEffect(() => {
     document.documentElement.classList.toggle('dark', resolved === 'dark');
     // The browser's bar follows the app's mode, which may differ from the system's.
     for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
@@ -66,4 +66,4 @@ export const ThemeProvider = ({ children }: { readonly children: ReactNode }) =>
   return <ThemeContext value={{ preference, resolved, setPreference }}>{children}</ThemeContext>;
 };
 
-export const useTheme = () => useContext(ThemeContext);
+export const useTheme = () => React.useContext(ThemeContext);

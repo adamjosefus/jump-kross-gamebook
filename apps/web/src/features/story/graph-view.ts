@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import * as React from 'react';
 
 /** How far apart a graph lays its cards out, chosen in its toolbar. */
 export type Spacing = 'small' | 'large' | 'larger';
@@ -92,7 +92,7 @@ export const DEFAULT_GRAPH_VIEW: GraphView = { spacing: 'small', edgeStyle: 'str
  * a change is written at once.
  */
 export const useGraphView = () => {
-  const [view, setView] = useState<GraphView>(() => ({
+  const [view, setView] = React.useState<GraphView>(() => ({
     spacing: readGraphSpacing(),
     edgeStyle: readGraphEdgeStyle(),
   }));

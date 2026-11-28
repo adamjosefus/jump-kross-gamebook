@@ -1,5 +1,5 @@
 import { IconArrowLeft } from '@tabler/icons-react';
-import type { ReactNode } from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -26,14 +26,14 @@ export const PlayerFrame = ({
   /** Where „Zpět“ leads; without it, its place has `lead` or stays empty. */
   readonly onBack?: (() => void) | undefined;
   /** Shown at the left end of the bar when there is no „Zpět“. */
-  readonly lead?: ReactNode;
+  readonly lead?: React.ReactNode;
   /** Shown at the right end of the bar. */
-  readonly aside?: ReactNode;
+  readonly aside?: React.ReactNode;
   /** The team's game time stands still here; shows the capsule with a book. */
   readonly timeStops?: boolean;
   /** Colors of the whole screen. */
   readonly className?: string | undefined;
-  readonly children: ReactNode;
+  readonly children: React.ReactNode;
 }) => (
   <div
     className={cn(

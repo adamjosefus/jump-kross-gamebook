@@ -1,7 +1,7 @@
 import type { BannedDevice, Device } from '@gamebook/api';
 import { IconBan, IconLoader2, IconLockOpen, IconLogout } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import * as React from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -50,8 +50,8 @@ const ALL_TEAMS = 'all';
  */
 export const DevicesPage = () => {
   const overview = useDevices(POLL_MS);
-  const [team, setTeam] = useState(ALL_TEAMS);
-  const [acting, setActing] = useState<{
+  const [team, setTeam] = React.useState(ALL_TEAMS);
+  const [acting, setActing] = React.useState<{
     readonly device: Device;
     readonly action: DeviceAction;
   }>();
@@ -241,8 +241,8 @@ const DeviceRow = ({
 const BansCard = ({ bans }: { readonly bans: readonly BannedDevice[] }) => {
   const queryClient = useQueryClient();
   // The ban stays set while the dialog animates out.
-  const [unbanning, setUnbanning] = useState<BannedDevice>();
-  const [open, setOpen] = useState(false);
+  const [unbanning, setUnbanning] = React.useState<BannedDevice>();
+  const [open, setOpen] = React.useState(false);
   const unban = useMutation({
     mutationFn: (ban: BannedDevice) =>
       api((client) => client.admin.unbanDevice({ params: { id: ban.id } })),

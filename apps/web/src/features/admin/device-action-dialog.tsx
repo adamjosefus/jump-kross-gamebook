@@ -1,7 +1,7 @@
 import type { Device } from '@gamebook/api';
 import { IconAlertTriangle, IconBan, IconLoader2, IconLogout } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import * as React from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -61,7 +61,7 @@ export const DeviceActionDialog = ({
   readonly onClose: () => void;
 }) => {
   const queryClient = useQueryClient();
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = React.useState('');
   const texts = TEXTS[action];
   const confirmed = typed.trim().toLocaleUpperCase('cs-CZ') === texts.word;
 

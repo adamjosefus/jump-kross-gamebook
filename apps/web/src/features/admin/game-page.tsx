@@ -1,6 +1,6 @@
 import type { TeamStatus } from '@gamebook/api';
 import { IconArrowBackUp, IconLoader2 } from '@tabler/icons-react';
-import { useState } from 'react';
+import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -34,8 +34,8 @@ export const GamePage = () => {
   const overview = useOverview();
   const startNode = useStoryGraph().data?.start;
   // The team stays set while the dialog animates out; `null` means every team.
-  const [reset, setReset] = useState<TeamStatus | null>();
-  const [resetOpen, setResetOpen] = useState(false);
+  const [reset, setReset] = React.useState<TeamStatus | null>();
+  const [resetOpen, setResetOpen] = React.useState(false);
   const openReset = (team: TeamStatus | null) => {
     setReset(team);
     setResetOpen(true);

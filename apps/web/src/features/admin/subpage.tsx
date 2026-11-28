@@ -1,6 +1,6 @@
 import { IconChevronLeft } from '@tabler/icons-react';
 import { useRouter } from '@tanstack/react-router';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 
@@ -20,7 +20,7 @@ const subscribeNarrow = (onChange: () => void) => {
 
 /** Whether the page is as narrow as a phone; follows a resize or a rotation. */
 export const useNarrow = () =>
-  useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches);
+  React.useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches);
 
 /**
  * The way back from a subpage kept in the URL. A subpage opened by a button here goes back in the
@@ -29,7 +29,7 @@ export const useNarrow = () =>
  */
 export const useSubpageBack = (close: () => void) => {
   const router = useRouter();
-  const [pushed, setPushed] = useState(false);
+  const [pushed, setPushed] = React.useState(false);
   return {
     /** Call when a button here opens the subpage. */
     opened: () => setPushed(true),
@@ -53,9 +53,9 @@ export const Subpage = ({
 }: {
   readonly title: string;
   /** Next to the title on the right, such as a spinner. */
-  readonly aside?: ReactNode;
+  readonly aside?: React.ReactNode;
   readonly onBack: () => void;
-  readonly children: ReactNode;
+  readonly children: React.ReactNode;
 }) => (
   <section className='absolute inset-0 z-10 flex animate-in flex-col bg-background fade-in slide-in-from-right-4'>
     <header className='flex items-center gap-1 border-b px-2 py-1'>

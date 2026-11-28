@@ -1,12 +1,5 @@
 import { IconArrowRight, IconChevronRight } from '@tabler/icons-react';
-import {
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from 'react';
+import * as React from 'react';
 
 import { PLAYER_BUTTON_HEIGHT } from '@/components/action-button';
 import { hapticLight, hapticStrong } from '@/lib/haptics';
@@ -17,7 +10,7 @@ const THRESHOLD = 0.9;
 
 type Stage = 'idle' | 'confirmed' | 'pending';
 
-const Label = ({ id, children }: { readonly id?: string; readonly children: ReactNode }) => (
+const Label = ({ id, children }: { readonly id?: string; readonly children: React.ReactNode }) => (
   <span
     id={id}
     data-slot='slide-button-label'
@@ -44,22 +37,22 @@ export const SlideButton = ({
   disabled = false,
   className,
 }: {
-  readonly children: ReactNode;
+  readonly children: React.ReactNode;
   readonly onConfirm: () => void;
   readonly disabled?: boolean;
   readonly className?: string;
 }) => {
-  const track = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<{
+  const track = React.useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = React.useState<{
     readonly from: number;
     readonly max: number;
     readonly offset: number;
     /** Where a pressed thumb that has not moved ends, in px, so that it is a circle. */
     readonly pressedEnd: number;
   }>();
-  const [stage, setStage] = useState<Stage>('idle');
+  const [stage, setStage] = React.useState<Stage>('idle');
   // So the click at the end comes once per arrival, not on every move past the threshold.
-  const atEnd = useRef(false);
+  const atEnd = React.useRef(false);
   // Waits for the move to start and to finish; then the thumb can return.
   if (stage === 'confirmed' && disabled) {
     setStage('pending');
@@ -77,7 +70,7 @@ export const SlideButton = ({
     onConfirm();
   };
 
-  const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+  const onPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (disabled || stage !== 'idle' || track.current === null) {
       return;
     }
@@ -90,7 +83,7 @@ export const SlideButton = ({
     hapticLight();
   };
 
-  const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+  const onPointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (drag === undefined) {
       return;
     }
@@ -117,7 +110,7 @@ export const SlideButton = ({
   };
 
   // Keyboards cannot slide; the right arrow or End is the deliberate equivalent.
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if ((event.key === 'ArrowRight' || event.key === 'End') && !disabled && stage === 'idle') {
       hapticStrong();
       confirm();
@@ -125,8 +118,8 @@ export const SlideButton = ({
   };
 
   // Screen readers read the choice's text as the button's name; the slide is only described.
-  const labelId = useId();
-  const hintId = useId();
+  const labelId = React.useId();
+  const hintId = React.useId();
   const active = drag !== undefined || stage !== 'idle';
   // Where the thumb ends, from the left edge of the track; a sliding thumb covers its border too.
   // At rest the thumb is 0.25rem from the edge and fills the track's height but 0.25rem on each side.

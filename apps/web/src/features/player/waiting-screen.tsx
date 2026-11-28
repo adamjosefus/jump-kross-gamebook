@@ -1,5 +1,5 @@
 import { GAME_CLOSED_MESSAGE, GAME_NOT_STARTED_MESSAGE } from '@gamebook/api';
-import { type ReactNode, useEffect, useRef } from 'react';
+import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -36,9 +36,9 @@ const CIRCLE = 'size-3.5';
  * the center to the edge.
  */
 const CheckPie = ({ from, at }: NextCheck) => {
-  const arc = useRef<SVGCircleElement>(null);
-  const running = useRef<Animation | null>(null);
-  useEffect(() => {
+  const arc = React.useRef<SVGCircleElement>(null);
+  const running = React.useRef<Animation | null>(null);
+  React.useEffect(() => {
     const element = arc.current;
     if (element === null) {
       return;
@@ -72,7 +72,7 @@ const CheckPie = ({ from, at }: NextCheck) => {
       { duration: remaining, easing: 'linear', fill: 'forwards' },
     );
   }, [from, at]);
-  useEffect(() => () => running.current?.cancel(), []);
+  React.useEffect(() => () => running.current?.cancel(), []);
   return (
     <svg viewBox='0 0 14 14' className={cn(CIRCLE, 'waiting-pie')}>
       <circle
@@ -108,9 +108,9 @@ export const WaitingScreen = ({
   /** Markdown, set like the story's text. */
   readonly message: string;
   /** Shown small in the top left corner, like on the first screen of the intro. */
-  readonly corner?: ReactNode;
+  readonly corner?: React.ReactNode;
   /** Shown at the right end of the bar, like the sign of a lost connection. */
-  readonly aside?: ReactNode;
+  readonly aside?: React.ReactNode;
   /** When the page asks the server again; without it, only the dots are shown. */
   readonly nextCheck?: NextCheck | undefined;
 }) => (

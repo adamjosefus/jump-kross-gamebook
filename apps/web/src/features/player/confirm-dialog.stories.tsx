@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 
@@ -7,8 +7,8 @@ import { CONFIRM_ARM_MS, ConfirmDialog } from './confirm-dialog';
 
 /** The dialog over a player screen; it opens at once and opens again from the button. */
 const Demo = ({ armMs }: { readonly armMs: number }) => {
-  const [open, setOpen] = useState(true);
-  const [answer, setAnswer] = useState<string>();
+  const [open, setOpen] = React.useState(true);
+  const [answer, setAnswer] = React.useState<string>();
   return (
     <div className='flex flex-col items-start gap-3 font-sans text-sm'>
       <Button variant='outline' onClick={() => setOpen(true)}>

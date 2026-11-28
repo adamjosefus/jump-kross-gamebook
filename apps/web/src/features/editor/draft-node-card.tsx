@@ -1,13 +1,5 @@
 import { IconAlertTriangle } from '@tabler/icons-react';
-import {
-  Fragment,
-  useRef,
-  useState,
-  type PointerEvent,
-  type ReactNode,
-  type Ref,
-  type RefObject,
-} from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -174,7 +166,7 @@ const DotPill = ({
   children,
 }: {
   readonly center: number;
-  readonly children: ReactNode;
+  readonly children: React.ReactNode;
 }) => (
   <span
     className='absolute bottom-0 z-20 flex -translate-x-1/2 translate-y-1/2 gap-px overflow-hidden rounded-full bg-card ring-1 ring-card'
@@ -215,10 +207,10 @@ export const RemoveButton = ({
   readonly onConfirm: () => void;
   /** Of the button, over its small look. */
   readonly className?: string;
-  readonly children: ReactNode;
+  readonly children: React.ReactNode;
 }) => {
-  const [open, setOpen] = useState(false);
-  const confirm = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = React.useState(false);
+  const confirm = React.useRef<HTMLButtonElement>(null);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -373,21 +365,21 @@ const ResizeHandle = ({
 }: {
   readonly sides: ResizeSides;
   readonly className: string;
-  readonly card: RefObject<HTMLDivElement | null>;
+  readonly card: React.RefObject<HTMLDivElement | null>;
   readonly size: DraftSize | undefined;
   readonly onLive: (size: DraftSize | undefined) => void;
   readonly onResize: (size: DraftSize | undefined) => void;
 }) => {
   /** Where the drag began, the card's size then, and how much the canvas is zoomed. */
-  const start = useRef<{
+  const start = React.useRef<{
     readonly pointerX: number;
     readonly pointerY: number;
     readonly width: number;
     readonly height: number;
     readonly scale: number;
   }>(undefined);
-  const live = useRef<DraftSize>(undefined);
-  const moved = (event: PointerEvent<HTMLSpanElement>): DraftSize | undefined => {
+  const live = React.useRef<DraftSize>(undefined);
+  const moved = (event: React.PointerEvent<HTMLSpanElement>): DraftSize | undefined => {
     const from = start.current;
     if (from === undefined) {
       return undefined;
@@ -484,12 +476,16 @@ export interface DraftNodeCardProps {
    * The dot of a choice, or a plus, a plain dot by default; `x` from the card's left only for the
    * plus, a choice's dot sits in its pill.
    */
-  readonly dot?: (key: DotKey, x: number | undefined, color: TagColor | undefined) => ReactNode;
+  readonly dot?: (
+    key: DotKey,
+    x: number | undefined,
+    color: TagColor | undefined,
+  ) => React.ReactNode;
   /** The node's color, of its id's tag. */
   readonly color?: TagColor;
   /** The colors of the nodes the choices lead to, of their dots, in the order of the choices. */
   readonly choiceColors?: readonly (TagColor | undefined)[];
-  readonly ref?: Ref<HTMLDivElement>;
+  readonly ref?: React.Ref<HTMLDivElement>;
   readonly className?: string;
 }
 
@@ -515,9 +511,9 @@ export const DraftNodeCard = ({
   ref,
   className,
 }: DraftNodeCardProps) => {
-  const own = useRef<HTMLDivElement>(null);
+  const own = React.useRef<HTMLDivElement>(null);
   /** The size while a handle is dragged, before it is set. */
-  const [live, setLive] = useState<DraftSize>();
+  const [live, setLive] = React.useState<DraftSize>();
   const size = live ?? node.size;
   const width = size?.width ?? CARD_WIDTH;
   const places = dotPlaces(node.choices, width, targetOrder);
@@ -679,7 +675,9 @@ export const DraftNodeCard = ({
       {places.groups.map((group) => (
         <DotPill key={group.members[0]} center={group.center}>
           {group.members.map((index) => (
-            <Fragment key={index}>{dot(index, undefined, choiceColors[index])}</Fragment>
+            <React.Fragment key={index}>
+              {dot(index, undefined, choiceColors[index])}
+            </React.Fragment>
           ))}
         </DotPill>
       ))}

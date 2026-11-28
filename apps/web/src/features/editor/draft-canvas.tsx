@@ -21,18 +21,7 @@ import {
   type Viewport,
   type XYPosition,
 } from '@xyflow/react';
-import {
-  createContext,
-  use,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type Ref,
-} from 'react';
+import * as React from 'react';
 
 import {
   AlertDialog,
@@ -133,7 +122,7 @@ type DraftFlowNode = Node<
  * What the cards need from the canvas: where to report their heights, whether to offer drags, and
  * what a card can change, its size. The cards are told apart by their flow ids.
  */
-const CardContext = createContext<{
+const CardContext = React.createContext<{
   readonly onHeight: (key: string, height: number) => void;
   readonly connectable: boolean;
   readonly editOf: ((key: string) => CardEdit) | undefined;
@@ -194,7 +183,7 @@ const DotHandle = ({
   readonly x: number | undefined;
   readonly color: TagColor | undefined;
 }) => {
-  const { connectable, onAdd, onAddInto } = use(CardContext);
+  const { connectable, onAdd, onAddInto } = React.use(CardContext);
   const key = useNodeId();
   const plus = typeof dot !== 'number';
   const onClick = dot === 'new' ? onAdd : onAddInto;
@@ -253,12 +242,12 @@ const dotOfCard = (dot: DotKey, x: number | undefined, color: TagColor | undefin
 /** A card on the canvas: it reports its height and offers its choices' dots to drag from. */
 const DraftFlowCard = ({ id, data, selected }: NodeProps<DraftFlowNode>) => {
   const far = useStore((state) => state.transform[2] < FAR_ZOOM);
-  const { onHeight, connectable, editOf } = use(CardContext);
+  const { onHeight, connectable, editOf } = React.use(CardContext);
   // Only its size changes on the canvas; the node is written in the detail.
   const edit = editOf?.(id);
-  const card = useRef<HTMLDivElement>(null);
+  const card = React.useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     const element = card.current;
     if (element === null) {
       return undefined;
@@ -278,7 +267,7 @@ const DraftFlowCard = ({ id, data, selected }: NodeProps<DraftFlowNode>) => {
 
   // With Alt held, a press anywhere on the card is a press on its bottom right plus: the drag
   // draws a choice out of this node, dropped on a node it leads there, elsewhere to a new one.
-  useEffect(() => {
+  React.useEffect(() => {
     const element = card.current;
     if (element === null || !connectable) {
       return undefined;
@@ -327,8 +316,8 @@ const DraftFlowCard = ({ id, data, selected }: NodeProps<DraftFlowNode>) => {
     data.node.size,
   ]);
   /** The dots as React Flow measured them last. */
-  const measuredDots = useRef<string>(undefined);
-  useLayoutEffect(() => {
+  const measuredDots = React.useRef<string>(undefined);
+  React.useLayoutEffect(() => {
     if (measuredDots.current === dots) {
       return;
     }
@@ -440,7 +429,7 @@ const EndRing = ({ data: { routes, difference } }: NodeProps<EndFlowNode>) => {
  * nodes to begin at. One arrow is right; none or more are a problem the editor shows.
  */
 const StartDot = () => {
-  const { connectable, onStartNew } = use(CardContext);
+  const { connectable, onStartNew } = React.use(CardContext);
   return (
     // As large as the layout made room for; the handle fills it and is the dot itself.
     <div className='relative' style={{ width: INITIAL_SIZE, height: INITIAL_SIZE }}>
@@ -470,7 +459,7 @@ const StartDot = () => {
 const nodeTypes = { draft: DraftFlowCard, initial: StartDot, final: EndRing } as const;
 
 /** Whether the edge being dragged points at a card it can be dropped on. */
-const OverCardContext = createContext(false);
+const OverCardContext = React.createContext(false);
 
 /**
  * The hint of a new node at the end of an edge being dragged, in screen pixels: its square box,
@@ -501,7 +490,7 @@ const DragLine = ({
   fromHandle,
   fromNode,
 }: ConnectionLineComponentProps) => {
-  const overCard = use(OverCardContext);
+  const overCard = React.use(OverCardContext);
   const flow = useStore((state) => state.domNode);
   const { screenToFlowPosition } = useReactFlow();
   // React Flow measures a handle's place in its box as scaled at that moment's zoom, its size
@@ -947,7 +936,7 @@ export interface DraftCanvasProps {
   readonly smoothEdges?: boolean;
   /** Keeps the zoom and the position in this browser, and starts from them. */
   readonly rememberView?: boolean;
-  readonly ref?: Ref<DraftCanvasHandle>;
+  readonly ref?: React.Ref<DraftCanvasHandle>;
   readonly className?: string;
 }
 
@@ -968,10 +957,10 @@ const Canvas = ({
   className,
 }: DraftCanvasProps) => {
   const { resolved } = useTheme();
-  const wrapper = useRef<HTMLDivElement>(null);
+  const wrapper = React.useRef<HTMLDivElement>(null);
   /** Whether Alt is held, when a drag from a card draws a choice out of it. */
-  const [altHeld, setAltHeld] = useState(false);
-  useEffect(() => {
+  const [altHeld, setAltHeld] = React.useState(false);
+  React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       setAltHeld(event.altKey);
     };
@@ -998,7 +987,7 @@ const Canvas = ({
   }, []);
   // React Flow skips every wheel over a `nowheel` field, a pinch too; this hands the pinch to the
   // pane, which zooms around the fingers, while the wheel alone still scrolls the field's text.
-  useEffect(() => {
+  React.useEffect(() => {
     const element = wrapper.current;
     const onWheel = (event: WheelEvent) => {
       const pane = element?.querySelector('.react-flow__pane') ?? null;
@@ -1025,8 +1014,8 @@ const Canvas = ({
   const store = useStoreApi();
   const canvasHeight = useStore((state) => state.height);
   const maxHeight = Math.max(200, canvasHeight - 2 * VIEWPORT_MARGIN);
-  const [heights, setHeights] = useState<ReadonlyMap<string, number>>(new Map());
-  const [laidOut, setLaidOut] = useState<{
+  const [heights, setHeights] = React.useState<ReadonlyMap<string, number>>(new Map());
+  const [laidOut, setLaidOut] = React.useState<{
     readonly key: string;
     readonly layout: BoxLayout;
     /** The nodes each card's choices lead to, in the order of its dots, by flow id. */
@@ -1036,9 +1025,9 @@ const Canvas = ({
    * The cards and edges selected, by flow id; a click selects one, Shift adds or takes away. The
    * nodes are not changed by React Flow, so it is kept here.
    */
-  const [selection, setSelection] = useState<Selection>(NO_SELECTION);
+  const [selection, setSelection] = React.useState<Selection>(NO_SELECTION);
   /** The draft the selection was last checked against; see `keptSelection`. */
-  const [selectedIn, setSelectedIn] = useState(draft);
+  const [selectedIn, setSelectedIn] = React.useState(draft);
   if (selectedIn !== draft) {
     setSelectedIn(draft);
     const kept = keptSelection(selection, selectedIn, draft);
@@ -1055,24 +1044,26 @@ const Canvas = ({
   };
 
   /** The card being brought to the middle, till when, and how close. */
-  const centering = useRef<{ readonly key: string; readonly until: number; readonly zoom: number }>(
-    undefined,
-  );
+  const centering = React.useRef<{
+    readonly key: string;
+    readonly until: number;
+    readonly zoom: number;
+  }>(undefined);
   /** A card to bring to the middle once it is laid out, e.g. one just drawn out. */
-  const pending = useRef<string>(undefined);
+  const pending = React.useRef<string>(undefined);
 
-  const keyed = useMemo(() => keyedDraft(draft), [draft]);
+  const keyed = React.useMemo(() => keyedDraft(draft), [draft]);
   /** The cards' widths, by flow id. */
-  const widths = useMemo(
+  const widths = React.useMemo(
     () => new Map(keyed.nodes.map((node) => [node.id, widthOf(node)])),
     [keyed],
   );
   /** How long the ways to each end are; measured again only when the draft changes. */
-  const routes = useMemo(
+  const routes = React.useMemo(
     () => new Map(endsOf(keyed).map((node) => [node.id, routesTo(keyed, node.id)])),
     [keyed],
   );
-  const meanCharacters = useMemo(
+  const meanCharacters = React.useMemo(
     () =>
       meanCharactersOf(
         [...routes.values()].filter((route) => {
@@ -1082,7 +1073,7 @@ const Canvas = ({
     [routes],
   );
   /** How much longer the ways to each end are than the average way, in characters. */
-  const differences = useMemo(
+  const differences = React.useMemo(
     () =>
       new Map(
         [...routes].map(([key, route]) => {
@@ -1100,7 +1091,7 @@ const Canvas = ({
     connection.inProgress ? connection.to : undefined,
   );
 
-  const onHeight = useCallback((key: string, height: number) => {
+  const onHeight = React.useCallback((key: string, height: number) => {
     setHeights((current) => {
       if (current.get(key) === height) {
         return current;
@@ -1151,15 +1142,15 @@ const Canvas = ({
   const measured = keyed.nodes.every((node) => {
     return heights.has(node.id);
   });
-  const structure = useMemo(() => structureOf(keyed, heights), [keyed, heights]);
+  const structure = React.useMemo(() => structureOf(keyed, heights), [keyed, heights]);
   /** What the layout is made of; it waits for the structure only, not for the texts. */
-  const latest = useRef({ keyed, heights });
+  const latest = React.useRef({ keyed, heights });
 
-  useEffect(() => {
+  React.useEffect(() => {
     latest.current = { keyed, heights };
   }, [keyed, heights]);
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (!measured) {
       return undefined;
     }
@@ -1179,7 +1170,7 @@ const Canvas = ({
   }, [structure, measured, spacing]);
 
   /** The card at a point of the canvas, if any: where a dragged edge points or is dropped. */
-  const keyAt = useCallback(
+  const keyAt = React.useCallback(
     (point: XYPosition) =>
       [...(laidOut?.layout.nodes ?? [])].find(([key, position]) => {
         const height = heights.get(key);
@@ -1212,15 +1203,15 @@ const Canvas = ({
    * The card pointed at last in the drag going on, where the edge is dropped; the card dragged out
    * of too, so a drop there is told from a drop on the empty canvas.
    */
-  const lastTarget = useRef<string>(undefined);
+  const lastTarget = React.useRef<string>(undefined);
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (dragging !== undefined) {
       lastTarget.current = pointed;
     }
   }, [dragging, pointed]);
 
-  const center = useCallback(
+  const center = React.useCallback(
     (key: string, zoom?: number) => {
       const position = laidOut?.layout.nodes.get(key);
       const height = heights.get(key);
@@ -1242,12 +1233,12 @@ const Canvas = ({
   );
 
   /** The layout shown before the last one, to see how far the selected card moved. */
-  const previous = useRef<BoxLayout>(undefined);
+  const previous = React.useRef<BoxLayout>(undefined);
 
   // A card that grows, as its text is written in the detail or it is resized, lays the graph anew, so
   // nothing hides under it. The view follows the selected card so it stays put on the screen, or,
   // still on its way to the middle, it is brought there anew.
-  useLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     const before = previous.current;
     const after = laidOut?.layout;
     previous.current = after;
@@ -1274,7 +1265,7 @@ const Canvas = ({
   // The first layout shows the view kept from the last time, or fits the whole draft in; later
   // ones keep the view where the author is.
   const shown = laidOut !== undefined;
-  useEffect(() => {
+  React.useEffect(() => {
     if (!shown) {
       return;
     }
@@ -1289,7 +1280,7 @@ const Canvas = ({
     void flow.fitView({ maxZoom: 1 });
   }, [shown, flow, rememberView]);
 
-  useEffect(() => {
+  React.useEffect(() => {
     const key = pending.current;
     if (key !== undefined && laidOut?.layout.nodes.has(key) === true) {
       pending.current = undefined;
@@ -1297,7 +1288,7 @@ const Canvas = ({
     }
   }, [laidOut, center, flow]);
 
-  useImperativeHandle(
+  React.useImperativeHandle(
     ref,
     () => ({
       reveal: (id) => {
@@ -1317,7 +1308,7 @@ const Canvas = ({
   );
 
   // ReactFlow's `nodes` and `edges` props take mutable arrays; the memos are never changed here.
-  const nodes = useMemo<(DraftFlowNode | InitialFlowNode | EndFlowNode)[]>(() => {
+  const nodes = React.useMemo<(DraftFlowNode | InitialFlowNode | EndFlowNode)[]>(() => {
     const position = (key: string) => laidOut?.layout.nodes.get(key) ?? { x: 0, y: 0 };
     const starts = new Set(startsOf(keyed).map((node) => node.id));
     const problems = draftProblems(keyed);
@@ -1407,7 +1398,7 @@ const Canvas = ({
     endLeaving,
   ]);
 
-  const edges = useMemo<RouteEdge[]>(() => {
+  const edges = React.useMemo<RouteEdge[]>(() => {
     const route = (id: string) => laidOut?.layout.edges.get(id);
     const plain = (id: string, source: string, target: string): RouteEdge => ({
       id,
@@ -1481,12 +1472,12 @@ const Canvas = ({
   }, [keyed, laidOut, selection, smoothEdges, endLeaving]);
 
   /** What waits for a yes to be removed: the cards and edges selected when it was asked. */
-  const [removing, setRemoving] = useState<Selection>();
+  const [removing, setRemoving] = React.useState<Selection>();
 
   /** Set when the new edge being dragged is called off, so its end changes nothing. */
-  const aborted = useRef(false);
+  const aborted = React.useRef(false);
   /** Calls off the new edge being dragged: it ends as if let go, and its end is ignored. */
-  const abortConnection = useCallback(() => {
+  const abortConnection = React.useCallback(() => {
     if (!store.getState().connection.inProgress) {
       return false;
     }
@@ -1498,7 +1489,7 @@ const Canvas = ({
   }, [store]);
 
   // A right click calls off the new edge being dragged too, and shows no menu then.
-  useEffect(() => {
+  React.useEffect(() => {
     let menuless = false;
     const onDown = (event: MouseEvent) => {
       if (event.button === 2 && abortConnection()) {
@@ -1526,7 +1517,7 @@ const Canvas = ({
   // Space opens it in the detail, ⌘⌫ or Delete asks to remove it; on the selected edge, ⌘⌫ or
   // Delete removes its choice. Only on the canvas or nowhere in particular: in a text the keys
   // write, on a button Enter and Space press it, and in a dialog they are the dialog's.
-  useEffect(() => {
+  React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && abortConnection()) {
         event.preventDefault();
@@ -1671,7 +1662,7 @@ const Canvas = ({
   }
 
   /** The yes of the removal dialog, focused when it opens, so Enter removes. */
-  const confirmRemoval = useRef<HTMLButtonElement>(null);
+  const confirmRemoval = React.useRef<HTMLButtonElement>(null);
 
   /**
    * Leads a new choice of `source`, or of a new node without one, into `target`, and brings the

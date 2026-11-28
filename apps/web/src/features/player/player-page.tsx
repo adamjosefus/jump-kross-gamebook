@@ -3,7 +3,7 @@ import { parseQr } from '@gamebook/core';
 import { IconLoader2, IconRefresh, IconWifiOff } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import * as React from 'react';
 
 import { ActionButton } from '@/components/action-button';
 import { api, errorMessage, isApiError } from '@/lib/api';
@@ -83,7 +83,7 @@ const isView = (value: unknown): value is PlayerView =>
 const OLD_READING_QUEUE = 'story-time-queue';
 
 export const PlayerPage = () => {
-  useEffect(() => {
+  React.useEffect(() => {
     try {
       localStorage.removeItem(OLD_READING_QUEUE);
     } catch {
@@ -94,8 +94,8 @@ export const PlayerPage = () => {
   const search = useSearch({ from: '/' });
   const navigate = useNavigate();
   // Login code of another team scanned mid-game; kept while the dialog animates out.
-  const [switchCode, setSwitchCode] = useState<string>();
-  const [switchOpen, setSwitchOpen] = useState(false);
+  const [switchCode, setSwitchCode] = React.useState<string>();
+  const [switchOpen, setSwitchOpen] = React.useState(false);
 
   const state = useQuery({
     queryKey: STATE_KEY,
@@ -320,7 +320,7 @@ export const PlayerPage = () => {
 
 const PAGE = 'player-page flex min-h-dvh flex-col font-story';
 
-const Centered = ({ children }: { readonly children: ReactNode }) => (
+const Centered = ({ children }: { readonly children: React.ReactNode }) => (
   <div className='flex min-h-[60dvh] flex-1 items-center justify-center'>{children}</div>
 );
 

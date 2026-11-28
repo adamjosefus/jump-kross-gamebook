@@ -1,6 +1,6 @@
 import { IconAlertTriangle, IconLoader2 } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import * as React from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -37,7 +37,7 @@ export const ResetDialog = ({
   readonly onDone?: () => void;
 }) => {
   const queryClient = useQueryClient();
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = React.useState('');
   const word = team?.name ?? RESET_ALL;
 
   const reset = useMutation({

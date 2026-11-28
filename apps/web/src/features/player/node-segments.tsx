@@ -1,6 +1,6 @@
 import type { PlayerSegment, PlayerView } from '@gamebook/api';
 import { IconArrowRight, IconFlag } from '@tabler/icons-react';
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import * as React from 'react';
 
 import { ActionButton, PLAYER_ICON_BUTTON_SIZE } from '@/components/action-button';
 import { SlideButton } from '@/components/slide-button';
@@ -20,7 +20,7 @@ type PlayerNode = NonNullable<PlayerView['node']>;
 const VisitedStoryText = ({
   visit,
   ...props
-}: ComponentProps<typeof StoryText> & { readonly visit: string }) => (
+}: React.ComponentProps<typeof StoryText> & { readonly visit: string }) => (
   <StoryText {...props} fast={useRecentVisit(visit)} />
 );
 
@@ -38,10 +38,10 @@ const ScreenButtons = ({
   children,
 }: {
   readonly shown: boolean;
-  readonly children: (enabled: boolean) => ReactNode;
+  readonly children: (enabled: boolean) => React.ReactNode;
 }) => {
-  const [enabled, setEnabled] = useState(false);
-  useEffect(() => {
+  const [enabled, setEnabled] = React.useState(false);
+  React.useEffect(() => {
     if (!shown) {
       return undefined;
     }
@@ -139,16 +139,18 @@ export const NodeSegments = ({
   /** Off, the text is all there at once. Other animations are up to the page, by CSS. */
   readonly animated?: boolean;
   /** Shown at the right end of the navigation bar. */
-  readonly aside?: ReactNode;
+  readonly aside?: React.ReactNode;
   /** Shown small in the top left corner of the first segment, where the others have „Zpět“. */
-  readonly corner?: ReactNode;
+  readonly corner?: React.ReactNode;
   /** A QR code read on the scan screen. */
   readonly onCode: (code: string) => ScanOutcome | Promise<ScanOutcome>;
   readonly onPick: (choice: { readonly index: number; readonly label: string }) => void;
 }) => {
   // A node left by scanning has one more page after its segments: the scanner.
   const count = node.segments.length + (node.scan ? 1 : 0);
-  const [paging, setPaging] = useState(() => freshPaging(node, revision, initialIndex, visitScope));
+  const [paging, setPaging] = React.useState(() =>
+    freshPaging(node, revision, initialIndex, visitScope),
+  );
   if (paging.node !== node.id || paging.revision !== revision) {
     setPaging(freshPaging(node, revision, initialIndex, visitScope));
   }

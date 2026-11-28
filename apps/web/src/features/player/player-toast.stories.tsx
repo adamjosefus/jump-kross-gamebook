@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect } from 'react';
+import * as React from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -19,7 +19,7 @@ const SAMPLES = [
  * without it they go away after the app's default time.
  */
 const Demo = ({ lasting }: { readonly lasting: boolean }) => {
-  useEffect(() => {
+  React.useEffect(() => {
     // All of them at once on opening the story.
     for (const show of SAMPLES) {
       show();

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import * as React from 'react';
 
 import type { Draft } from './draft';
 import { FocusDialog } from './focus-dialog';
@@ -8,8 +8,8 @@ import { SAMPLE_DRAFT } from './sample-draft';
 
 /** The dialog over the sample draft; the way walked and the edits are kept in the story. */
 const Walking = ({ start }: { readonly start: string }) => {
-  const [draft, setDraft] = useState<Draft>(SAMPLE_DRAFT);
-  const [trail, setTrail] = useState<FocusTrail | undefined>(startTrail(start));
+  const [draft, setDraft] = React.useState<Draft>(SAMPLE_DRAFT);
+  const [trail, setTrail] = React.useState<FocusTrail | undefined>(startTrail(start));
   return (
     <>
       <button

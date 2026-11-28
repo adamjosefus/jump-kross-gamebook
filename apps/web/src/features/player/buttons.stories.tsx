@@ -7,7 +7,7 @@ import {
   IconLoader2,
   IconRotateClockwise,
 } from '@tabler/icons-react';
-import type { ReactNode } from 'react';
+import * as React from 'react';
 
 import { ActionButton, PLAYER_ICON_BUTTON_SIZE } from '@/components/action-button';
 import { SlideButton } from '@/components/slide-button';
@@ -16,7 +16,13 @@ import { cn } from '@/lib/utils';
 
 import { THEME_PAGE } from './segment-look';
 
-const Row = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
+const Row = ({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: React.ReactNode;
+}) => (
   <div className='flex flex-col gap-2'>
     <p className='font-sans text-xs opacity-60'>{label}</p>
     {children}

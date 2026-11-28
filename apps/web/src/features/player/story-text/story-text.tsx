@@ -6,7 +6,7 @@ import {
   type RichInlineFragment,
 } from '@chenglou/pretext/rich-inline';
 import type { Theme } from '@gamebook/core';
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react';
+import * as React from 'react';
 
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -135,12 +135,12 @@ const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const useFontsLoaded = (fonts: readonly string[], sample: string) => {
   // One string for the list and the text, so the effect reruns only when they change.
   const key = `${fonts.join('\n')}\n\n${sample}`;
-  const [loaded, setLoaded] = useState<string>();
+  const [loaded, setLoaded] = React.useState<string>();
   // Bumped when the fonts arrive after the text was laid out in the fallback font.
-  const [arrived, setArrived] = useState(0);
+  const [arrived, setArrived] = React.useState(0);
   const measurable = fonts.every((font) => isMeasurable(font, sample));
   const ready = loaded === key || measurable;
-  useEffect(() => {
+  React.useEffect(() => {
     if (ready) {
       return undefined;
     }
@@ -163,7 +163,7 @@ const useFontsLoaded = (fonts: readonly string[], sample: string) => {
   }, [ready, key, fonts, sample]);
   // Laid out in the fallback font after the timeout: when the fonts do arrive, the browser swaps
   // them into the old line breaks, so the text has to be laid out again.
-  useEffect(() => {
+  React.useEffect(() => {
     if (!ready || measurable) {
       return undefined;
     }
@@ -191,9 +191,9 @@ const useFontsLoaded = (fonts: readonly string[], sample: string) => {
 
 /** Content width of the element in CSS px, rounded to the quarter pixels browsers lay out in. */
 const useWidth = () => {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState<number>();
-  useEffect(() => {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [width, setWidth] = React.useState<number>();
+  React.useEffect(() => {
     const element = ref.current;
     if (element === null) {
       return undefined;
@@ -450,7 +450,7 @@ const layOut = (prepared: readonly Prepared[], width: number) => {
 // -----------------------------------------------------------------------------------------------
 // Rendering
 
-const fontStyle = (run: RunType): CSSProperties => ({
+const fontStyle = (run: RunType): React.CSSProperties => ({
   font: run.font,
   lineHeight: 1,
   letterSpacing: run.letterSpacing,
@@ -482,9 +482,9 @@ export const StoryText = ({
 }) => {
   const { resolved } = useTheme();
   const lightOnDark = isAlwaysDark(theme) || resolved === 'dark';
-  const paragraphs = useMemo(() => paragraphsOf(content), [content]);
+  const paragraphs = React.useMemo(() => paragraphsOf(content), [content]);
   // The system's fonts (inline code) need no loading and would only wait for nothing.
-  const fonts = useMemo(
+  const fonts = React.useMemo(
     () => [
       ...new Set(
         paragraphs
@@ -501,13 +501,13 @@ export const StoryText = ({
   const { ready: loaded, arrived } = useFontsLoaded(fonts, content);
   const [ref, width] = useWidth();
 
-  const prepared = useMemo(
+  const prepared = React.useMemo(
     () => (loaded ? prepare(paragraphs, theme, lightOnDark) : undefined),
     // Measured again when the fonts arrive late (`arrived`).
     // eslint-disable-next-line react/exhaustive-deps
     [loaded, arrived, paragraphs, theme, lightOnDark],
   );
-  const layout = useMemo(
+  const layout = React.useMemo(
     () => (prepared === undefined || width === undefined ? undefined : layOut(prepared, width)),
     [prepared, width],
   );
@@ -518,9 +518,9 @@ export const StoryText = ({
     layout === undefined || layout.words === 0
       ? 0
       : revealDelay(layout.words - 1, layout.words, pace) + pace.wordFadeMs;
-  const reportRevealed = useEffectEvent(() => onRevealed?.());
+  const reportRevealed = React.useEffectEvent(() => onRevealed?.());
   const laidOut = layout !== undefined;
-  useEffect(() => {
+  React.useEffect(() => {
     if (!laidOut) {
       return undefined;
     }

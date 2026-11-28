@@ -1,6 +1,6 @@
 import { graphProblems } from '@gamebook/core';
 import { IconAlertTriangle, IconLoader2 } from '@tabler/icons-react';
-import { useMemo } from 'react';
+import * as React from 'react';
 
 import { GraphToolbar } from '@/features/story/graph-toolbar';
 import { useGraphView } from '@/features/story/graph-view';
@@ -16,7 +16,7 @@ import { useStoryGraph } from './queries';
 export const StoryPage = () => {
   const graph = useStoryGraph();
   const [view, setView] = useGraphView();
-  const problems = useMemo(
+  const problems = React.useMemo(
     () => (graph.data === undefined ? [] : graphProblems(graph.data)),
     [graph.data],
   );

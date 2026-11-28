@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -18,7 +18,7 @@ export interface QrCodeProps {
  * has no background and takes the color of the text around it.
  */
 export const QrCode = ({ value, style, plain = false, className }: QrCodeProps) => {
-  const { size, path } = useMemo(() => qrGeometry(value, style), [value, style]);
+  const { size, path } = React.useMemo(() => qrGeometry(value, style), [value, style]);
 
   return (
     <svg

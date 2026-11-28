@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import * as React from 'react';
 
 const STORAGE_KEY = 'segment-visits';
 /** How long a visited segment counts as recent. */
@@ -34,7 +34,7 @@ const recordVisit = (segment: string) => {
  * stays the same for as long as the component is mounted.
  */
 export const useRecentVisit = (segment: string) => {
-  const [recent] = useState(() => isRecent(readVisits()[segment]));
-  useEffect(() => recordVisit(segment), [segment]);
+  const [recent] = React.useState(() => isRecent(readVisits()[segment]));
+  React.useEffect(() => recordVisit(segment), [segment]);
   return recent;
 };

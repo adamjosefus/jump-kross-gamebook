@@ -1,14 +1,5 @@
 import { IconChevronDown } from '@tabler/icons-react';
-import {
-  createContext,
-  use,
-  useId,
-  useState,
-  type ComponentProps,
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-} from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -21,10 +12,10 @@ import {
 import { cn } from '@/lib/utils';
 
 /** Which of the toolbars' menus is open, by its id; one at a time. */
-const OpenMenuContext = createContext<
+const OpenMenuContext = React.createContext<
   | {
       readonly open: string | undefined;
-      readonly setOpen: Dispatch<SetStateAction<string | undefined>>;
+      readonly setOpen: React.Dispatch<React.SetStateAction<string | undefined>>;
     }
   | undefined
 >(undefined);
@@ -33,8 +24,8 @@ const OpenMenuContext = createContext<
  * Keeps one menu open at a time across all the toolbars inside, e.g. two bars over one canvas. A
  * `GraphToolbar` outside of one keeps its own menus so.
  */
-export const ToolbarMenus = ({ children }: { readonly children: ReactNode }) => {
-  const [open, setOpen] = useState<string>();
+export const ToolbarMenus = ({ children }: { readonly children: React.ReactNode }) => {
+  const [open, setOpen] = React.useState<string>();
   return <OpenMenuContext value={{ open, setOpen }}>{children}</OpenMenuContext>;
 };
 
@@ -44,8 +35,8 @@ export const ToolbarMenus = ({ children }: { readonly children: ReactNode }) => 
  * not reach the open menu's outside and would leave both open.
  */
 const useToolbarMenu = () => {
-  const id = useId();
-  const menus = use(OpenMenuContext);
+  const id = React.useId();
+  const menus = React.use(OpenMenuContext);
   // Outside any toolbar the menu keeps its own state.
   if (menus === undefined) {
     return {};
@@ -62,7 +53,7 @@ const useToolbarMenu = () => {
 };
 
 /** A dropdown menu in a `GraphToolbar`, the only one of its menus open while it is. */
-export const ToolbarMenu = ({ children }: { readonly children: ReactNode }) => {
+export const ToolbarMenu = ({ children }: { readonly children: React.ReactNode }) => {
   const menu = useToolbarMenu();
   return <DropdownMenu {...menu}>{children}</DropdownMenu>;
 };
@@ -84,10 +75,10 @@ export const FloatingBar = ({
   className,
   children,
   ...props
-}: Omit<ComponentProps<'div'>, 'className' | 'children'> & {
+}: Omit<React.ComponentProps<'div'>, 'className' | 'children'> & {
   readonly corner?: BarCorner;
   readonly className?: string;
-  readonly children: ReactNode;
+  readonly children: React.ReactNode;
 }) => (
   <div
     {...props}
@@ -117,7 +108,7 @@ export const GraphToolbar = ({
   readonly label: string;
   readonly corner?: boolean;
   readonly className?: string;
-  readonly children: ReactNode;
+  readonly children: React.ReactNode;
 }) => {
   const bar = (
     <FloatingBar
@@ -130,7 +121,7 @@ export const GraphToolbar = ({
     </FloatingBar>
   );
   // Inside `ToolbarMenus` its menus take turns with the other bars' there.
-  return use(OpenMenuContext) === undefined ? <ToolbarMenus>{bar}</ToolbarMenus> : bar;
+  return React.use(OpenMenuContext) === undefined ? <ToolbarMenus>{bar}</ToolbarMenus> : bar;
 };
 
 /** A thin line between groups of tools. */

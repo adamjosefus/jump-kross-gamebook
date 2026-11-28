@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import * as React from 'react';
 import { fn } from 'storybook/test';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -16,7 +16,7 @@ const Editing = ({
   readonly initial: Draft;
   readonly onOpen?: (id: string) => void;
 }) => {
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = React.useState(initial);
   return (
     <DraftCanvas draft={draft} onChange={setDraft} {...(onOpen === undefined ? {} : { onOpen })} />
   );

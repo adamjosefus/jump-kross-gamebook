@@ -1,7 +1,7 @@
 import type { PrintableCode } from '@gamebook/api';
 import { IconShare2, IconLoader2, IconSearch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import * as React from 'react';
 
 import { ProgressQr, QR_CARD_ACTION, TeamLoginQr } from '@/components/qr/qr-cards';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { adminKeys } from './queries';
 
 /** A card with one button in its corner, opening every export option. */
 const CodeCard = ({ entry }: { readonly entry: PrintableCode }) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = React.useState(false);
   const actions = (
     <Button
       variant='outline'
@@ -80,7 +80,7 @@ const SECTIONS = [
  * card's export button opens all export options. Printed, only the cards are left.
  */
 export const CodeList = ({ codes }: { readonly codes: readonly PrintableCode[] }) => {
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = React.useState('');
   const words = fold(filter).split(/\s+/).filter(Boolean);
   const matching = codes.filter((entry) => {
     const text = fold(`${entry.label} ${entry.code}`);

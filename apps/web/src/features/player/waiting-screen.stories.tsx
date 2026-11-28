@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { type ComponentProps, useEffect, useState } from 'react';
+import * as React from 'react';
 
 import { CLOSED_TEXT, type NextCheck, NOT_STARTED_TEXT, WaitingScreen } from './waiting-screen';
 
@@ -7,12 +7,12 @@ import { CLOSED_TEXT, type NextCheck, NOT_STARTED_TEXT, WaitingScreen } from './
 const STORY_POLL_MS = 15_000;
 
 /** The waiting screen with a pretend poll that starts over every 15 s, a third of it gone. */
-const Polling = (props: ComponentProps<typeof WaitingScreen>) => {
-  const [check, setCheck] = useState<NextCheck>(() => {
+const Polling = (props: React.ComponentProps<typeof WaitingScreen>) => {
+  const [check, setCheck] = React.useState<NextCheck>(() => {
     const now = Date.now();
     return { from: now - STORY_POLL_MS / 3, at: now + (STORY_POLL_MS * 2) / 3 };
   });
-  useEffect(() => {
+  React.useEffect(() => {
     const timer = setTimeout(() => {
       const now = Date.now();
       setCheck({ from: now, at: now + STORY_POLL_MS });

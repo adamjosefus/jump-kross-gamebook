@@ -18,7 +18,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import * as React from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -90,8 +90,8 @@ const BREAKDOWN_POLL_MS = 15_000;
 
 /** The current time, refreshed every second, so a running clock ticks between two polls. */
 const useNow = () => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -151,7 +151,7 @@ const CopyResults = ({
   readonly teams: readonly TeamStatus[];
   readonly clock: Clock;
 }) => {
-  const [copied, setCopied] = useState<'csv' | 'json'>();
+  const [copied, setCopied] = React.useState<'csv' | 'json'>();
   // Fetched ahead: a clipboard write after a request would no longer count as the user's click.
   const breakdown = useTimeBreakdown(BREAKDOWN_POLL_MS);
   const copy = async (format: 'csv' | 'json') => {
@@ -248,7 +248,7 @@ const readPanel = (stored: unknown): PanelState =>
 
 /** Which floating panels are open and pinned; remembered per browser. */
 const usePanels = () => {
-  const [value, setValue] = useState<PanelStates>(() => {
+  const [value, setValue] = React.useState<PanelStates>(() => {
     try {
       const stored: unknown = JSON.parse(localStorage.getItem(PANELS_KEY) ?? 'null');
       if (typeof stored === 'object' && stored !== null && 'teams' in stored && 'log' in stored) {
@@ -276,7 +276,7 @@ const TEAM_SORT_KEY = 'dashboard-team-sort';
 
 /** How the list of teams is ordered; remembered per browser. */
 const useTeamSort = () => {
-  const [value, setValue] = useState<TeamSort>(() => {
+  const [value, setValue] = React.useState<TeamSort>(() => {
     try {
       return readTeamSort(JSON.parse(localStorage.getItem(TEAM_SORT_KEY) ?? 'null'));
     } catch {
@@ -359,11 +359,11 @@ const FloatingPanel = ({
 }: {
   readonly title: string;
   /** The button's text next to the icon. */
-  readonly label: ReactNode;
-  readonly icon: ReactNode;
+  readonly label: React.ReactNode;
+  readonly icon: React.ReactNode;
   readonly state: PanelState;
   readonly onChange: (next: PanelState) => void;
-  readonly children: ReactNode;
+  readonly children: React.ReactNode;
 }) =>
   state.open ? (
     <aside className='pointer-events-auto flex min-h-0 w-full flex-1 animate-in flex-col rounded-lg border bg-background/80 shadow-lg backdrop-blur-md fade-in slide-in-from-right-2'>
@@ -409,7 +409,7 @@ export const DashboardPage = () => {
   const overview = useOverview(POLL_MS);
   const graph = useStoryGraph().data;
   const [view, setView] = useGraphView();
-  const [moving, setMoving] = useState<TeamStatus>();
+  const [moving, setMoving] = React.useState<TeamStatus>();
   const [panels, setPanels] = usePanels();
   const now = useNow();
   const [sort, setSort] = useTeamSort();
@@ -630,13 +630,13 @@ const MoveDialog = ({
   readonly onClose: () => void;
 }) => {
   const queryClient = useQueryClient();
-  const [node, setNode] = useState(team.node ?? graph.start ?? graph.order[0] ?? '');
-  const [resetting, setResetting] = useState(false);
-  const [clearingTime, setClearingTime] = useState(false);
-  const [typed, setTyped] = useState('');
-  const [stateText, setStateText] = useState(JSON.stringify(team.state, null, 2));
+  const [node, setNode] = React.useState(team.node ?? graph.start ?? graph.order[0] ?? '');
+  const [resetting, setResetting] = React.useState(false);
+  const [clearingTime, setClearingTime] = React.useState(false);
+  const [typed, setTyped] = React.useState('');
+  const [stateText, setStateText] = React.useState(JSON.stringify(team.state, null, 2));
   // The revision the form was filled from; the team may have moved on since.
-  const [filledFrom, setFilledFrom] = useState(team.revision);
+  const [filledFrom, setFilledFrom] = React.useState(team.revision);
   const movedSince = current !== undefined && current.revision !== filledFrom;
   const refill = () => {
     if (current === undefined) {

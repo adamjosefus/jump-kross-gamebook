@@ -7,7 +7,7 @@ import {
   IconRotate,
 } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import * as React from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -91,10 +91,10 @@ export const GameControl = ({
   const queryClient = useQueryClient();
   const phase = phaseOf(game);
   const badge = PHASE_BADGE[phase];
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = React.useState(false);
   // What the dialog asks for is fixed when it opens: a refresh of the overview meanwhile (another
   // organizer's change) must not turn „Pozastavit“ into „Pokračovat“ under the admin's cursor.
-  const [pause, setPause] = useState(phase === 'running');
+  const [pause, setPause] = React.useState(phase === 'running');
   const ask = () => {
     setPause(phase === 'running');
     setConfirming(true);

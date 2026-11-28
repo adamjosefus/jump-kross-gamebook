@@ -20,6 +20,10 @@ Nepoužívej jednopísmenné názvy proměnných, parametrů ani položek při d
 
 Typových parametrů, například `<A, E>`, se to netýká.
 
+## Import Reactu
+
+React importuj zásadně jako namespace: `import * as React from 'react'`, a používej ho s prefixem: `React.useState`, `React.useEffect`, `React.ReactNode`, `React.Ref<T>`. Nepiš pojmenované importy z `'react'` (`import { useState } from 'react'`) ani `import type { … } from 'react'`.
+
 ## Existující kód
 
 Pravidla platí pro kód, který píšeš nebo měníš. Starší kód mimo rozsah úkolu kvůli nim nepřepisuj.

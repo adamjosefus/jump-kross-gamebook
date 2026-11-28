@@ -1,6 +1,6 @@
 import { IconLoader2 } from '@tabler/icons-react';
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
-import { useEffect, useState, type ReactNode } from 'react';
+import * as React from 'react';
 
 import { PLAYER_BUTTON_HEIGHT } from '@/components/action-button';
 import { AlertDialog, AlertDialogContent } from '@/components/ui/alert-dialog';
@@ -37,16 +37,16 @@ export const ConfirmDialog = ({
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  readonly title: ReactNode;
-  readonly children: ReactNode;
-  readonly cancelLabel: ReactNode;
-  readonly confirmLabel: ReactNode;
+  readonly title: React.ReactNode;
+  readonly children: React.ReactNode;
+  readonly cancelLabel: React.ReactNode;
+  readonly confirmLabel: React.ReactNode;
   readonly onConfirm: () => void;
   readonly armMs?: number;
 }) => {
   // Every opening gets its own lock, even when the content stays mounted between them.
-  const [opening, setOpening] = useState(0);
-  const [wasOpen, setWasOpen] = useState(open);
+  const [opening, setOpening] = React.useState(0);
+  const [wasOpen, setWasOpen] = React.useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
@@ -88,13 +88,13 @@ const Buttons = ({
   onConfirm,
 }: {
   readonly armMs: number;
-  readonly cancelLabel: ReactNode;
-  readonly confirmLabel: ReactNode;
+  readonly cancelLabel: React.ReactNode;
+  readonly confirmLabel: React.ReactNode;
   readonly onConfirm: () => void;
 }) => {
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = React.useState(false);
 
-  useEffect(() => {
+  React.useEffect(() => {
     const timer = setTimeout(() => setArmed(true), armMs);
     return () => clearTimeout(timer);
   }, [armMs]);

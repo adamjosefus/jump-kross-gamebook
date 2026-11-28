@@ -15,15 +15,7 @@ import {
   IconSquareRoundedPlus,
   IconTrash,
 } from '@tabler/icons-react';
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ComponentType,
-  type DragEvent,
-  type ReactNode,
-  type Ref,
-} from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -127,7 +119,7 @@ const IdEditor = ({
   readonly color: TagColor | undefined;
   readonly onId: ((id: string) => void) | undefined;
 }) => {
-  const [typed, setTyped] = useState<string>();
+  const [typed, setTyped] = React.useState<string>();
   if (typed === undefined || onId === undefined) {
     return (
       <div className='flex items-center gap-1'>
@@ -196,7 +188,7 @@ const IdEditor = ({
 };
 
 /** Where a dragged choice lands: before the row under the pointer, or after it past its middle. */
-const dropIndex = (event: DragEvent<HTMLElement>, index: number) => {
+const dropIndex = (event: React.DragEvent<HTMLElement>, index: number) => {
   const box = event.currentTarget.getBoundingClientRect();
   return event.clientY > box.top + box.height / 2 ? index + 1 : index;
 };
@@ -222,7 +214,7 @@ const ChoiceList = ({
   readonly onOpen: (id: string) => void;
 }) => {
   /** The choice dragged now, and where it would land. */
-  const [drag, setDrag] = useState<{ readonly from: number; readonly to: number }>();
+  const [drag, setDrag] = React.useState<{ readonly from: number; readonly to: number }>();
   const sameLabel = sameLabelChoices(node.choices);
   const movable = onMove !== undefined && node.choices.length > 1;
   return (
@@ -429,7 +421,7 @@ const AddChoice = ({
   /** Without a target, into a new node. */
   readonly onAdd: (target: string | undefined) => void;
 }) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = React.useState(false);
   const pick = (target: string | undefined) => {
     setOpen(false);
     onAdd(target);
@@ -498,9 +490,9 @@ const Section = ({
 }: {
   readonly title: string;
   /** Shown before the title, so each part is found at a glance. */
-  readonly icon: ComponentType<{ readonly className?: string }>;
+  readonly icon: React.ComponentType<{ readonly className?: string }>;
   readonly className?: string;
-  readonly children: ReactNode;
+  readonly children: React.ReactNode;
 }) => (
   // Divided from the part above by a line across the whole panel.
   <section
@@ -561,7 +553,7 @@ const Field = ({
   readonly onBlur?: () => void;
   readonly singleLine?: boolean;
   /** The one-line field, to be focused from outside. */
-  readonly inputRef?: Ref<HTMLInputElement>;
+  readonly inputRef?: React.Ref<HTMLInputElement>;
   readonly className?: string;
 }) => {
   const props = {
@@ -716,18 +708,18 @@ export const FocusView = ({
    * entered till it is left, as the id of a new node is made from its summary. Holds the node's
    * numbered id, which comes back when the summary is emptied again.
    */
-  const following = useRef<string | undefined>(undefined);
+  const following = React.useRef<string | undefined>(undefined);
   /** The choice added last here, its text to be written first. */
-  const [added, setAdded] = useState<{ readonly id: string; readonly index: number }>();
+  const [added, setAdded] = React.useState<{ readonly id: string; readonly index: number }>();
   const node = draft.nodes.find((candidate) => {
     return candidate.id === id;
   });
-  const summaryField = useRef<HTMLInputElement>(null);
+  const summaryField = React.useRef<HTMLInputElement>(null);
   /** Whether the node opened has no summary yet, as it is opened; its typing changes nothing. */
   const opensUnsummed = node?.summary === '' && onChange !== undefined;
   // A node opened with no summary yet is summed up first. After the text editor, which takes the
   // focus as it is made: a child's effect runs before its parent's.
-  useEffect(() => {
+  React.useEffect(() => {
     if (opensUnsummed) {
       summaryField.current?.focus();
     }

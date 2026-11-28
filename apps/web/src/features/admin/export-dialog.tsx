@@ -1,6 +1,6 @@
 import type { PrintableCode } from '@gamebook/api';
 import { IconCheck, IconCopy, IconDownload, IconLoader2 } from '@tabler/icons-react';
-import { useMemo, useState } from 'react';
+import * as React from 'react';
 import { toast } from 'sonner';
 
 import { QrCode } from '@/components/qr/qr-code';
@@ -138,25 +138,25 @@ export const ExportDialog = ({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) => {
-  const [warp, setWarp] = useState(false);
-  const [view, setView] = useState(DEFAULT_ANAMORPHOSIS);
-  const [noiseOn, setNoiseOn] = useState(false);
-  const [noiseShape, setNoiseShape] = useState<NoiseShape>('square');
-  const [noiseWidth, setNoiseWidth] = useState(8);
-  const [quietZone, setQuietZone] = useState(QUIET_ZONE);
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [warp, setWarp] = React.useState(false);
+  const [view, setView] = React.useState(DEFAULT_ANAMORPHOSIS);
+  const [noiseOn, setNoiseOn] = React.useState(false);
+  const [noiseShape, setNoiseShape] = React.useState<NoiseShape>('square');
+  const [noiseWidth, setNoiseWidth] = React.useState(8);
+  const [quietZone, setQuietZone] = React.useState(QUIET_ZONE);
+  const [busy, setBusy] = React.useState(false);
+  const [copied, setCopied] = React.useState(false);
 
   // The margin can only be narrowed together with noise; a plain code keeps the standard one.
-  const style = useMemo<QrStyle | undefined>(
+  const style = React.useMemo<QrStyle | undefined>(
     () => (noiseOn ? { noise: { shape: noiseShape, width: noiseWidth }, quietZone } : undefined),
     [noiseOn, noiseShape, noiseWidth, quietZone],
   );
   const noise = style?.noise;
   // The noise reaches further from the eye than the code, so it sets how close the eye may be.
-  const extent = useMemo(() => qrExtent(entry.code, style), [entry.code, style]);
+  const extent = React.useMemo(() => qrExtent(entry.code, style), [entry.code, style]);
   const closest = safeDistance(view.angle, extent);
-  const effective = useMemo<Anamorphosis>(
+  const effective = React.useMemo<Anamorphosis>(
     () => ({
       ...view,
       angle: warp ? view.angle : 0,
@@ -165,7 +165,7 @@ export const ExportDialog = ({
     [view, warp, extent],
   );
   const modified = effective.angle > 0 || view.mirrorX || view.mirrorY;
-  const preview = useMemo(
+  const preview = React.useMemo(
     () => (modified ? warpedQr(entry.code, effective, style) : undefined),
     [entry.code, effective, modified, style],
   );

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import * as React from 'react';
 
 import type { Draft } from './draft';
 import { FocusView } from './focus-view';
@@ -13,10 +13,10 @@ const Reading = ({
   readonly start: string;
   readonly draft?: Draft;
 }) => {
-  const [draft, setDraft] = useState<Draft>(initial);
-  const [id, setId] = useState(start);
+  const [draft, setDraft] = React.useState<Draft>(initial);
+  const [id, setId] = React.useState(start);
   /** How many nodes were opened, so a rename keeps the text editor, as in the dialog. */
-  const [opening, setOpening] = useState(0);
+  const [opening, setOpening] = React.useState(0);
   return (
     <FocusView
       className='h-[calc(100vh-4rem)]'

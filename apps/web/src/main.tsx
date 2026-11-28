@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
-import { StrictMode } from 'react';
+import * as React from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { Toaster } from '@/components/ui/sonner';
@@ -25,7 +25,7 @@ const TOAST_OFFSET = {
 } as const;
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
+  <React.StrictMode>
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
@@ -34,5 +34,5 @@ createRoot(document.getElementById('root')!).render(
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
-  </StrictMode>,
+  </React.StrictMode>,
 );

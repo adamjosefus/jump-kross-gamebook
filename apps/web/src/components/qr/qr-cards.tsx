@@ -1,5 +1,5 @@
 import { IconLogin, IconQrcode } from '@tabler/icons-react';
-import type { ReactNode } from 'react';
+import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -32,7 +32,7 @@ interface QrCardProps {
    * content under them; shown on hover or keyboard focus (always on touch screens), never printed.
    * Style them with `QR_CARD_ACTION`.
    */
-  readonly actions?: ReactNode;
+  readonly actions?: React.ReactNode;
   readonly className?: string;
 }
 
@@ -52,7 +52,7 @@ const QrCard = ({
   icon,
   eyebrow,
   title,
-}: QrCardProps & QrCardText & { readonly icon: ReactNode }) => (
+}: QrCardProps & QrCardText & { readonly icon: React.ReactNode }) => (
   <figure
     className={cn(
       'group relative flex w-min break-inside-avoid flex-col gap-3 overflow-hidden rounded-xl border bg-card p-4 text-card-foreground focus-within:border-black/10 focus-within:bg-white focus-within:text-black hover:border-black/10 hover:bg-white hover:text-black print:border-2 print:border-black print:bg-white print:text-black',

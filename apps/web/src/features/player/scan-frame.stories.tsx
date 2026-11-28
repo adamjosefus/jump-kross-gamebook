@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState, type ReactNode } from 'react';
+import * as React from 'react';
 
 import { QrCode } from '@/components/qr/qr-code';
 
@@ -21,7 +21,7 @@ const CODE: readonly ScanPoint[] = [
 }));
 
 /** A stand-in for the black and white camera picture with a code in it, laid out as in the scanner. */
-const Camera = ({ children }: { readonly children: ReactNode }) => (
+const Camera = ({ children }: { readonly children: React.ReactNode }) => (
   <div className='mx-auto max-w-md'>
     <div className='relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-muted'>
       <div
@@ -92,9 +92,9 @@ const SEQUENCE: readonly Step[] = [
 ];
 
 const Sequence = () => {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = React.useState(0);
   const step = SEQUENCE[index] ?? START;
-  useEffect(() => {
+  React.useEffect(() => {
     const timer = setTimeout(() => setIndex((current) => (current + 1) % SEQUENCE.length), step.ms);
     return () => clearTimeout(timer);
   }, [step]);

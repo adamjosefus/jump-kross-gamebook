@@ -1,6 +1,6 @@
 import { IconRotateClockwise } from '@tabler/icons-react';
 import QrScanner from 'qr-scanner';
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 
@@ -170,7 +170,7 @@ const inSquare = (video: HTMLVideoElement, point: QrScanner.Point): ScanPoint =>
  */
 const CameraSwitchIcon = ({ className }: { readonly className?: string }) => {
   // Without the characters React may put in an id, which would break `url(#…)`.
-  const mask = useId().replaceAll(/[^\w-]/g, '');
+  const mask = React.useId().replaceAll(/[^\w-]/g, '');
   return (
     <svg viewBox='0 0 24 24' className={className} aria-hidden='true'>
       <mask id={mask}>
@@ -206,15 +206,15 @@ const QrScannerView = ({
   /** Codes read meanwhile are ignored, e.g. while the last one is being sent. */
   readonly disabled?: boolean;
   /** Shown over the top of the camera. */
-  readonly header: ReactNode;
+  readonly header: React.ReactNode;
 }) => {
-  const stage = useRef<HTMLDivElement>(null);
-  const [cameraError, setCameraError] = useState<string>();
-  const scanner = useRef<QrScanner>(undefined);
-  const [camera, setCamera] = useState(chosenCamera);
+  const stage = React.useRef<HTMLDivElement>(null);
+  const [cameraError, setCameraError] = React.useState<string>();
+  const scanner = React.useRef<QrScanner>(undefined);
+  const [camera, setCamera] = React.useState(chosenCamera);
   // The switch shows only on a phone or tablet with a back and a front camera, known once one runs.
-  const [canSwitch, setCanSwitch] = useState(false);
-  const [switching, setSwitching] = useState(false);
+  const [canSwitch, setCanSwitch] = React.useState(false);
+  const [switching, setSwitching] = React.useState(false);
   const switchCamera = async () => {
     const next = camera === 'environment' ? 'user' : 'environment';
     chosenCamera = next;
@@ -232,16 +232,18 @@ const QrScannerView = ({
 
   // A refused code is also held until it leaves the view: one the node does not accept would
   // otherwise be sent, and refused with a toast, every few seconds.
-  const last = useRef<{ readonly code: string; readonly at: number; readonly untilLost: boolean }>(
-    undefined,
-  );
+  const last = React.useRef<{
+    readonly code: string;
+    readonly at: number;
+    readonly untilLost: boolean;
+  }>(undefined);
   // The code waiting to be sent, where the last read code is and when it was read.
-  const [arming, setArming] = useState<string>();
-  const [corners, setCorners] = useState<readonly ScanPoint[]>();
+  const [arming, setArming] = React.useState<string>();
+  const [corners, setCorners] = React.useState<readonly ScanPoint[]>();
   // The last sent code from sending to its answer, until the scanner aims again.
-  const [answer, setAnswer] = useState<'busy' | 'accepted' | 'rejected'>();
-  const seenAt = useRef(0);
-  const emit = useEffectEvent((code: string, found: readonly ScanPoint[]) => {
+  const [answer, setAnswer] = React.useState<'busy' | 'accepted' | 'rejected'>();
+  const seenAt = React.useRef(0);
+  const emit = React.useEffectEvent((code: string, found: readonly ScanPoint[]) => {
     const now = Date.now();
     seenAt.current = now;
     setCorners(found);
@@ -258,7 +260,7 @@ const QrScannerView = ({
 
     setArming(code);
   });
-  const send = useEffectEvent(async (code: string) => {
+  const send = React.useEffectEvent(async (code: string) => {
     setArming(undefined);
     setAnswer('busy');
     const outcome = await Promise.resolve(onCode(code)).catch(() => 'rejected' as const);
@@ -269,7 +271,7 @@ const QrScannerView = ({
 
   // An exclamation mark stays a while, then the scanner aims again; a check mark stays until the
   // game moves on.
-  useEffect(() => {
+  React.useEffect(() => {
     if (answer !== 'rejected') {
       return undefined;
     }
@@ -279,7 +281,7 @@ const QrScannerView = ({
   }, [answer]);
 
   // A code not read for a while has left the view: it is not sent and the shade lets it go.
-  useEffect(() => {
+  React.useEffect(() => {
     const timer = setInterval(() => {
       if (Date.now() - seenAt.current <= LOST_MS) {
         return;
@@ -295,7 +297,7 @@ const QrScannerView = ({
   }, []);
 
   // A code held in view for `ARM_MS` is sent.
-  useEffect(() => {
+  React.useEffect(() => {
     if (arming === undefined) {
       return undefined;
     }
@@ -309,7 +311,7 @@ const QrScannerView = ({
     setArming(undefined);
   }
 
-  useEffect(() => {
+  React.useEffect(() => {
     const container = stage.current;
     if (failed || container === null) {
       return undefined;

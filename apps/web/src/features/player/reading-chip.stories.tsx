@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import * as React from 'react';
 
 import { NodeSegments } from './node-segments';
 import { ReadingChip } from './reading-chip';
 
 /** The capsule coming and going every two seconds, on a light and a dark background. */
 const Switching = () => {
-  const [reading, setReading] = useState(true);
-  useEffect(() => {
+  const [reading, setReading] = React.useState(true);
+  React.useEffect(() => {
     const timer = setInterval(() => setReading((current) => !current), 2000);
     return () => clearInterval(timer);
   }, []);

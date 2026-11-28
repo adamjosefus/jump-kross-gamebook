@@ -13,7 +13,7 @@ import {
   type NodeProps,
   type XYPosition,
 } from '@xyflow/react';
-import { useEffect, useMemo, useState } from 'react';
+import * as React from 'react';
 import Markdown from 'react-markdown';
 
 import {
@@ -391,7 +391,7 @@ const FocusView = ({
   const x = center?.x;
   const y = center?.y;
   const shift = (inset.left - inset.right) / 2;
-  useEffect(() => {
+  React.useEffect(() => {
     if (!initialized || x === undefined || y === undefined) {
       return;
     }
@@ -436,15 +436,18 @@ export const StoryGraph = ({
   className,
 }: StoryGraphProps) => {
   const { resolved } = useTheme();
-  const [laidOut, setLaidOut] = useState<{ readonly key: string; readonly layout: BoxLayout }>();
-  const [opened, setOpened] = useState<string>();
+  const [laidOut, setLaidOut] = React.useState<{
+    readonly key: string;
+    readonly layout: BoxLayout;
+  }>();
+  const [opened, setOpened] = React.useState<string>();
   const smooth = edgeStyle === 'smooth';
 
-  const structure = useMemo(
+  const structure = React.useMemo(
     () => `${grouped ? 'grouped:' : ''}${spacing}:${structureOf(graph)}`,
     [graph, grouped, spacing],
   );
-  useEffect(() => {
+  React.useEffect(() => {
     // Flipped by the cleanup so a layout finishing after the graph changed is not applied.
     let current = true;
     const cached = layouts.get(structure);
@@ -464,7 +467,7 @@ export const StoryGraph = ({
   }, [graph, structure, grouped, spacing]);
 
   // ReactFlow's `nodes` and `edges` props take mutable arrays; the memos are never changed here.
-  const nodes = useMemo<
+  const nodes = React.useMemo<
     (StoryFlowNode | InitialFlowNode | FinalFlowNode | ChapterFlowNode)[]
   >(() => {
     const position = (id: string) => laidOut?.layout.nodes.get(id) ?? { x: 0, y: 0 };
@@ -535,7 +538,7 @@ export const StoryGraph = ({
 
   // An edge to a node that does not exist (reported by `graphProblems`) is left out, like in
   // `layout`; React Flow would log an error on every render otherwise.
-  const edges = useMemo<RouteEdge[]>(
+  const edges = React.useMemo<RouteEdge[]>(
     () =>
       [
         ...graph.order.flatMap((id) =>

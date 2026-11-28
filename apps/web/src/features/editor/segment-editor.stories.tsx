@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import * as React from 'react';
 
 import type { DraftSegment } from './draft';
 import { SAMPLE_DRAFT } from './sample-draft';
@@ -8,7 +8,7 @@ import { SegmentEditor } from './segment-editor';
 
 /** The editor beside the text it holds, so what the keys do to the segments can be seen. */
 const WithText = ({ initial }: { readonly initial: readonly DraftSegment[] }) => {
-  const [segments, setSegments] = useState(initial);
+  const [segments, setSegments] = React.useState(initial);
   return (
     <div className='grid max-w-5xl grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-8'>
       <SegmentEditor value={segments} onChange={setSegments} autoFocus />

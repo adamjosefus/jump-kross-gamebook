@@ -1,5 +1,5 @@
 import { IconCamera, IconLoader2 } from '@tabler/icons-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import * as React from 'react';
 
 import { ActionButton } from '@/components/action-button';
 
@@ -18,10 +18,10 @@ const CAMERA_RELEASE_MS = 300;
  */
 const useCameraAccess = () => {
   // Older iPhones have no Permissions API at all; they start at `prompt` like Firefox.
-  const [state, setState] = useState<CameraAccess>(() =>
+  const [state, setState] = React.useState<CameraAccess>(() =>
     navigator.permissions === undefined ? 'prompt' : 'checking',
   );
-  useEffect(() => {
+  React.useEffect(() => {
     // The status arrives asynchronously and the query cannot be aborted, so the cleanup has to
     // flag the effect as over and the listener has to find the status it was added to.
     let status: PermissionStatus | undefined;
@@ -99,7 +99,7 @@ const TEXT: Readonly<Record<CameraAccess, string>> = {
  * the permission, and the game does not go on without it. Used before the login scan, so a team
  * finds out at the start, not at the first place.
  */
-export const CameraGate = ({ children }: { readonly children: ReactNode }) => {
+export const CameraGate = ({ children }: { readonly children: React.ReactNode }) => {
   const insecure = !window.isSecureContext || navigator.mediaDevices === undefined;
   const { state, request } = useCameraAccess();
 

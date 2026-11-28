@@ -34,7 +34,7 @@ import {
 } from '@codemirror/view';
 import { THEMES, type Theme } from '@gamebook/core';
 import { tags } from '@lezer/highlight';
-import { useEffect, useRef } from 'react';
+import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -1094,19 +1094,19 @@ export const SegmentEditor = ({
   firstThemeOutside = false,
   className,
 }: SegmentEditorProps) => {
-  const host = useRef<HTMLDivElement>(null);
+  const host = React.useRef<HTMLDivElement>(null);
   /** The segments the editor starts with; later values come in through the second effect. */
-  const initial = useRef(value);
-  const view = useRef<EditorView | null>(null);
+  const initial = React.useRef(value);
+  const view = React.useRef<EditorView | null>(null);
   /** The segments the editor holds, so an echo of its own change does not reset it. */
-  const known = useRef(JSON.stringify(value));
-  const change = useRef(onChange);
+  const known = React.useRef(JSON.stringify(value));
+  const change = React.useRef(onChange);
 
-  useEffect(() => {
+  React.useEffect(() => {
     change.current = onChange;
   }, [onChange]);
 
-  useEffect(() => {
+  React.useEffect(() => {
     const text = segmentsToDoc(initial.current);
     known.current = JSON.stringify(initial.current);
     const created = new EditorView({
@@ -1158,7 +1158,7 @@ export const SegmentEditor = ({
     };
   }, [autoFocus, readOnly, themes, firstThemeOutside]);
 
-  useEffect(() => {
+  React.useEffect(() => {
     const current = view.current;
     const json = JSON.stringify(value);
     if (current === null || json === known.current) {

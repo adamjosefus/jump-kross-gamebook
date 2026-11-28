@@ -9,7 +9,7 @@ import {
   IconFileText,
   IconSchema,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -197,12 +197,12 @@ const Editor = ({
   readonly onOpen: () => void;
   readonly onSaveAs: (draft: Draft) => void;
 }) => {
-  const [history, dispatch] = useReducer(historyReducer, file.draft, startHistory);
+  const [history, dispatch] = React.useReducer(historyReducer, file.draft, startHistory);
   /** The nodes walked in the focus dialog; closed without one. */
-  const [trail, setTrail] = useState<FocusTrail>();
+  const [trail, setTrail] = React.useState<FocusTrail>();
   const draft = history.present;
   // What another program wrote into the file is one step of the history, with its own times.
-  const load = useCallback((loaded: Draft) => {
+  const load = React.useCallback((loaded: Draft) => {
     dispatch({ type: 'change', draft: loaded, at: Date.now() });
   }, []);
   const saving = useDraftFile(file, draft, load);
@@ -215,12 +215,12 @@ const Editor = ({
     });
   };
 
-  const canvas = useRef<DraftCanvasHandle>(null);
+  const canvas = React.useRef<DraftCanvasHandle>(null);
   /** How far apart the cards are; kept in this browser, it is no part of the draft. */
-  const [spacing, setSpacing] = useState<Spacing>(readSpacing);
+  const [spacing, setSpacing] = React.useState<Spacing>(readSpacing);
   /** How the arrows are drawn; kept in this browser too. */
-  const [edgeStyle, setEdgeStyle] = useState<EdgeStyle>(readEdgeStyle);
-  const problems = useMemo(() => draftProblems(draft), [draft]);
+  const [edgeStyle, setEdgeStyle] = React.useState<EdgeStyle>(readEdgeStyle);
+  const problems = React.useMemo(() => draftProblems(draft), [draft]);
   const change = (next: Draft, field?: string) => {
     dispatch({
       type: 'change',
@@ -231,7 +231,7 @@ const Editor = ({
     });
   };
 
-  useEffect(() => {
+  React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) {
         return;

@@ -11,7 +11,7 @@ import {
   type Node,
   type XYPosition,
 } from '@xyflow/react';
-import { useEffect } from 'react';
+import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -62,7 +62,7 @@ export const SELECTED_OUTLINE =
  */
 export const ScreenLines = () => {
   const store = useStoreApi();
-  useEffect(() => {
+  React.useEffect(() => {
     const apply = ({ domNode, transform: [, , zoom] }: ReturnType<typeof store.getState>) => {
       domNode?.style.setProperty('--line', `${1 / zoom}px`);
       domNode?.style.setProperty('--zoom-out', `${1 / zoom}`);

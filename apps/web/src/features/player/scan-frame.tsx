@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
+import * as React from 'react';
 
 /** A point in the camera square, 0 to 1 from its top left corner. */
 export interface ScanPoint {
@@ -141,12 +141,12 @@ export const ScanFrame = ({
   /** The found code's corners, in any order around it; none while no code is in view. */
   readonly corners?: readonly ScanPoint[] | undefined;
 }) => {
-  const shade = useRef<SVGPathElement>(null);
-  const line = useRef<SVGPathElement>(null);
-  const icon = useRef<HTMLDivElement>(null);
-  const latest = useEffectEvent(() => ({ state, armMs, corners }));
+  const shade = React.useRef<SVGPathElement>(null);
+  const line = React.useRef<SVGPathElement>(null);
+  const icon = React.useRef<HTMLDivElement>(null);
+  const latest = React.useEffectEvent(() => ({ state, armMs, corners }));
 
-  useEffect(() => {
+  React.useEffect(() => {
     const shadeElement = shade.current;
     const lineElement = line.current;
     const iconElement = icon.current;

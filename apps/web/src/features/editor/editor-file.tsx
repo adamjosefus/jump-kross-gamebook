@@ -6,7 +6,7 @@ import {
   IconCopyPlus,
   IconLoader2,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -102,35 +102,35 @@ export const useDraftFile = (
   onLoad: (draft: Draft) => void,
 ): DraftFile => {
   const { handle } = file;
-  const [state, setState] = useState<SaveState>('saved');
-  const [issue, setIssue] = useState<FileIssue>();
+  const [state, setState] = React.useState<SaveState>('saved');
+  const [issue, setIssue] = React.useState<FileIssue>();
   /** The draft the file holds, as far as the editor knows. */
-  const saved = useRef(file.draft);
+  const saved = React.useRef(file.draft);
   /** What the file was like when the editor last read or wrote it. */
-  const stamp = useRef<FileStamp>(file.stamp);
+  const stamp = React.useRef<FileStamp>(file.stamp);
   /** The draft shown now, for the checks that run outside of rendering. */
-  const current = useRef(draft);
+  const current = React.useRef(draft);
   /** A draft another program wrote while the editor had a change of its own. */
-  const pending = useRef<Draft>(undefined);
+  const pending = React.useRef<Draft>(undefined);
   /** How many looks in a row found no draft in the file. */
-  const brokenLooks = useRef(0);
+  const brokenLooks = React.useRef(0);
   /** One read or write of the file at a time. */
-  const busy = useRef<Promise<void>>(Promise.resolve());
-  const issueRef = useRef(issue);
+  const busy = React.useRef<Promise<void>>(Promise.resolve());
+  const issueRef = React.useRef(issue);
   // Kept in step with what is rendered, for the checks and writes that run in between.
-  useLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     current.current = draft;
     issueRef.current = issue;
   });
-  const loadedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const loadedTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const serially = useCallback((run: () => Promise<void>) => {
+  const serially = React.useCallback((run: () => Promise<void>) => {
     const next = busy.current.then(run, run);
     busy.current = next.catch(() => {});
     return next;
   }, []);
 
-  const showLoaded = useCallback(() => {
+  const showLoaded = React.useCallback(() => {
     setState('loaded');
     clearTimeout(loadedTimer.current);
     loadedTimer.current = setTimeout(() => {
@@ -138,7 +138,7 @@ export const useDraftFile = (
     }, LOADED_SHOWN);
   }, []);
 
-  const take = useCallback(
+  const take = React.useCallback(
     (taken: Draft) => {
       saved.current = taken;
       pending.current = undefined;
@@ -150,7 +150,7 @@ export const useDraftFile = (
   );
 
   /** Looks whether another program changed the file and acts on it. */
-  const look = useCallback(async (): Promise<LookResult> => {
+  const look = React.useCallback(async (): Promise<LookResult> => {
     const found = await handle.getFile();
     const now = stampOf(found);
     if (sameStamp(now, stamp.current)) {
@@ -186,7 +186,7 @@ export const useDraftFile = (
   }, [handle, take]);
 
   /** Writes the draft, unless another program changed the file since the editor knew it. */
-  const save = useCallback(
+  const save = React.useCallback(
     (toSave: Draft, { force = false, always = false }: SaveOptions = {}) => {
       let result: SaveResult = 'unchanged';
       return serially(async () => {
@@ -219,7 +219,7 @@ export const useDraftFile = (
   );
 
   // A change is written a moment after it is made; not while the author is to choose.
-  useEffect(() => {
+  React.useEffect(() => {
     if (draft === saved.current) {
       return undefined;
     }
@@ -238,7 +238,7 @@ export const useDraftFile = (
   }, [draft, issue, save]);
 
   // A write to a file does not outlive the page, so a page left with a change asks first.
-  useEffect(() => {
+  React.useEffect(() => {
     const leave = (event: BeforeUnloadEvent) => {
       if (current.current !== saved.current) {
         event.preventDefault();
@@ -253,7 +253,7 @@ export const useDraftFile = (
 
   // Leaving the editor for another page of the admin keeps the page, so the change waiting for
   // its moment is written as the editor goes.
-  useEffect(
+  React.useEffect(
     () => () => {
       if (current.current !== saved.current && issueRef.current === undefined) {
         void save(current.current);
@@ -264,7 +264,7 @@ export const useDraftFile = (
 
   // Changes by another program: looked for each second while the page is shown, on coming back to
   // it, and at once where the browser reports them.
-  useEffect(() => {
+  React.useEffect(() => {
     const check = () => {
       if (document.visibilityState !== 'visible') {
         return;
@@ -300,7 +300,7 @@ export const useDraftFile = (
     };
   }, [handle, look, serially]);
 
-  useEffect(
+  React.useEffect(
     () => () => {
       clearTimeout(loadedTimer.current);
     },
@@ -431,15 +431,15 @@ const failureText = (error: unknown) => {
 
 /** The file chosen, with the ways to pick or make one. */
 export const useFileChoice = () => {
-  const [file, setFile] = useState<OpenedDraft>();
+  const [file, setFile] = React.useState<OpenedDraft>();
   /** Counts the files opened, so each one gets an editor of its own. */
-  const [opened, setOpened] = useState(0);
-  const [error, setError] = useState<string>();
+  const [opened, setOpened] = React.useState(0);
+  const [error, setError] = React.useState<string>();
   /** The file open last time, offered to go on in. */
-  const [last, setLast] = useState<FileSystemFileHandle>();
-  const [checking, setChecking] = useState(true);
+  const [last, setLast] = React.useState<FileSystemFileHandle>();
+  const [checking, setChecking] = React.useState(true);
 
-  const use = useCallback((chosen: OpenedDraft | undefined) => {
+  const use = React.useCallback((chosen: OpenedDraft | undefined) => {
     if (chosen === undefined) {
       return;
     }
@@ -450,7 +450,7 @@ export const useFileChoice = () => {
     void rememberFile(chosen.handle);
   }, []);
 
-  const attempt = useCallback(
+  const attempt = React.useCallback(
     async (run: () => Promise<OpenedDraft | undefined>) => {
       try {
         use(await run());
@@ -462,7 +462,7 @@ export const useFileChoice = () => {
   );
 
   // The file open last time comes back at once when the browser still lets the editor write it.
-  useEffect(() => {
+  React.useEffect(() => {
     let left = false;
     void (async () => {
       const recalled = supportsFiles() ? await recallFile() : undefined;

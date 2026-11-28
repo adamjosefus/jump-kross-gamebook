@@ -1,7 +1,7 @@
 import { IconLoader2, IconLogout, IconMoon, IconPlayerPause, IconSun } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
-import { useEffect, useState, type FormEvent } from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,7 +35,7 @@ const APP_NAME = 'Gamebook';
  * admin restores the plain app name.
  */
 const usePageTitle = (page: string | undefined) => {
-  useEffect(() => {
+  React.useEffect(() => {
     document.title = page === undefined ? APP_NAME : `${page} | ${APP_NAME}`;
     return () => {
       document.title = APP_NAME;
@@ -156,12 +156,12 @@ export const AdminLayout = () => {
 
 const AdminLogin = () => {
   const queryClient = useQueryClient();
-  const [password, setPassword] = useState('');
+  const [password, setPassword] = React.useState('');
   const login = useMutation({
     mutationFn: () => api((client) => client.admin.login({ payload: { password } })),
     onSuccess: () => queryClient.setQueryData(adminKeys.me, true),
   });
-  const submit = (event: FormEvent) => {
+  const submit = (event: React.FormEvent) => {
     event.preventDefault();
     login.mutate();
   };

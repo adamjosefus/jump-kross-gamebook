@@ -1,5 +1,5 @@
 import { IconArrowLeft, IconX } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -36,14 +36,14 @@ export const FocusDialog = ({ draft, trail, onTrail, onChange }: FocusDialogProp
     return candidate.id === id;
   });
   /** The node shown last, still in the dialog while it closes, so its frame is not left empty. */
-  const [shown, setShown] = useState<{ readonly draft: Draft; readonly id: string }>();
+  const [shown, setShown] = React.useState<{ readonly draft: Draft; readonly id: string }>();
   if (node !== undefined && (shown?.draft !== draft || shown.id !== node.id)) {
     setShown({ draft, id: node.id });
   }
 
   // The node gone from under the trail, as by an undo of the page: the trail is left, so it does
   // not open the dialog again when the node comes back.
-  useEffect(() => {
+  React.useEffect(() => {
     if (trail !== undefined && node === undefined) {
       onTrail(undefined);
     }

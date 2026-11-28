@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import * as React from 'react';
 
 import { SlideButton } from './slide-button';
 
@@ -29,8 +29,8 @@ export const LongLabel: Story = {
 export const Disabled: Story = { args: { disabled: true } };
 
 const SendingDemo = ({ children }: { readonly children: string }) => {
-  const [busy, setBusy] = useState(false);
-  const [count, setCount] = useState(0);
+  const [busy, setBusy] = React.useState(false);
+  const [count, setCount] = React.useState(0);
   return (
     <div className='flex flex-col gap-3'>
       <SlideButton
