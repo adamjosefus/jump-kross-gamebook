@@ -206,9 +206,13 @@ const Editor = ({
     dispatch({ type: 'change', draft: loaded, at: Date.now() });
   }, []);
   const saving = useDraftFile(file, draft, load);
-  /** The file written up to the last change, then `then`. */
+  /** The file written up to the last change, then `then`; not when the author is to choose first. */
   const afterFlush = (then: () => void) => () => {
-    void saving.flush().finally(then);
+    void saving.flush().then((flushed) => {
+      if (flushed) {
+        then();
+      }
+    });
   };
 
   const canvas = useRef<DraftCanvasHandle>(null);

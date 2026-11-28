@@ -71,8 +71,23 @@ export interface DraftFile {
   readonly loadFromDisk: () => void;
   /** Writes the editor's draft over what another program left in the file. */
   readonly overwrite: () => void;
-  /** Writes what is not written yet, before another file is opened. */
-  readonly flush: () => Promise<void>;
+  /**
+   * Writes what is not written yet, before another file is opened; false when it could not, as
+   * the file changed meanwhile or holds no draft, and the author is to choose first.
+   */
+  readonly flush: () => Promise<boolean>;
+}
+
+/** What a look at the file found: nothing new, no draft, a draft taken in, or one to choose. */
+type LookResult = 'same' | 'broken' | 'loaded' | 'conflict';
+
+/** How a write ended: written, nothing to write, stopped by what a look found, or failed. */
+type SaveResult = 'written' | 'unchanged' | Exclude<LookResult, 'same'> | 'failed';
+
+/** How a write may go: past what another program wrote, and even with nothing new to write. */
+interface SaveOptions {
+  readonly force?: boolean;
+  readonly always?: boolean;
 }
 
 /**
@@ -134,12 +149,12 @@ export const useDraftFile = (
     [onLoad, showLoaded],
   );
 
-  /** Looks whether another program changed the file and acts on it; true when it did. */
-  const look = useCallback(async (): Promise<boolean> => {
+  /** Looks whether another program changed the file and acts on it. */
+  const look = useCallback(async (): Promise<LookResult> => {
     const found = await handle.getFile();
     const now = stampOf(found);
     if (sameStamp(now, stamp.current)) {
-      return false;
+      return 'same';
     }
 
     const read = draftOfText(await found.text());
@@ -155,33 +170,36 @@ export const useDraftFile = (
         setIssue('broken');
       }
 
-      return true;
+      return 'broken';
     }
 
     brokenLooks.current = 0;
     stamp.current = now;
     if (action === 'load') {
       take(read);
-      return true;
+      return 'loaded';
     }
 
     pending.current = read;
     setIssue('conflict');
-    return true;
+    return 'conflict';
   }, [handle, take]);
 
   /** Writes the draft, unless another program changed the file since the editor knew it. */
   const save = useCallback(
-    (toSave: Draft, force = false) =>
-      serially(async () => {
-        if (toSave === saved.current) {
+    (toSave: Draft, { force = false, always = false }: SaveOptions = {}) => {
+      let result: SaveResult = 'unchanged';
+      return serially(async () => {
+        if (toSave === saved.current && !always) {
           return;
         }
 
         setState('saving');
         try {
-          if (!force && (await look())) {
+          const found = force ? 'same' : await look();
+          if (found !== 'same') {
             // A change by another program came first; `look` decided what follows.
+            result = found;
             setState((now) => (now === 'saving' ? 'unsaved' : now));
             return;
           }
@@ -189,11 +207,14 @@ export const useDraftFile = (
           stamp.current = await writeDraft(handle, toSave);
           saved.current = toSave;
           brokenLooks.current = 0;
+          result = 'written';
           setState(current.current === toSave ? 'saved' : 'unsaved');
         } catch {
+          result = 'failed';
           setState('failed');
         }
-      }),
+      }).then(() => result);
+    },
     [handle, look, serially],
   );
 
@@ -229,6 +250,17 @@ export const useDraftFile = (
       window.removeEventListener('beforeunload', leave);
     };
   }, []);
+
+  // Leaving the editor for another page of the admin keeps the page, so the change waiting for
+  // its moment is written as the editor goes.
+  useEffect(
+    () => () => {
+      if (current.current !== saved.current && issueRef.current === undefined) {
+        void save(current.current);
+      }
+    },
+    [save],
+  );
 
   // Changes by another program: looked for each second while the page is shown, on coming back to
   // it, and at once where the browser reports them.
@@ -288,14 +320,23 @@ export const useDraftFile = (
       pending.current = undefined;
       brokenLooks.current = 0;
       setIssue(undefined);
+      // Written even when the editor has nothing new: the file holds something else now.
       void serially(async () => {
         stamp.current = stampOf(await handle.getFile());
-      }).then(() => save(current.current, true));
+      }).then(() => save(current.current, { force: true, always: true }));
     },
     flush: async () => {
-      if (issueRef.current === undefined) {
-        await save(current.current, true);
+      if (issueRef.current !== undefined) {
+        return false;
       }
+
+      const result = await save(current.current);
+      // The author is to see why the other file did not open, not only after more looks.
+      if (result === 'broken') {
+        setIssue('broken');
+      }
+
+      return result === 'written' || result === 'unchanged';
     },
   };
 };
@@ -379,8 +420,14 @@ export const FileIssueBar = ({
 };
 
 /** Says why something went wrong, in the author's language. */
-const failureText = (error: unknown) =>
-  error instanceof Error ? error.message : 'Soubor se nepodařilo otevřít.';
+const failureText = (error: unknown) => {
+  // The browser shows a file picker only right after a click; a slow write before it uses that up.
+  if (error instanceof DOMException && error.name === 'SecurityError') {
+    return 'Prohlížeč okno pro výběr souboru neotevřel. Klikněte prosím znovu.';
+  }
+
+  return error instanceof Error ? error.message : 'Soubor se nepodařilo otevřít.';
+};
 
 /** The file chosen, with the ways to pick or make one. */
 export const useFileChoice = () => {
@@ -433,8 +480,12 @@ export const useFileChoice = () => {
         } else if (!left) {
           setLast(recalled);
         }
-      } catch {
-        // A file moved or gone since: offered no more.
+      } catch (failure) {
+        // A file moved, gone, or being written by another program: offered again, with why.
+        if (!left) {
+          setLast(recalled);
+          setError(`Soubor ${recalled.name} se nepodařilo přečíst. ${failureText(failure)}`);
+        }
       } finally {
         if (!left) {
           setChecking(false);

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { SELECTED_OUTLINE } from '@/features/story/graph-edges';
+import type { TagColor } from '@/features/story/tag-colors';
 import { cn } from '@/lib/utils';
 
 import {
@@ -24,7 +25,6 @@ import {
   type DraftSize,
 } from './draft';
 import { SegmentEditor } from './segment-editor';
-import type { TagColor } from './tag-colors';
 
 /** The card's width; its height follows the text, up to `maxHeight`. */
 export const CARD_WIDTH = 320;

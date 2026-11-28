@@ -19,6 +19,7 @@ import { useRef, useState, type ComponentType, type DragEvent, type ReactNode } 
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { tagColor, type TagColor } from '@/features/story/tag-colors';
 import { cn } from '@/lib/utils';
 
 import {
@@ -41,7 +42,6 @@ import {
 } from './draft-edit';
 import { RemoveButton } from './draft-node-card';
 import { SegmentEditor } from './segment-editor';
-import { tagColor, type TagColor } from './tag-colors';
 
 /** A node's id as a tag in its color, as on its card. */
 const IdTag = ({

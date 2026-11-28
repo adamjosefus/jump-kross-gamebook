@@ -24,7 +24,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { tagColor, type TagColor } from '@/features/editor/tag-colors';
 import { TeamAvatar } from '@/features/teams/team-avatar';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -61,6 +60,7 @@ import {
   SPACINGS,
   type GraphView,
 } from './graph-view';
+import { tagColor, type TagColor } from './tag-colors';
 
 const NODE_WIDTH = 240;
 const NODE_HEIGHT = 136;
@@ -161,7 +161,8 @@ type StoryFlowNode = Node<
     readonly teams: readonly GraphTeam[];
     readonly visits: number | undefined;
     readonly focused: boolean;
-    /** Of the id tag, as the node's in the editor. */
+    /** Of the id tag, from the editor's palette by the node's order here; the same node may have
+     * another color in a draft, whose order is the file's. */
     readonly color: TagColor;
   },
   'story'
@@ -639,9 +640,14 @@ export const StoryGraph = ({
 
   return (
     // The edges' labels shrink with the canvas more slowly than the cards, so they stay legible
-    // from afar; not larger than the room laid out for them, as the editor's: the labels here are
-    // many and close, and would cover each other.
-    <div className={cn('story-graph relative size-full [--edge-label-resistance:0.5]', className)}>
+    // from afar; but at most half again as large as the room laid out for them, not larger as the
+    // editor's: the labels here are many and close, and would cover each other.
+    <div
+      className={cn(
+        'story-graph relative size-full [--edge-label-max:1.5] [--edge-label-resistance:0.5]',
+        className,
+      )}
+    >
       {laidOut?.key === structure && (
         <ReactFlow
           nodes={nodes}

@@ -64,6 +64,7 @@ import {
   spacedGaps,
   type BoxLayout,
 } from '@/features/story/graph-layout';
+import { tagColor, type TagColor } from '@/features/story/tag-colors';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -94,7 +95,6 @@ import {
 } from './draft-node-card';
 import { readViewport, writeViewport } from './editor-view';
 import { differenceText } from './numbers';
-import { tagColor, type TagColor } from './tag-colors';
 
 /** How far the pointer may move on a dot, in pixels, and still make a click, not a drag. */
 const CLICK_DISTANCE = 4;
@@ -1776,8 +1776,9 @@ const Canvas = ({
           )}
         >
           {draft.nodes.length === 0 && onChange !== undefined && (
-            // A draft with no node yet says how to begin; the start dot is all there is.
-            <p className='pointer-events-none absolute inset-x-0 top-6 z-10 text-center text-sm text-muted-foreground'>
+            // A draft with no node yet says how to begin; the start dot is all there is. Under the
+            // editor's floating bars, which lie over the canvas's top.
+            <p className='pointer-events-none absolute inset-x-0 top-20 z-10 text-center text-sm text-muted-foreground'>
               Koncept je prázdný. Klikněte na tečku začátku, nebo z ní táhněte do prázdna, a vznikne
               první uzel.
             </p>

@@ -16,6 +16,8 @@ Jak připravit a řídit hru v administraci. Administrace je na adrese `/admin` 
 
 Na telefonu se plovoucí panely stránky Živě otevírají jako samostatné podstránky.
 
+Graf na stránkách Příběh, Test a Živě má vpravo nahoře lištu s přepínači **Rozestupy** (jak daleko od sebe jsou uzly) a **Šipky** (kolmo po trase, nebo plynulé křivky). Obě volby si pamatuje prohlížeč.
+
 ## Před hrou
 
 1. **Projděte příběh** na stránce Test. Začíná úvodem a přihlášením; QR kódy můžete naskenovat, napsat, nebo sken přeskočit z lišty. Postup je v adrese stránky, takže po obnovení pokračujete tam, kde jste byli.

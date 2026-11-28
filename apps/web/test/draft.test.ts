@@ -42,26 +42,33 @@ describe('draftNodeId', () => {
   });
 
   it('falls back to the given id, a number of a new node', () => {
-    expect(draftNodeId('', new Set(), '4')).toBe('4');
-    expect(draftNodeId('Pekárna', new Set(), '4')).toBe('pekarna');
+    expect(draftNodeId('', new Set(), 'uzel_4')).toBe('uzel_4');
+    expect(draftNodeId('Pekárna', new Set(), 'uzel_4')).toBe('pekarna');
+  });
+
+  it('never gives a bare number, which the script refuses', () => {
+    expect(draftNodeId('42')).toBe('uzel_42');
+    expect(draftNodeId('42', new Set(['uzel_42']))).toBe('uzel_42_2');
+    expect(draftNodeId('4 kroky')).toBe('4_kroky');
   });
 });
 
 describe('newNodeId', () => {
   it('numbers a new node by its order in the story', () => {
-    expect(newNodeId(new Set())).toBe('1');
-    expect(newNodeId(new Set(['pekarna', 'trh']))).toBe('3');
+    expect(newNodeId(new Set())).toBe('uzel_1');
+    expect(newNodeId(new Set(['pekarna', 'trh']))).toBe('uzel_3');
   });
 
   it('takes the next free number when that one is taken', () => {
-    expect(newNodeId(new Set(['1', '2']))).toBe('3');
-    expect(newNodeId(new Set(['pekarna', '2']))).toBe('3');
-    expect(newNodeId(new Set(['3', '4', 'trh']))).toBe('5');
+    expect(newNodeId(new Set(['uzel_1', 'uzel_2']))).toBe('uzel_3');
+    expect(newNodeId(new Set(['pekarna', 'uzel_2']))).toBe('uzel_3');
+    expect(newNodeId(new Set(['uzel_3', 'uzel_4', 'trh']))).toBe('uzel_5');
   });
 
-  it('is recognised as a bare number', () => {
-    expect(isNewNodeId('12')).toBe(true);
-    expect(isNewNodeId('uzel')).toBe(false);
+  it('is recognised, as are the ids of older drafts', () => {
+    expect(isNewNodeId('uzel_12')).toBe(true);
+    expect(isNewNodeId('uzel')).toBe(true);
+    expect(isNewNodeId('12')).toBe(false);
     expect(isNewNodeId('kod_4')).toBe(false);
   });
 });
@@ -105,6 +112,15 @@ describe('the shape of a draft', () => {
       { id: 'a', problems: ['loose'] },
       { id: 'd', problems: ['loose'] },
     ]);
+  });
+
+  it('reports an id the script refuses, a bare number', () => {
+    const numbered: Draft = {
+      version: 1,
+      starts: ['1'],
+      nodes: [{ id: '1', summary: '', segments: [{ text: '' }], choices: [] }],
+    };
+    expect(draftProblems(numbered)).toEqual([{ id: '1', problems: ['numericId'] }]);
   });
 
   it('reports choices of the same text with the other problems of their node', () => {

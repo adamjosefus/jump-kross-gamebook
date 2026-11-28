@@ -244,11 +244,12 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
               color: data.color,
               // Moved by `translate` so `scale` keeps it in place: a canvas that sets `--zoom-out`
               // to one over the zoom keeps its labels as large on the screen at any zoom, or with
-              // `--edge-label-resistance` below 1 lets them shrink a little with the canvas; and
-              // `--edge-label-scale` makes them larger than the room laid out for them.
+              // `--edge-label-resistance` below 1 lets them shrink a little with the canvas, up to
+              // `--edge-label-max` times the room laid out for them; and `--edge-label-scale`
+              // makes them larger than that room.
               translate: `${label.x}px ${label.y}px`,
               scale:
-                'calc(pow(var(--zoom-out, 1), var(--edge-label-resistance, 1)) * var(--edge-label-scale, 1))',
+                'calc(min(pow(var(--zoom-out, 1), var(--edge-label-resistance, 1)), var(--edge-label-max, 1000)) * var(--edge-label-scale, 1))',
               ...(data.labelZIndex === undefined ? {} : { zIndex: data.labelZIndex }),
               width: label.width,
               height: label.height,

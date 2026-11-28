@@ -138,7 +138,10 @@ export const draftNodeId = (
     id = words[0]!.slice(0, MAX_ID_LENGTH);
   }
 
-  const base = id === '' ? fallback : id;
+  // A bare number is no name for a node in the script, which keeps its keys in their order only
+  // when none of them is an integer.
+  const named = /^[0-9]+$/.test(id) ? `${FALLBACK_ID}_${id}` : id;
+  const base = named === '' ? fallback : named;
   if (!taken.has(base)) {
     return base;
   }
@@ -152,20 +155,23 @@ export const draftNodeId = (
 };
 
 /**
- * The id of a node added before anything is written in it: its order in the story, e.g. `5` for
- * the fifth node. The next free number when that one is `taken`.
+ * The id of a node added before anything is written in it: its order in the story, e.g. `uzel_5`
+ * for the fifth node. The next free number when that one is `taken`.
  */
 export const newNodeId = (taken: ReadonlySet<string>): string => {
   let number = taken.size + 1;
-  while (taken.has(String(number))) {
+  while (taken.has(`${FALLBACK_ID}_${number}`)) {
     number += 1;
   }
 
-  return String(number);
+  return `${FALLBACK_ID}_${number}`;
 };
 
-/** Whether `id` looks like one `newNodeId` gives, a bare number. */
-export const isNewNodeId = (id: string): boolean => /^[0-9]+$/.test(id);
+/** Whether `id` looks like one a node gets before its summary is written: `uzel` or `uzel_5`. */
+export const isNewNodeId = (id: string): boolean => /^uzel(_[0-9]+)?$/.test(id);
+
+/** Whether the script would refuse `id` as a node's name: a bare number. */
+export const isNumericId = (id: string): boolean => /^[0-9]+$/.test(id);
 
 /** A choice that leads into a node, with the node it is on. */
 export interface IncomingChoice {
@@ -215,7 +221,13 @@ export const startsOf = (draft: Draft): readonly DraftNode[] => {
 };
 
 /** What can be wrong with a node; the editor keeps such a draft, and shows what is wrong. */
-export type DraftProblem = 'sameLabels' | 'nowhere' | 'loose' | 'manyStarts' | 'noStart';
+export type DraftProblem =
+  | 'sameLabels'
+  | 'nowhere'
+  | 'loose'
+  | 'manyStarts'
+  | 'noStart'
+  | 'numericId';
 
 /** What the author can do about a problem of a node, after its name. */
 export const PROBLEM_HINT: Readonly<Record<DraftProblem, string>> = {
@@ -225,6 +237,7 @@ export const PROBLEM_HINT: Readonly<Record<DraftProblem, string>> = {
   loose: 'Do uzlu nevede žádná volba a není to začátek. Přetáhněte do něj šipku, nebo ho smažte.',
   manyStarts: 'Začátek vede do víc uzlů. Nechte jen jednu šipku ze začátku.',
   noStart: 'Přetáhněte šipku ze začátku na uzel, kde příběh začíná.',
+  numericId: 'Skript příběhu číselný název nepřijme. Přepište id v detailu slovem.',
 };
 
 /** How a problem is named to the author. */
@@ -234,6 +247,7 @@ export const PROBLEM_TEXT: Readonly<Record<DraftProblem, string>> = {
   loose: 'Nic sem nevede',
   manyStarts: 'Víc začátků',
   noStart: 'Příběh nemá začátek',
+  numericId: 'Číselné id',
 };
 
 /** A node with what is wrong with it; without a node, what is wrong with the whole draft. */
@@ -244,7 +258,7 @@ export interface NodeProblems {
 
 /**
  * The nodes with something wrong, in the order of the nodes: choices of the same text, no way in
- * and not the start, or a start besides another one. A draft with no start at all comes first,
+ * and not the start, a start besides another one, or an id the script refuses. A draft with no start at all comes first,
  * without a node.
  */
 export const draftProblems = (draft: Draft): readonly NodeProblems[] => {
@@ -275,6 +289,10 @@ export const draftProblems = (draft: Draft): readonly NodeProblems[] => {
 
     if (starts.size > 1 && starts.has(node.id)) {
       problems.push('manyStarts');
+    }
+
+    if (isNumericId(node.id)) {
+      problems.push('numericId');
     }
 
     if (problems.length === 0) {

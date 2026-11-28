@@ -717,7 +717,8 @@ export const PlaytestPage = () => {
 
       {/* The graph's tools and the run's log side by side in the top right corner; only they
         catch the mouse, the graph goes on under the rest. */}
-      <div className='pointer-events-none absolute top-4 right-4 flex max-h-[calc(100%-2rem)] max-w-[calc(100%-2rem)] items-start gap-2'>
+      {/* As high as the page, so the log has a height to scroll in. */}
+      <div className='pointer-events-none absolute top-4 right-4 bottom-4 flex max-w-[calc(100%-2rem)] items-start gap-2'>
         <GraphToolbar label='Nástroje grafu'>
           <GraphViewPickers view={view} onChange={setView} />
         </GraphToolbar>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { TAG_COLORS, tagColor } from '@/features/editor/tag-colors';
+import { TAG_COLORS, tagColor } from '@/features/story/tag-colors';
 
 describe('tagColor', () => {
   const order = Array.from({ length: TAG_COLORS.length }, (_, index) => {
