@@ -715,17 +715,22 @@ export const FocusView = ({
     return candidate.id === id;
   });
   const summaryField = React.useRef<HTMLInputElement>(null);
-  /** Whether the node opened has no summary yet, as it is opened; its typing changes nothing. */
-  const opensUnsummed = node?.summary === '' && onChange !== undefined;
-  // A node opened with no summary yet is summed up first. After the text editor, which takes the
-  // focus as it is made: a child's effect runs before its parent's.
-  React.useEffect(() => {
-    if (opensUnsummed) {
-      summaryField.current?.focus();
-    }
+  /**
+   * Whether the node had no summary yet, spaces alone being none, when it was opened: then it is
+   * summed up first, and the text editor does not take the focus. Kept for the opening, so writing
+   * the summary changes nothing.
+   */
+  const summaryFirst = React.useMemo(
+    () => node !== undefined && node.summary.trim() === '' && onChange !== undefined,
     // Only when a node is opened, not as its summary is written or its id follows it.
     // eslint-disable-next-line react/exhaustive-deps
-  }, [opening]);
+    [opening],
+  );
+  React.useEffect(() => {
+    if (summaryFirst) {
+      summaryField.current?.focus();
+    }
+  }, [summaryFirst, opening]);
   if (node === undefined) {
     return null;
   }
@@ -986,7 +991,10 @@ export const FocusView = ({
                       edit('segments', (current) => ({ ...current, segments }));
                     },
                   })}
-              autoFocus
+              // Not over the summary to be written first; the strict mode of development makes the
+              // text editor anew after the summary took the focus, so the order of effects is no
+              // help.
+              autoFocus={!summaryFirst}
               firstThemeOutside
               fontSize={18}
               // The rest of the height, so a click anywhere below the text writes.
