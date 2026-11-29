@@ -1,42 +1,15 @@
 import type { Draft } from './draft';
 import { draftFileText, EMPTY_DRAFT, parseDraft } from './draft-edit';
-import { fromMermaid } from './draft-mermaid';
 
 /**
  * The draft lives in a file on the author's disk, opened through the browser's File System Access
  * API: the editor reads it, writes it on every change and notices when another program writes it.
  */
 
-/** What the editor writes: JSON files. */
+/** What the file pickers offer: JSON files. */
 const DRAFT_TYPES = [
   { description: 'Koncept příběhu (JSON)', accept: { 'application/json': ['.json'] } },
 ] as const;
-
-/** The extensions of a Mermaid diagram, which the editor opens into a draft file of its own. */
-const MERMAID_EXTENSIONS = ['.mmd', '.mermaid'] as const;
-
-/** What the editor opens: a draft, or a Mermaid diagram to make one of; one filter for both. */
-const OPEN_TYPES = [
-  {
-    description: 'Koncept příběhu (JSON) nebo diagram Mermaid',
-    accept: { 'application/json': ['.json'], 'text/plain': MERMAID_EXTENSIONS },
-  },
-] as const;
-
-/** Whether a file of this name is a Mermaid diagram rather than a draft. */
-export const isMermaidName = (name: string): boolean =>
-  MERMAID_EXTENSIONS.some((extension) => {
-    return name.toLowerCase().endsWith(extension);
-  });
-
-/** The name of the draft file made from a diagram: `pribeh.mmd` gives `pribeh.json`. */
-export const draftNameOf = (name: string): string => {
-  const extension = MERMAID_EXTENSIONS.find((candidate) => {
-    return name.toLowerCase().endsWith(candidate);
-  });
-  const base = extension === undefined ? name : name.slice(0, -extension.length);
-  return `${base === '' ? 'story-draft' : base}.json`;
-};
 
 /** The name a new draft's file is offered under. */
 export const NEW_DRAFT_NAME = 'story-draft.json';
@@ -116,42 +89,12 @@ export interface OpenedDraft extends ReadDraft {
   readonly handle: FileSystemFileHandle;
 }
 
-/**
- * A Mermaid diagram read into a draft, not written anywhere yet: the editor writes it into a new
- * file of its own, and the diagram stays as it was.
- */
-export interface OpenedDiagram {
-  /** The diagram's file; none for a diagram pasted as text. */
-  readonly handle?: FileSystemFileHandle;
-  readonly draft: Draft;
-  /** Lines of the diagram the draft leaves out, as written. */
-  readonly skipped: readonly string[];
-}
-
-/** What the author opened: a draft file, or a diagram to make one of. */
-export type OpenedFile =
-  | { readonly kind: 'draft'; readonly file: OpenedDraft }
-  | { readonly kind: 'diagram'; readonly diagram: OpenedDiagram };
-
-/** The draft in a Mermaid diagram's file. Throws when the file holds no flowchart. */
-const readDiagram = async (handle: FileSystemFileHandle): Promise<OpenedDiagram> => {
-  const read = fromMermaid(await (await handle.getFile()).text());
-  if (read.kind === 'error') {
-    throw new Error(`Diagram ${handle.name} nejde otevřít. ${read.message}`);
-  }
-
-  return { handle, draft: read.draft, skipped: read.skipped };
-};
-
-/**
- * A draft file, or a Mermaid diagram, the author picks on the disk; undefined when the picker is
- * closed.
- */
-export const openDraftFile = async (): Promise<OpenedFile | undefined> => {
+/** A draft file the author picks on the disk; undefined when the picker is closed. */
+export const openDraftFile = async (): Promise<OpenedDraft | undefined> => {
   try {
     const [handle] = await globalThis.showOpenFilePicker({
       id: 'story-draft',
-      types: OPEN_TYPES,
+      types: DRAFT_TYPES,
       excludeAcceptAllOption: false,
       multiple: false,
     });
@@ -159,16 +102,12 @@ export const openDraftFile = async (): Promise<OpenedFile | undefined> => {
       return undefined;
     }
 
-    if (isMermaidName(handle.name)) {
-      return { kind: 'diagram', diagram: await readDiagram(handle) };
-    }
-
     const file = { handle, ...(await readDraft(handle)) };
     // The picker lets the editor read the file only. Asked now, as the first write runs from a
     // timer and cannot ask; the browser may refuse to ask when the click is long past, and then
     // the bar of the failed write offers to allow it with a click of its own.
     await askToWrite(handle).catch(() => false);
-    return { kind: 'draft', file };
+    return file;
   } catch (error) {
     if (isCancel(error)) {
       return undefined;
@@ -207,21 +146,6 @@ const saveNewFile = async (
 /** A new file with an empty draft. */
 export const createDraftFile = async (): Promise<OpenedDraft | undefined> =>
   saveNewFile(EMPTY_DRAFT, NEW_DRAFT_NAME);
-
-/**
- * A diagram's draft in a new file, offered next to the diagram under its name; a pasted diagram's
- * as a new draft's.
- */
-export const saveDiagramDraft = async (diagram: OpenedDiagram): Promise<OpenedDraft | undefined> =>
-  saveNewFile(
-    diagram.draft,
-    diagramDraftName(diagram),
-    ...(diagram.handle === undefined ? [] : [diagram.handle]),
-  );
-
-/** The name a diagram's draft file is offered under: the diagram's, or a new draft's when pasted. */
-export const diagramDraftName = (diagram: OpenedDiagram): string =>
-  diagram.handle === undefined ? NEW_DRAFT_NAME : draftNameOf(diagram.handle.name);
 
 /** The draft as a new version, in a new file offered next to the current one under the next number. */
 export const saveDraftAs = async (

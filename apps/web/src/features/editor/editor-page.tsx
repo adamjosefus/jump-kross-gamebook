@@ -54,7 +54,7 @@ import { historyReducer, startHistory } from './draft-history';
 import {
   FileIssueBar,
   FileMenu,
-  SAVE_TEXT,
+  SaveStateIcon,
   useDraftFile,
   useFileChoice,
   FileStart,
@@ -62,7 +62,7 @@ import {
 import { readEdgeStyle, readSpacing, writeEdgeStyle, writeSpacing } from './editor-view';
 import { FocusDialog } from './focus-dialog';
 import { startTrail, type FocusTrail } from './focus-trail';
-import { DiagramDialog, PasteDiagramDialog } from './mermaid-open';
+import { ImportDialog, ImportMenu, type ImportSource } from './import-dialog';
 
 /** Whether a key press belongs to a text being written, which has its own undo. */
 const inText = (target: EventTarget | null) =>
@@ -196,8 +196,8 @@ const Editor = ({
   const [history, dispatch] = React.useReducer(historyReducer, file.draft, startHistory);
   /** The nodes walked in the focus dialog; closed without one. */
   const [trail, setTrail] = React.useState<FocusTrail>();
-  /** Whether the dialog to paste a Mermaid diagram over the draft is open. */
-  const [pasting, setPasting] = React.useState(false);
+  /** An import about to replace the draft, in its dialog; closed without one. */
+  const [importing, setImporting] = React.useState<ImportSource>();
   const draft = history.present;
   // What another program wrote into the file is one step of the history, with its own times.
   const load = React.useCallback((loaded: Draft) => {
@@ -304,9 +304,6 @@ const Editor = ({
                 name={file.handle.name}
                 onNew={afterFlush(onNew)}
                 onOpen={afterFlush(onOpen)}
-                onPaste={() => {
-                  setPasting(true);
-                }}
                 onSaveAs={saveAs}
               />
               <span className='flex min-w-0 items-center gap-4 overflow-hidden px-2'>
@@ -314,12 +311,7 @@ const Editor = ({
                   {nodesText(draft.nodes.length)} v{' '}
                   <code className='text-foreground'>{file.handle.name}</code>
                 </span>
-                <span
-                  aria-live='polite'
-                  className={saving.state === 'failed' ? 'text-destructive' : ''}
-                >
-                  {SAVE_TEXT[saving.state]}
-                </span>
+                <SaveStateIcon state={saving.state} />
               </span>
             </GraphToolbar>
             <GraphToolbar label='Nástroje editoru' className='ml-auto max-w-full overflow-x-auto'>
@@ -352,6 +344,7 @@ const Editor = ({
                 }}
               />
               <ToolbarSeparator />
+              <ImportMenu onImport={setImporting} />
               <ExportMenu draft={draft} name={file.handle.name} />
               <ToolbarSeparator />
               <Button
@@ -363,43 +356,45 @@ const Editor = ({
                 }}
                 title='Vrátit všem kartám velikost podle obsahu, jako dvojklik na roh každé karty'
               >
-                <IconArrowsDiagonalMinimize2 /> Reset velikosti karet
+                <IconArrowsDiagonalMinimize2 /> Reset velikosti
               </Button>
               <ToolbarSeparator />
               <Button
                 variant='ghost'
-                size='sm'
+                size='icon-sm'
                 disabled={history.past.length === 0}
                 onClick={() => dispatch({ type: 'undo' })}
                 title='Zpět (⌘Z)'
+                aria-label='Zpět'
               >
-                <IconArrowBackUp /> Zpět
+                <IconArrowBackUp />
               </Button>
               <Button
                 variant='ghost'
-                size='sm'
+                size='icon-sm'
                 disabled={history.future.length === 0}
                 onClick={() => dispatch({ type: 'redo' })}
                 title='Znovu (⇧⌘Z)'
+                aria-label='Znovu'
               >
-                <IconArrowForwardUp /> Znovu
+                <IconArrowForwardUp />
               </Button>
             </GraphToolbar>
           </div>
         </ToolbarMenus>
         <FocusDialog draft={draft} trail={trail} onTrail={setTrail} onChange={change} />
-        <PasteDiagramDialog
-          open={pasting}
-          replacing={{ fileName: file.handle.name, nodes: draft.nodes.length }}
-          error={undefined}
-          onSave={(diagram) => {
+        <ImportDialog
+          source={importing}
+          fileName={file.handle.name}
+          nodes={draft.nodes.length}
+          onReplace={(imported) => {
             // One step of the history, written into this file as any change; undo takes it back.
             setTrail(undefined);
-            change(diagram.draft);
-            setPasting(false);
+            change(imported);
+            setImporting(undefined);
           }}
           onCancel={() => {
-            setPasting(false);
+            setImporting(undefined);
           }}
         />
       </div>
@@ -413,38 +408,16 @@ const Editor = ({
  */
 export const EditorPage = () => {
   const choice = useFileChoice();
-  // A diagram opened from either place, or pasted on the start screen, waits here for its draft
-  // file to be named; one pasted in the editor replaces the draft open there.
-  const diagram = (
-    <>
-      <DiagramDialog
-        diagram={choice.diagram}
-        error={choice.error}
-        onSave={(chosen) => void choice.saveDiagram(chosen)}
-        onCancel={choice.dropDiagram}
-      />
-      <PasteDiagramDialog
-        open={choice.pasting}
-        error={choice.error}
-        onSave={(chosen) => void choice.saveDiagram(chosen)}
-        onCancel={choice.dropDiagram}
-      />
-    </>
-  );
   if (choice.file === undefined) {
     return (
-      <>
-        {diagram}
-        <FileStart
-          error={choice.error}
-          last={choice.last}
-          checking={choice.checking}
-          onNew={() => void choice.create()}
-          onOpen={() => void choice.open()}
-          onPaste={choice.paste}
-          onGoOn={(handle) => void choice.goOn(handle)}
-        />
-      </>
+      <FileStart
+        error={choice.error}
+        last={choice.last}
+        checking={choice.checking}
+        onNew={() => void choice.create()}
+        onOpen={() => void choice.open()}
+        onGoOn={(handle) => void choice.goOn(handle)}
+      />
     );
   }
 
@@ -462,7 +435,6 @@ export const EditorPage = () => {
         onOpen={() => void choice.open()}
         onSaveAs={(draft) => void choice.saveAs(draft, handle)}
       />
-      {diagram}
     </>
   );
 };

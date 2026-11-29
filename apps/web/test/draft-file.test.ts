@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { EMPTY_DRAFT, draftFileText } from '@/features/editor/draft-edit';
 import {
-  draftNameOf,
-  isMermaidName,
   draftOfText,
   externalChange,
   nextVersionName,
@@ -29,20 +27,6 @@ describe('nextVersionName', () => {
   it('keeps a name that is only a number as the name', () => {
     expect(nextVersionName('-3.json')).toBe('-3-2.json');
     expect(nextVersionName('2027.json')).toBe('2027-2.json');
-  });
-});
-
-describe('a Mermaid diagram opened', () => {
-  it('is told by its extension', () => {
-    expect(isMermaidName('pribeh.mmd')).toBe(true);
-    expect(isMermaidName('PRIBEH.Mermaid')).toBe(true);
-    expect(isMermaidName('pribeh.json')).toBe(false);
-  });
-
-  it('gets a draft file of its name', () => {
-    expect(draftNameOf('pribeh.mmd')).toBe('pribeh.json');
-    expect(draftNameOf('les.mermaid')).toBe('les.json');
-    expect(draftNameOf('.mmd')).toBe('story-draft.json');
   });
 });
 
