@@ -163,7 +163,7 @@ const parseStatement = (text: string): Statement | undefined => {
     return label === undefined ? { id } : { id, label };
   };
 
-  const group = (): NodeRef[] | undefined => {
+  const group = (): readonly NodeRef[] | undefined => {
     const refs: NodeRef[] = [];
     for (;;) {
       const ref = nodeRef();
@@ -245,10 +245,18 @@ const ENTITIES: Readonly<Record<string, string>> = {
   nbsp: ' ',
 };
 
+/** The highest code point there is; a larger number is no character and stays as written. */
+const MAX_CODE_POINT = 0x10ffff;
+
 const decode = (text: string) =>
-  text.replaceAll(/#(\w+);/g, (whole, name: string) =>
-    /^[0-9]+$/.test(name) ? String.fromCodePoint(Number(name)) : (ENTITIES[name] ?? whole),
-  );
+  text.replaceAll(/#(\w+);/g, (whole, name: string) => {
+    if (!/^[0-9]+$/.test(name)) {
+      return ENTITIES[name] ?? whole;
+    }
+
+    const code = Number(name);
+    return code <= MAX_CODE_POINT ? String.fromCodePoint(code) : whole;
+  });
 
 const LINE_BREAK = /<br\s*\/?>/gi;
 const PARAGRAPH_BREAK = /(?:<br\s*\/?>\s*){2}/i;
@@ -409,8 +417,20 @@ const linesOf = (text: string): readonly string[] => {
   });
 };
 
-/** Reads a Mermaid flowchart into a draft. */
+/** A subgraph's id, as `subgraph les [Les]` gives `les`. */
+const SUBGRAPH_ID = /^subgraph\s+([\p{L}\p{N}_]+)/u;
+
+/** Reads a Mermaid flowchart into a draft; any text gives a draft or a reason, never a throw. */
 export const fromMermaid = (text: string): MermaidImport => {
+  try {
+    return readMermaid(text);
+  } catch {
+    // Kept from tearing the page down while the author types into the dialog.
+    return { kind: 'error', message: 'Diagram se nepodařilo přečíst.' };
+  }
+};
+
+const readMermaid = (text: string): MermaidImport => {
   const lines = linesOf(text);
   const header = lines[0];
   if (header === undefined) {
@@ -428,6 +448,13 @@ export const fromMermaid = (text: string): MermaidImport => {
   const labels = new Map<string, string | undefined>();
   const links: Link[] = [];
   const skipped: string[] = [];
+  // Subgraphs are left out, and so are the arrows from and into them, which are no choices.
+  const subgraphs = new Set(
+    lines.flatMap((line) => {
+      const id = SUBGRAPH_ID.exec(line)?.[1];
+      return id === undefined ? [] : [id];
+    }),
+  );
   for (const line of lines.slice(1)) {
     if (LEFT_OUT.test(line)) {
       continue;
@@ -440,12 +467,20 @@ export const fromMermaid = (text: string): MermaidImport => {
     }
 
     for (const ref of statement.nodes) {
+      if (subgraphs.has(ref.id)) {
+        continue;
+      }
+
       if (ref.label !== undefined || !labels.has(ref.id)) {
         labels.set(ref.id, ref.label ?? labels.get(ref.id));
       }
     }
 
-    links.push(...statement.links);
+    links.push(
+      ...statement.links.filter((link) => {
+        return !subgraphs.has(link.from) && !subgraphs.has(link.to);
+      }),
+    );
   }
 
   labels.delete(MERMAID_START);

@@ -81,8 +81,10 @@ export interface DraftFile {
    * to choose (the file changed meanwhile or holds no draft), or failed.
    */
   readonly flush: () => Promise<FlushResult>;
-  /** Whether a change is not written and the editor will not write it on its own as it goes. */
-  readonly unwritten: () => boolean;
+  /** Whether the last write failed as the browser does not let the editor write the file yet. */
+  readonly needsPermission: boolean;
+  /** Asks the author to let the editor write the file, and writes it when allowed; needs a click. */
+  readonly allowWrite: () => void;
 }
 
 /** How `flush` ended; the issue bar says why when it is not done. */
@@ -119,6 +121,7 @@ export const useDraftFile = (
   const [state, setState] = React.useState<SaveState>('saved');
   const [issue, setIssue] = React.useState<FileIssue>();
   const [failure, setFailure] = React.useState<string>();
+  const [needsPermission, setNeedsPermission] = React.useState(false);
   /** Whether the last write failed, to be tried again by the periodic look. */
   const failed = React.useRef(false);
   /** The draft the file holds, as far as the editor knows. */
@@ -237,11 +240,16 @@ export const useDraftFile = (
           result = 'written';
           failed.current = false;
           setFailure(undefined);
+          setNeedsPermission(false);
           setState(current.current === toSave ? 'saved' : 'unsaved');
         } catch (error) {
           result = 'failed';
           failed.current = true;
           setFailure(failureText(error));
+          setNeedsPermission(
+            error instanceof DOMException &&
+              (error.name === 'NotAllowedError' || error.name === 'SecurityError'),
+          );
           setState('failed');
         }
       }).then(() => result);
@@ -251,7 +259,9 @@ export const useDraftFile = (
 
   // A change is written a moment after it is made; not while the author is to choose.
   React.useEffect(() => {
+    // Back at what the file holds, as by an undo before the write: nothing is left to write.
     if (draft === saved.current) {
+      setState((now) => (now === 'unsaved' ? 'saved' : now));
       return undefined;
     }
 
@@ -282,8 +292,8 @@ export const useDraftFile = (
     };
   }, []);
 
-  // Leaving the editor for another page of the admin keeps the page, so the change waiting for
-  // its moment is written as the editor goes.
+  // Leaving the editor writes first (the page's blocker flushes); this is the safeguard for
+  // anything else that takes the editor away with a change waiting for its moment.
   React.useEffect(
     () => () => {
       if (current.current !== saved.current && issueRef.current === undefined) {
@@ -301,8 +311,14 @@ export const useDraftFile = (
         return;
       }
 
-      // A write that failed is tried again, without a word until it goes through.
-      if (failed.current && issueRef.current === undefined && current.current !== saved.current) {
+      // A write that failed is tried again, without a word until it goes through; with nothing
+      // left to write, as after an undo back to what the file holds, it is over.
+      if (failed.current && current.current === saved.current) {
+        failed.current = false;
+        setFailure(undefined);
+        setNeedsPermission(false);
+        setState((now) => (now === 'failed' ? 'saved' : now));
+      } else if (failed.current && issueRef.current === undefined) {
         void save(current.current, { quiet: true });
         return;
       }
@@ -395,8 +411,16 @@ export const useDraftFile = (
 
       return result === 'failed' ? 'failed' : 'waiting';
     },
-    unwritten: () =>
-      current.current !== saved.current && (issueRef.current !== undefined || failed.current),
+    needsPermission,
+    allowWrite: () => {
+      void askToWrite(handle)
+        .catch(() => false)
+        .then((allowed) => {
+          if (allowed) {
+            void save(current.current, { always: true });
+          }
+        });
+    },
   };
 };
 
@@ -461,15 +485,20 @@ export const FileMenu = ({
 export const FileIssueBar = ({
   issue,
   failure,
+  needsPermission,
   onLoad,
   onOverwrite,
   onSaveAs,
+  onAllowWrite,
 }: {
   readonly issue: FileIssue | undefined;
   readonly failure: string | undefined;
+  /** The write failed as the browser does not let the editor write yet; a click may ask it. */
+  readonly needsPermission: boolean;
   readonly onLoad: () => void;
   readonly onOverwrite: () => void;
   readonly onSaveAs: () => void;
+  readonly onAllowWrite: () => void;
 }) => {
   // A write that failed comes first: the change is in the editor only, and is lost with the page.
   if (failure !== undefined && issue === undefined) {
@@ -479,10 +508,16 @@ export const FileIssueBar = ({
         className='flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-destructive/10 px-4 py-1.5 text-sm text-destructive'
       >
         <span>
-          Koncept se do souboru nepodařilo zapsat: {failure} Editor to zkouší znovu; koncept
-          zachráníte uložením do nového souboru.
+          {needsPermission
+            ? 'Prohlížeč editoru zatím nedovolil do souboru zapisovat. Povolte zápis, nebo koncept uložte do nového souboru.'
+            : `Koncept se do souboru nepodařilo zapsat: ${failure} Editor to zkouší znovu; koncept zachráníte uložením do nového souboru.`}
         </span>
         <span className='ml-auto flex gap-1'>
+          {needsPermission && (
+            <Button size='sm' onClick={onAllowWrite}>
+              Povolit zápis
+            </Button>
+          )}
           <Button size='sm' variant='outline' onClick={onSaveAs}>
             Uložit jako novou verzi…
           </Button>
@@ -634,7 +669,7 @@ export const useFileChoice = () => {
       attempt(async () => {
         const picked = await openDraftFile();
         if (picked?.kind === 'diagram') {
-          // The save picker wants a click of its own: the one that picked the diagram is spent.
+          // The save picker wants a click of its own: the one that picked the diagram may be long past.
           setDiagram(picked.diagram);
           return undefined;
         }

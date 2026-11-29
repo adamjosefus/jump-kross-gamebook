@@ -641,15 +641,7 @@ export const StoryGraph = ({
   );
 
   return (
-    // The edges' labels shrink with the canvas more slowly than the cards, so they stay legible
-    // from afar; but at most half again as large as the room laid out for them, not larger as the
-    // editor's: the labels here are many and close, and would cover each other.
-    <div
-      className={cn(
-        'story-graph relative size-full [--edge-label-max:1.5] [--edge-label-resistance:0.5]',
-        className,
-      )}
-    >
+    <div className={cn('story-graph relative size-full', className)}>
       {laidOut?.key === structure && (
         <ReactFlow
           nodes={nodes}
@@ -672,7 +664,11 @@ export const StoryGraph = ({
         >
           <Background />
           <Controls showInteractive={false} />
-          <ScreenLines />
+          {/* The edges' labels shrink with the canvas more slowly than the cards, so they stay
+            legible from afar; but at most half again as large as the room laid out for them, not
+            larger as the editor's: the labels here are many and close, and would cover each
+            other. */}
+          <ScreenLines labelResistance={0.5} labelMax={1.5} />
           <FocusView center={focusCenter} inset={inset} />
         </ReactFlow>
       )}

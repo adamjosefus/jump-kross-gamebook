@@ -56,23 +56,36 @@ export const SELECTED_OUTLINE =
 /**
  * Keeps the lines as wide on the screen at any zoom: `--line` is one screen pixel in the canvas's
  * units, for the cards' outlines, and the edges are as wide. `--zoom-out` is one over the zoom, for
- * what should shrink less than the canvas, like the edges' labels. The arrowheads follow the edges'
- * width. Set on the graph's element, so zooming does not render it again; placed inside
+ * what should shrink less than the canvas. `--edge-label-zoom` scales the edges' labels: one over
+ * the zoom keeps them as large on the screen at any zoom; `labelResistance` below 1 lets them
+ * shrink a little with the canvas, up to `labelMax` times the room laid out for them. Worked out
+ * here, as CSS `pow()` is newer than the browsers the app is built for. The arrowheads follow the
+ * edges' width. Set on the graph's element, so zooming does not render it again; placed inside
  * `ReactFlow`.
  */
-export const ScreenLines = () => {
+export const ScreenLines = ({
+  labelResistance = 1,
+  labelMax = Number.POSITIVE_INFINITY,
+}: {
+  readonly labelResistance?: number;
+  readonly labelMax?: number;
+}) => {
   const store = useStoreApi();
   React.useEffect(() => {
     const apply = ({ domNode, transform: [, , zoom] }: ReturnType<typeof store.getState>) => {
       domNode?.style.setProperty('--line', `${1 / zoom}px`);
       domNode?.style.setProperty('--zoom-out', `${1 / zoom}`);
+      domNode?.style.setProperty(
+        '--edge-label-zoom',
+        `${Math.min((1 / zoom) ** labelResistance, labelMax)}`,
+      );
       domNode?.style.setProperty('--xy-edge-stroke-width', `${1 / zoom}`);
       domNode?.style.setProperty('--xy-connectionline-stroke-width', `${1 / zoom}`);
     };
 
     apply(store.getState());
     return store.subscribe(apply);
-  }, [store]);
+  }, [store, labelResistance, labelMax]);
   return null;
 };
 
@@ -142,22 +155,40 @@ export const roundedPath = (points: readonly XYPosition[]) =>
     })
     .join(' ');
 
-/** How far a Bézier edge at least leaves its start downwards before it turns, in pixels. */
+/** How far a Bézier edge at least leaves its start before it turns, in pixels. */
 const BEZIER_MIN_PULL = 40;
 
+/** Which way a route goes from `from` to `to`, along the axis it mostly runs on, as a unit step. */
+const heading = (from: XYPosition, to: XYPosition): XYPosition => {
+  const across = to.x - from.x;
+  const along = to.y - from.y;
+  if (Math.abs(along) >= Math.abs(across)) {
+    return { x: 0, y: along < 0 ? -1 : 1 };
+  }
+
+  return { x: across < 0 ? -1 : 1, y: 0 };
+};
+
 /**
- * A Bézier curve from the route's start to its end, leaving downwards and coming in from above,
- * as edges between the bottom and the top of cards do; the bends between are not followed.
+ * A Bézier curve from the route's start to its end, leaving and coming in the way the route does:
+ * down out of a card's bottom and into the next one's top, or, for a choice back up to a node
+ * before, up out of a card's top and into the other's bottom. The bends between are not followed.
  */
 export const bezierPath = (points: readonly XYPosition[]) => {
   const start = points[0];
+  const second = points[1];
   const end = points.at(-1);
+  const beforeEnd = points.at(-2);
   if (start === undefined || end === undefined) {
     return '';
   }
 
+  const leaving = second === undefined ? { x: 0, y: 1 } : heading(start, second);
+  const coming = beforeEnd === undefined ? { x: 0, y: 1 } : heading(beforeEnd, end);
   const pull = Math.max(Math.abs(end.y - start.y) / 2, BEZIER_MIN_PULL);
-  return `M ${start.x} ${start.y} C ${start.x} ${start.y + pull} ${end.x} ${end.y - pull} ${end.x} ${end.y}`;
+  const first = { x: start.x + leaving.x * pull, y: start.y + leaving.y * pull };
+  const last = { x: end.x - coming.x * pull, y: end.y - coming.y * pull };
+  return `M ${start.x} ${start.y} C ${first.x} ${first.y} ${last.x} ${last.y} ${end.x} ${end.y}`;
 };
 
 /**
@@ -242,14 +273,11 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
             style={{
               lineHeight: `${LABEL_LINE_HEIGHT}px`,
               color: data.color,
-              // Moved by `translate` so `scale` keeps it in place: a canvas that sets `--zoom-out`
-              // to one over the zoom keeps its labels as large on the screen at any zoom, or with
-              // `--edge-label-resistance` below 1 lets them shrink a little with the canvas, up to
-              // `--edge-label-max` times the room laid out for them; and `--edge-label-scale`
-              // makes them larger than that room.
+              // Moved by `translate` so `scale` keeps it in place: `ScreenLines` sets how the
+              // labels follow the zoom (`--edge-label-zoom`), and `--edge-label-scale` makes them
+              // larger than the room laid out for them.
               translate: `${label.x}px ${label.y}px`,
-              scale:
-                'calc(min(pow(var(--zoom-out, 1), var(--edge-label-resistance, 1)), var(--edge-label-max, 1000)) * var(--edge-label-scale, 1))',
+              scale: 'calc(var(--edge-label-zoom, 1) * var(--edge-label-scale, 1))',
               ...(data.labelZIndex === undefined ? {} : { zIndex: data.labelZIndex }),
               width: label.width,
               height: label.height,

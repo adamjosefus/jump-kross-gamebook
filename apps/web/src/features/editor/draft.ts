@@ -474,9 +474,15 @@ export const MERMAID_WORDS: ReadonlySet<string> = new Set([
 
 const mermaidId = (id: string) => (MERMAID_WORDS.has(id) ? `${id}_` : id);
 
-/** A text in a Mermaid label's quotes: its own quotes and brackets as entities, on one line. */
+/**
+ * A text in a Mermaid label's quotes: its own `#`, `|`, quotes and brackets as entities, on one
+ * line.
+ */
 const mermaidText = (text: string) =>
   text
+    // `#` first, as the entities below start with it; `|` would end a choice's text on its arrow.
+    .replaceAll('#', '#35;')
+    .replaceAll('|', '#124;')
     .replaceAll('"', '#quot;')
     .replaceAll('<', '#lt;')
     .replaceAll('>', '#gt;')

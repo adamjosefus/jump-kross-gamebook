@@ -57,7 +57,7 @@ pnpm dev          # aplikace s API na http://localhost:5173, data v paměti
 pnpm storybook    # komponenty na http://localhost:6006
 ```
 
-Bez `DATABASE_URL` drží dev server hru v paměti (zmizí s restartem serveru) a používá známé záložní klíče; heslo administrace je pak `admin`. Změna v `packages/` dev server sám znovu načte.
+Bez `DATABASE_URL` drží dev server hru v paměti (zmizí s restartem serveru) a používá známé záložní klíče; heslo administrace je pak `admin`. Změnu kódu v `packages/` (soubory `.ts`, `.tsx`, `.js` a podobné) dev server sám znovu načte; jiné soubory tam, třeba koncept z editoru, stránku neobnoví.
 
 ## Kontroly
 

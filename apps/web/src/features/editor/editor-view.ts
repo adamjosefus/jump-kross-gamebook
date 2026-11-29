@@ -9,8 +9,11 @@ import {
   type Spacing,
 } from '@/features/story/graph-view';
 
-/** Where this browser keeps the editor's view; the view is no part of the draft. */
-const VIEWPORT_KEY = 'gamebook:editor:viewport';
+/**
+ * Where this browser keeps the editor's view; the view is no part of the draft. The zoom and the
+ * position are kept for each file by its name, so another draft does not open where this one was.
+ */
+const viewportKey = (file: string) => `gamebook:editor:viewport:${file}`;
 const SPACING_KEY = 'gamebook:editor:spacing';
 const EDGE_STYLE_KEY = 'gamebook:editor:edges';
 
@@ -46,10 +49,10 @@ export const parseViewport = (text: string | null): Viewport | undefined => {
   }
 };
 
-export const readViewport = () => parseViewport(read(VIEWPORT_KEY));
+export const readViewport = (file: string) => parseViewport(read(viewportKey(file)));
 
-export const writeViewport = (viewport: Viewport) => {
-  write(VIEWPORT_KEY, JSON.stringify(viewport));
+export const writeViewport = (file: string, viewport: Viewport) => {
+  write(viewportKey(file), JSON.stringify(viewport));
 };
 
 export const readSpacing = () => parseSpacing(read(SPACING_KEY));

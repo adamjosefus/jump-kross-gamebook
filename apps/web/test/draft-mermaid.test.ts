@@ -128,6 +128,47 @@ describe('fromMermaid', () => {
     ]);
   });
 
+  it('reads back texts with `#` and `|` in them', () => {
+    const draft: Draft = {
+      version: 1,
+      starts: ['a'],
+      nodes: [
+        {
+          id: 'a',
+          summary: 'Cena #1; ok',
+          segments: [{ text: '' }],
+          choices: [{ label: 'Ano | ne', to: 'b' }],
+        },
+        { id: 'b', summary: 'Konec', segments: [{ text: '' }], choices: [] },
+      ],
+    };
+    expect(draftOf(toMermaid(draft))).toEqual(draft);
+  });
+
+  it('keeps a number too large for a character as written', () => {
+    expect(draftOf('flowchart TD\n  a[Kód #1234567;] --> b').nodes[0]!.summary).toBe(
+      'Kód #1234567;',
+    );
+  });
+
+  it('leaves out subgraphs and the arrows from and into them', () => {
+    const read = draftOf(
+      [
+        'flowchart TD',
+        '  subgraph les [Les]',
+        '    a[Mýtina] --> b[Potok]',
+        '  end',
+        '  les --> c[Konec]',
+        '  b --> c',
+      ].join('\n'),
+    );
+    expect(linksOf(read)).toEqual([
+      ['a', 'Mýtina', ['→b']],
+      ['b', 'Potok', ['→c']],
+      ['c', 'Konec', []],
+    ]);
+  });
+
   it('names numbered nodes as the editor does and keeps their ids apart', () => {
     const read = draftOf('flowchart TD\n  1 --> uzel_1\n  uzel_1 --> 2');
     expect(read.nodes.map((node) => node.id)).toEqual(['uzel_1', 'uzel_1_2', 'uzel_2']);

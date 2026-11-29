@@ -222,10 +222,11 @@ const Editor = ({
     onSaveAs(draft);
   };
 
-  // Another page of the admin, while the editor cannot write the change: asked first.
+  // Another page of the admin: the change waiting for its moment is written first, and when it
+  // cannot be, as the file changed meanwhile or is gone, the author is asked.
   useBlocker({
-    shouldBlockFn: () =>
-      saving.unwritten() &&
+    shouldBlockFn: async () =>
+      (await saving.flush()) !== 'done' &&
       !window.confirm('Změna konceptu není zapsaná v souboru. Odejít a zahodit ji?'),
     enableBeforeUnload: false,
   });
@@ -275,6 +276,8 @@ const Editor = ({
       <FileIssueBar
         issue={saving.issue}
         failure={saving.failure}
+        needsPermission={saving.needsPermission}
+        onAllowWrite={saving.allowWrite}
         onLoad={saving.loadFromDisk}
         onOverwrite={saving.overwrite}
         onSaveAs={saveAs}
@@ -285,7 +288,7 @@ const Editor = ({
           draft={draft}
           spacing={SPACING_FACTOR[spacing]}
           smoothEdges={edgeStyle === 'smooth'}
-          rememberView
+          rememberView={file.handle.name}
           onChange={change}
           onOpen={(id) => {
             setTrail(startTrail(id));

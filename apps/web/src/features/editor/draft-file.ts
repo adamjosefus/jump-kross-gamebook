@@ -164,12 +164,10 @@ export const openDraftFile = async (): Promise<OpenedFile | undefined> => {
     }
 
     const file = { handle, ...(await readDraft(handle)) };
-    // The picker lets the editor read the file only; asked now, while the click still counts, not
-    // at the first write, which runs from a timer and could not ask.
-    if (!(await askToWrite(handle))) {
-      throw new DOMException('Write not allowed', 'NotAllowedError');
-    }
-
+    // The picker lets the editor read the file only. Asked now, as the first write runs from a
+    // timer and cannot ask; the browser may refuse to ask when the click is long past, and then
+    // the bar of the failed write offers to allow it with a click of its own.
+    await askToWrite(handle).catch(() => false);
     return { kind: 'draft', file };
   } catch (error) {
     if (isCancel(error)) {

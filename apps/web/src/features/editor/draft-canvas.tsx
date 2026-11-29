@@ -933,8 +933,8 @@ export interface DraftCanvasProps {
   readonly spacing?: number;
   /** The arrows as smooth curves along their routes, not with right angles. */
   readonly smoothEdges?: boolean;
-  /** Keeps the zoom and the position in this browser, and starts from them. */
-  readonly rememberView?: boolean;
+  /** Keeps the zoom and the position in this browser under this name, and starts from them. */
+  readonly rememberView?: string;
   readonly ref?: React.Ref<DraftCanvasHandle>;
   readonly className?: string;
 }
@@ -951,7 +951,7 @@ const Canvas = ({
   onOpen,
   spacing = 1,
   smoothEdges = false,
-  rememberView = false,
+  rememberView,
   ref,
   className,
 }: DraftCanvasProps) => {
@@ -1269,7 +1269,7 @@ const Canvas = ({
       return;
     }
 
-    const kept = rememberView ? readViewport() : undefined;
+    const kept = rememberView === undefined ? undefined : readViewport(rememberView);
     if (kept !== undefined) {
       void flow.setViewport(kept);
       return;
@@ -1857,13 +1857,13 @@ const Canvas = ({
             selectionKeyCode={null}
             deleteKeyCode={null}
             proOptions={{ hideAttribution: true }}
-            {...(rememberView
-              ? {
+            {...(rememberView === undefined
+              ? {}
+              : {
                   onMoveEnd: (_event: unknown, viewport: Viewport) => {
-                    writeViewport(viewport);
+                    writeViewport(rememberView, viewport);
                   },
-                }
-              : {})}
+                })}
           >
             <Background />
             <Controls showInteractive={false} />
