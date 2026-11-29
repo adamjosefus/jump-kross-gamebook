@@ -55,7 +55,8 @@ const QrCard = ({
 }: QrCardProps & QrCardText & { readonly icon: React.ReactNode }) => (
   <figure
     className={cn(
-      'group relative flex w-min break-inside-avoid flex-col gap-3 overflow-hidden rounded-xl border bg-card p-4 text-card-foreground focus-within:border-black/10 focus-within:bg-white focus-within:text-black hover:border-black/10 hover:bg-white hover:text-black print:border-2 print:border-black print:bg-white print:text-black',
+      // The admin's wider small text left out: a card prints as it was laid out for the paper.
+      'group relative flex w-min break-inside-avoid flex-col gap-3 overflow-hidden rounded-xl border bg-card p-4 text-card-foreground [--text-xs--letter-spacing:normal] focus-within:border-black/10 focus-within:bg-white focus-within:text-black hover:border-black/10 hover:bg-white hover:text-black print:border-2 print:border-black print:bg-white print:text-black',
       actions !== undefined &&
         '[@media(hover:none)]:border-black/10 [@media(hover:none)]:bg-white [@media(hover:none)]:text-black',
       className,

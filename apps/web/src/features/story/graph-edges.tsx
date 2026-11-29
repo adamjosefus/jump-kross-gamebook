@@ -116,7 +116,7 @@ export type RouteEdge = Edge<
     readonly labelZIndex?: number;
     /**
      * Drawn as a Bézier curve from the start to the end, not along the route with right angles;
-     * the label sits in the middle of the curve then.
+     * the curve passes through the middle of the label, where ELK placed it.
      */
     readonly smooth?: boolean;
     readonly dimmed: boolean;
@@ -174,12 +174,28 @@ const heading = (from: XYPosition, to: XYPosition): XYPosition => {
   return { x: across < 0 ? -1 : 1, y: 0 };
 };
 
+/** A cubic Bézier piece from `from` to `to`, leaving along `leaving` and coming in along `coming`. */
+const bezierPiece = (
+  from: XYPosition,
+  to: XYPosition,
+  leaving: XYPosition,
+  coming: XYPosition,
+  minPull: number,
+) => {
+  const pull = Math.max(Math.abs(to.y - from.y) / 2, minPull);
+  const first = { x: from.x + leaving.x * pull, y: from.y + leaving.y * pull };
+  const last = { x: to.x - coming.x * pull, y: to.y - coming.y * pull };
+  return `C ${first.x} ${first.y} ${last.x} ${last.y} ${to.x} ${to.y}`;
+};
+
 /**
  * A Bézier curve from the route's start to its end, leaving and coming in the way the route does:
  * down out of a card's bottom and into the next one's top, or, for a choice back up to a node
- * before, up out of a card's top and into the other's bottom. The bends between are not followed.
+ * before, up out of a card's top and into the other's bottom. The bends between are not followed;
+ * with `through`, the middle of the label ELK placed, the curve passes there, so the label sits on
+ * it in the room ELK kept for it, apart from the labels of other choices between the same cards.
  */
-export const bezierPath = (points: readonly XYPosition[]) => {
+export const bezierPath = (points: readonly XYPosition[], through?: XYPosition) => {
   const start = points[0];
   const second = points[1];
   const end = points.at(-1);
@@ -190,10 +206,17 @@ export const bezierPath = (points: readonly XYPosition[]) => {
 
   const leaving = second === undefined ? { x: 0, y: 1 } : heading(start, second);
   const coming = beforeEnd === undefined ? { x: 0, y: 1 } : heading(beforeEnd, end);
-  const pull = Math.max(Math.abs(end.y - start.y) / 2, BEZIER_MIN_PULL);
-  const first = { x: start.x + leaving.x * pull, y: start.y + leaving.y * pull };
-  const last = { x: end.x - coming.x * pull, y: end.y - coming.y * pull };
-  return `M ${start.x} ${start.y} C ${first.x} ${first.y} ${last.x} ${last.y} ${end.x} ${end.y}`;
+  if (through === undefined) {
+    return `M ${start.x} ${start.y} ${bezierPiece(start, end, leaving, coming, BEZIER_MIN_PULL)}`;
+  }
+
+  // Through the label the way the whole edge goes, as a route through a label runs there.
+  const onward = heading(start, end);
+  return [
+    `M ${start.x} ${start.y}`,
+    bezierPiece(start, through, leaving, onward, BEZIER_MIN_PULL / 2),
+    bezierPiece(through, end, onward, coming, BEZIER_MIN_PULL / 2),
+  ].join(' ');
 };
 
 /**
@@ -238,18 +261,15 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
   }
 
   const smooth = data.smooth === true;
-  const path = smooth ? bezierPath(data.points) : roundedPath(data.points);
-  const start = data.points[0];
-  const end = data.points.at(-1);
-  // The curve leaves the route's bends, so its label moves to the curve's middle.
-  const label =
-    smooth && data.label !== undefined && start !== undefined && end !== undefined
-      ? {
-          ...data.label,
-          x: (start.x + end.x) / 2 - data.label.width / 2,
-          y: (start.y + end.y) / 2 - data.label.height / 2,
-        }
-      : data.label;
+  const label = data.label;
+  const path = smooth
+    ? bezierPath(
+        data.points,
+        label === undefined
+          ? undefined
+          : { x: label.x + label.width / 2, y: label.y + label.height / 2 },
+      )
+    : roundedPath(data.points);
   const line = data.focusLine ?? SCREEN_FOCUS_LINE;
   const gap = data.focusTarget === true ? focusLineGap(data.points, line) : undefined;
   return (

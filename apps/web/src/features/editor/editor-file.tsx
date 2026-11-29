@@ -21,6 +21,7 @@ import {
 import { ToolbarMenu } from '@/features/story/graph-toolbar';
 
 import type { Draft } from './draft';
+import { draftFileText } from './draft-edit';
 import {
   askToWrite,
   createDraftFile,
@@ -217,6 +218,11 @@ export const useDraftFile = (
 
     brokenLooks.current = 0;
     stamp.current = now;
+    // Written again as it was, e.g. by a sync or a program that saved it unchanged: nothing to take.
+    if (draftFileText(read) === draftFileText(saved.current)) {
+      return 'same';
+    }
+
     if (action === 'load') {
       take(read);
       return 'loaded';

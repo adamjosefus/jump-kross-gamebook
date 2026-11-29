@@ -104,12 +104,13 @@
 
 /* The type scale of the admin: 11, 12, 14, 16 and 18 px, nothing between. Small text runs tighter
    on the screen, so the two smallest sizes get more room between the letters; a `tracking-*` class
-   still overrides it. */
+   still overrides it. `text-xs` is also on the player's screens and the printed QR cards, which
+   keep their spacing: the admin's layout sets its own for its pages. */
 @theme {
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
   --text-2xs--letter-spacing: 0.04em;
-  --text-xs--letter-spacing: 0.025em;
+  --text-xs--letter-spacing: normal;
 }
 
 @theme inline {

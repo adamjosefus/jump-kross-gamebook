@@ -136,6 +136,24 @@ describe('fromMermaid', () => {
     ]);
   });
 
+  it('keeps no-break spaces, indents and inline code through the full diagram', () => {
+    const draft: Draft = {
+      version: 1,
+      starts: ['a'],
+      nodes: [
+        {
+          id: 'a',
+          summary: 'Jde k\u00A0lesu',
+          note: 'Pozor v\u00A0noci',
+          segments: [{ text: '- seznam\n  - vnořená\n\tse záložkou' }, { text: '`jen kód`' }],
+          choices: [{ label: 'A\u00A0dál', to: 'a_end' }],
+        },
+        { id: 'a_end', summary: 'Konec', segments: [{ text: '' }], choices: [] },
+      ],
+    };
+    expect(draftOf(toMermaid(draft, 'full'))).toEqual(draft);
+  });
+
   it('keeps a note and a segment with an empty line in them whole', () => {
     const draft: Draft = {
       version: 1,

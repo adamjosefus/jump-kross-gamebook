@@ -250,7 +250,7 @@ const ENTITIES: Readonly<Record<string, string>> = {
   lt: '<',
   gt: '>',
   amp: '&',
-  nbsp: ' ',
+  nbsp: '\u00A0',
 };
 
 /** The highest code point there is; a larger number is no character and stays as written. */
@@ -270,19 +270,28 @@ const LINE_BREAK = /<br\s*\/?>/gi;
 const PARAGRAPH_BREAK = /(?:<br\s*\/?>\s*){2}/i;
 const TAG = /<\/?[a-z][^>]*>/gi;
 
-/** A label's text as written: line breaks as new lines, without its tags and entities. */
-const plain = (label: string) => {
-  // A label in Mermaid's markdown is in backticks inside its quotes.
-  const unquoted = /^`([^]*)`$/.exec(label.trim())?.[1] ?? label;
-  return decode(unquoted.replaceAll(LINE_BREAK, '\n').replaceAll(TAG, ''))
+/**
+ * A label's text as written: line breaks as new lines, without its tags and entities. Each line
+ * is trimmed before its entities are read, so an indent written as `#32;` and a no-break space
+ * stay; a line of nothing but spaces is empty.
+ */
+const plain = (label: string) =>
+  label
+    .replaceAll(LINE_BREAK, '\n')
+    .replaceAll(TAG, '')
     .split('\n')
-    .map((line) => line.trim())
+    .map((line) => {
+      const text = decode(line.replaceAll(/^[ \t\r]+|[ \t\r]+$/g, ''));
+      return text.trim() === '' ? '' : text;
+    })
     .join('\n')
-    .trim();
-};
+    .replaceAll(/^\n+|\n+$/g, '');
 
-/** A text on one line, for a summary or a choice. */
-const oneLine = (text: string) => text.replaceAll(/\s+/g, ' ').trim();
+/** A label in Mermaid's markdown, in backticks inside its quotes, without them. */
+const unmarked = (label: string) => /^`([^]*)`$/.exec(label.trim())?.[1] ?? label;
+
+/** A text on one line, for a summary or a choice; a no-break space stays. */
+const oneLine = (text: string) => text.replaceAll(/[ \t\r\n]+/g, ' ').replaceAll(/^ | $/g, '');
 
 /**
  * A node's fields from its label. The label `toMermaid` writes with the full detail is read back
@@ -300,7 +309,7 @@ const fieldsOf = (label: string | undefined): Pick<DraftNode, 'summary' | 'note'
   // the node's text.
   const full = /^\s*<b>([^]*?)<\/b>([^]*)$/i.exec(label);
   if (full === null) {
-    const [first = '', ...rest] = plain(label)
+    const [first = '', ...rest] = plain(unmarked(label))
       .split('\n')
       .filter((line) => {
         return line !== '';
@@ -577,7 +586,7 @@ const readMermaid = (text: string): MermaidImport => {
     }),
   );
   const idOf = (id: string) => ids.get(id) ?? id;
-  const textOf = (link: Link) => oneLine(plain(link.label.replace(/^"([^]*)"$/, '$1')));
+  const textOf = (link: Link) => oneLine(plain(unmarked(link.label.replace(/^"([^]*)"$/, '$1'))));
   const choicesOf = (id: string): readonly DraftChoice[] =>
     links.flatMap((link) => {
       // The draft has no arrow back into its own node, nor into the start; one into a subgraph

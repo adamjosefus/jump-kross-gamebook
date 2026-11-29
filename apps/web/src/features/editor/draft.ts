@@ -486,8 +486,16 @@ const mermaidText = (text: string) =>
     .replaceAll('"', '#quot;')
     .replaceAll('<', '#lt;')
     .replaceAll('>', '#gt;')
-    .replaceAll(/\s+/g, ' ')
+    // A no-break space stays one: Czech texts keep it after one-letter words.
+    .replaceAll('\u00A0', '#160;')
+    .replaceAll(/[ \t\r\n]+/g, ' ')
     .trim();
+
+/** The spaces and tabs a line starts with, as entities, so an indented line stays indented. */
+const mermaidIndent = (line: string) => {
+  const indent = /^[ \t]*/.exec(line)?.[0] ?? '';
+  return indent.replaceAll('\t', '#9;').replaceAll(' ', '#32;');
+};
 
 /** Id of the start in the diagram, which no node id can be: node ids do not start with `_`. */
 export const MERMAID_START = '_start';
@@ -521,12 +529,14 @@ const mermaidLabel = (node: DraftNode, detail: MermaidDetail): string | undefine
   const lines = (text: string) =>
     text
       .split('\n')
-      .map((line) => mermaidText(line) || '#32;')
+      .map((line) => `${mermaidIndent(line)}${mermaidText(line)}` || '#32;')
       .join('<br>');
+  // Only the empty lines around a segment go, not the indent of its first line.
+  const trimmed = (text: string) => text.replace(/^(?:[ \t]*\n)+/, '').trimEnd();
   return [
     `<b>${summary}</b>`,
     ...(node.note === undefined ? [] : [`<i>${lines(node.note)}</i>`]),
-    ...texts.map((segment) => lines(segment.text.trim())),
+    ...texts.map((segment) => lines(trimmed(segment.text))),
   ].join('<br><br>');
 };
 

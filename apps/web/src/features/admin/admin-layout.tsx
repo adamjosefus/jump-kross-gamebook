@@ -116,8 +116,9 @@ export const AdminLayout = () => {
   }
 
   return (
-    // When printed (the QR codes), the page grows with its content and the bar is left out.
-    <div className='flex h-dvh flex-col print:h-auto'>
+    // When printed (the QR codes), the page grows with its content and the bar is left out. The
+    // small text of the admin gets more room between its letters (see `index.css`).
+    <div className='flex h-dvh flex-col [--text-xs--letter-spacing:0.025em] print:h-auto'>
       <PausedBar pathname={pathname} />
       {/*
         On a phone the pages get a row of their own under the name and the two buttons; when they

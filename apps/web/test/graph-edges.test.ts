@@ -26,4 +26,17 @@ describe('bezierPath', () => {
       ]),
     ).toBe('M 100 400 C 100 270 0 270 0 140');
   });
+
+  it('passes through the middle of the label, so labels of choices side by side stay apart', () => {
+    const route = [
+      { x: 0, y: 0 },
+      { x: 0, y: 200 },
+    ];
+    expect(bezierPath(route, { x: -60, y: 100 })).toBe(
+      'M 0 0 C 0 50 -60 50 -60 100 C -60 150 0 150 0 200',
+    );
+    expect(bezierPath(route, { x: 60, y: 100 })).toBe(
+      'M 0 0 C 0 50 60 50 60 100 C 60 150 0 150 0 200',
+    );
+  });
 });
