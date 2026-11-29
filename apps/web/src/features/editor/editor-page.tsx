@@ -185,19 +185,19 @@ const Editor = ({
   file,
   onNew,
   onOpen,
-  onPaste,
   onSaveAs,
 }: {
   readonly file: OpenedDraft;
-  /** Each of the first three gets what is not written yet written first. */
+  /** Both get what is not written yet written first. */
   readonly onNew: () => void;
   readonly onOpen: () => void;
-  readonly onPaste: () => void;
   readonly onSaveAs: (draft: Draft) => void;
 }) => {
   const [history, dispatch] = React.useReducer(historyReducer, file.draft, startHistory);
   /** The nodes walked in the focus dialog; closed without one. */
   const [trail, setTrail] = React.useState<FocusTrail>();
+  /** Whether the dialog to paste a Mermaid diagram over the draft is open. */
+  const [pasting, setPasting] = React.useState(false);
   const draft = history.present;
   // What another program wrote into the file is one step of the history, with its own times.
   const load = React.useCallback((loaded: Draft) => {
@@ -301,7 +301,9 @@ const Editor = ({
                 name={file.handle.name}
                 onNew={afterFlush(onNew)}
                 onOpen={afterFlush(onOpen)}
-                onPaste={afterFlush(onPaste)}
+                onPaste={() => {
+                  setPasting(true);
+                }}
                 onSaveAs={saveAs}
               />
               <span className='flex min-w-0 items-center gap-4 overflow-hidden px-2'>
@@ -383,6 +385,20 @@ const Editor = ({
           </div>
         </ToolbarMenus>
         <FocusDialog draft={draft} trail={trail} onTrail={setTrail} onChange={change} />
+        <PasteDiagramDialog
+          open={pasting}
+          replacing={{ fileName: file.handle.name, nodes: draft.nodes.length }}
+          error={undefined}
+          onSave={(diagram) => {
+            // One step of the history, written into this file as any change; undo takes it back.
+            setTrail(undefined);
+            change(diagram.draft);
+            setPasting(false);
+          }}
+          onCancel={() => {
+            setPasting(false);
+          }}
+        />
       </div>
     </div>
   );
@@ -394,7 +410,8 @@ const Editor = ({
  */
 export const EditorPage = () => {
   const choice = useFileChoice();
-  // A diagram opened or pasted from either place waits here for its draft file to be named.
+  // A diagram opened from either place, or pasted on the start screen, waits here for its draft
+  // file to be named; one pasted in the editor replaces the draft open there.
   const diagram = (
     <>
       <DiagramDialog
@@ -440,7 +457,6 @@ export const EditorPage = () => {
         file={choice.file}
         onNew={() => void choice.create()}
         onOpen={() => void choice.open()}
-        onPaste={choice.paste}
         onSaveAs={(draft) => void choice.saveAs(draft, handle)}
       />
       {diagram}

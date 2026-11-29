@@ -404,14 +404,14 @@ export const useDraftFile = (
 export interface FileActions {
   readonly onNew: () => void;
   readonly onOpen: () => void;
-  /** Asks for a Mermaid diagram pasted as text, to make a new draft of. */
+  /** Asks for a Mermaid diagram pasted as text, to replace the draft with. */
   readonly onPaste: () => void;
   readonly onSaveAs: () => void;
 }
 
 /**
- * The menu of the draft's files: a new one, another one or a Mermaid diagram made into one, opened
- * or pasted, or the draft as a new version.
+ * The menu of the draft's files: a new one, another one or a Mermaid diagram made into one, the
+ * draft replaced by a diagram pasted as text, or the draft as a new version.
  */
 export const FileMenu = ({
   name,
@@ -441,7 +441,7 @@ export const FileMenu = ({
         <IconClipboardText />
         <span className='flex flex-col'>
           Vložit diagram Mermaid…
-          <span className='text-xs text-muted-foreground'>Z textu založí nový koncept</span>
+          <span className='text-xs text-muted-foreground'>Přepíše koncept; zeptá se předem</span>
         </span>
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={onSaveAs}>

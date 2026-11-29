@@ -1,4 +1,4 @@
-import { IconDeviceFloppy } from '@tabler/icons-react';
+import { IconAlertTriangle, IconDeviceFloppy } from '@tabler/icons-react';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -120,18 +120,29 @@ const PLACEHOLDER = `flowchart TD
   les --> konec[Konec]
   reka --> konec`;
 
+/** The draft open now, which a pasted diagram replaces. */
+export interface ReplacedDraft {
+  readonly fileName: string;
+  readonly nodes: number;
+}
+
 /**
  * A Mermaid diagram pasted as text, as an LLM writes it: what the editor found in it as it is
- * written, and the way on, a new draft file. Nothing is written before the author names the file.
+ * written, and the way on. With a draft open, the diagram replaces it in its file, after a warning,
+ * as one step undo takes back; without one, it goes into a new draft file the author names.
  */
 export const PasteDiagramDialog = ({
   open,
+  replacing,
   error,
   onSave,
   onCancel,
 }: {
   readonly open: boolean;
+  /** The draft open now; none on the start screen. */
+  readonly replacing?: ReplacedDraft;
   readonly error: string | undefined;
+  /** Saves the diagram's draft: in place of `replacing`, or into a new file. */
   readonly onSave: (diagram: OpenedDiagram) => void;
   readonly onCancel: () => void;
 }) => {
@@ -152,12 +163,12 @@ export const PasteDiagramDialog = ({
     >
       <DialogContent
         className='flex max-h-[90vh] flex-col sm:max-w-2xl'
-        // Closed, the field starts empty next time.
         // The field takes the focus, opened from the start screen or from the menu alike.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           field.current?.focus();
         }}
+        // Closed, the field starts empty next time.
         onCloseAutoFocus={() => {
           setText('');
         }}
@@ -165,8 +176,10 @@ export const PasteDiagramDialog = ({
         <DialogHeader>
           <DialogTitle>Vložit diagram Mermaid</DialogTitle>
           <DialogDescription>
-            Vložte vývojový diagram (<code>flowchart</code>), třeba odpověď LLM. Editor z něj založí
-            nový koncept: vyberete, kam uložit soubor JSON, a dál se píše do něj.
+            Vložte vývojový diagram (<code>flowchart</code>), třeba odpověď LLM.{' '}
+            {replacing === undefined
+              ? 'Editor z něj založí nový koncept: vyberete, kam uložit soubor JSON, a dál se píše do něj.'
+              : 'Koncept z něj nahradí ten, který je teď otevřený.'}
           </DialogDescription>
         </DialogHeader>
         <Textarea
@@ -187,12 +200,35 @@ export const PasteDiagramDialog = ({
           )}
         </p>
         <Skipped diagram={diagram} />
+        {replacing !== undefined && (
+          <p className='flex items-start gap-2 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100'>
+            <IconAlertTriangle className='mt-0.5 size-4 shrink-0' />
+            <span>
+              Diagram přepíše celý koncept v souboru <code>{replacing.fileName}</code> (
+              {nodesText(replacing.nodes)}). Vrátit ho jde tlačítkem Zpět v liště nebo ⌘Z.
+            </span>
+          </p>
+        )}
         <SaveError error={error} />
         <DialogFooter>
           <DialogClose asChild>
             <Button variant='outline'>Zrušit</Button>
           </DialogClose>
-          <SaveButton diagram={diagram} onSave={onSave} />
+          {replacing === undefined ? (
+            <SaveButton diagram={diagram} onSave={onSave} />
+          ) : (
+            <Button
+              variant='destructive'
+              disabled={diagram === undefined}
+              onClick={() => {
+                if (diagram !== undefined) {
+                  onSave(diagram);
+                }
+              }}
+            >
+              Přepsat koncept
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
