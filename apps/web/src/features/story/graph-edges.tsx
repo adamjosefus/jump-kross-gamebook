@@ -53,15 +53,19 @@ export const SCREEN_FOCUS_LINE: FocusLine = {
 export const SELECTED_OUTLINE =
   'outline-[length:var(--line,1px)] outline-offset-[calc(3*var(--line,1px))] outline-yellow-500 dark:outline-yellow-400';
 
+/** How much of the zoom `--zoom-out-soft` takes back: text that grows as the canvas shrinks, slower. */
+const SOFT_ZOOM_OUT = 0.4;
+
 /**
  * Keeps the lines as wide on the screen at any zoom: `--line` is one screen pixel in the canvas's
  * units, for the cards' outlines, and the edges are as wide. `--zoom-out` is one over the zoom, for
- * what should shrink less than the canvas. `--edge-label-zoom` scales the edges' labels: one over
- * the zoom keeps them as large on the screen at any zoom; `labelResistance` below 1 lets them
- * shrink a little with the canvas, up to `labelMax` times the room laid out for them. Worked out
- * here, as CSS `pow()` is newer than the browsers the app is built for. The arrowheads follow the
- * edges' width. Set on the graph's element, so zooming does not render it again; placed inside
- * `ReactFlow`.
+ * what should shrink less than the canvas; `--zoom-out-soft` is it to the power of
+ * `SOFT_ZOOM_OUT`, for what should shrink only a little less. `--edge-label-zoom` scales the
+ * edges' labels: one over the zoom keeps them as large on the screen at any zoom;
+ * `labelResistance` below 1 lets them shrink a little with the canvas, up to `labelMax` times the
+ * room laid out for them. The powers are worked out here, as CSS `pow()` is newer than the
+ * browsers the app is built for. The arrowheads follow the edges' width. Set on the graph's
+ * element, so zooming does not render it again; placed inside `ReactFlow`.
  */
 export const ScreenLines = ({
   labelResistance = 1,
@@ -75,6 +79,7 @@ export const ScreenLines = ({
     const apply = ({ domNode, transform: [, , zoom] }: ReturnType<typeof store.getState>) => {
       domNode?.style.setProperty('--line', `${1 / zoom}px`);
       domNode?.style.setProperty('--zoom-out', `${1 / zoom}`);
+      domNode?.style.setProperty('--zoom-out-soft', `${(1 / zoom) ** SOFT_ZOOM_OUT}`);
       domNode?.style.setProperty(
         '--edge-label-zoom',
         `${Math.min((1 / zoom) ** labelResistance, labelMax)}`,

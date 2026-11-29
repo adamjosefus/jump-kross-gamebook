@@ -417,6 +417,11 @@ export const useDraftFile = (
       }).then(() => save(current.current, { force: true, always: true }));
     },
     flush: async () => {
+      // Nothing of the editor's to lose: another file may open, whatever the bar says.
+      if (current.current === saved.current) {
+        return 'done';
+      }
+
       if (issueRef.current !== undefined) {
         return 'waiting';
       }

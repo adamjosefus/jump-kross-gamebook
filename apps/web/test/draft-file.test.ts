@@ -9,6 +9,11 @@ import {
 } from '@/features/editor/draft-file';
 
 describe('nextVersionName', () => {
+  it('takes a long number for part of the name, not for a version', () => {
+    expect(nextVersionName('jump-kross-2027.json')).toBe('jump-kross-2027-2.json');
+    expect(nextVersionName('jump-kross-2027-2.json')).toBe('jump-kross-2027-3.json');
+  });
+
   it('adds a number before the extension', () => {
     expect(nextVersionName('pribeh.json')).toBe('pribeh-2.json');
     expect(nextVersionName('story-draft.json')).toBe('story-draft-2.json');

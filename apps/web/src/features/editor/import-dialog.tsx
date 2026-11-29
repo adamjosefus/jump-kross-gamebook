@@ -186,13 +186,19 @@ export const ImportDialog = ({
   readonly onReplace: (draft: Draft) => void;
   readonly onCancel: () => void;
 }) => {
+  // The import shown last, still in the dialog while it closes, so its content does not change.
+  const [shown, setShown] = React.useState(source);
+  if (source !== undefined && source !== shown) {
+    setShown(source);
+  }
+
   const [text, setText] = React.useState('');
   const field = React.useRef<HTMLTextAreaElement>(null);
   const typed = React.useMemo(
-    () => (source?.kind !== 'text' || text.trim() === '' ? undefined : fromMermaid(text)),
-    [source, text],
+    () => (shown?.kind !== 'text' || text.trim() === '' ? undefined : fromMermaid(text)),
+    [shown, text],
   );
-  const read = source?.kind === 'file' ? source.read : typed;
+  const read = shown?.kind === 'file' ? shown.read : typed;
   const draft = read?.kind === 'draft' ? read.draft : undefined;
 
   return (
@@ -220,15 +226,15 @@ export const ImportDialog = ({
       >
         <DialogHeader>
           <DialogTitle>
-            {source?.kind === 'file' ? `Import ${source.name}` : 'Import diagramu Mermaid'}
+            {shown?.kind === 'file' ? `Import ${shown.name}` : 'Import diagramu Mermaid'}
           </DialogTitle>
           <DialogDescription>
-            {source?.kind === 'text'
+            {shown?.kind === 'text'
               ? 'Vložte vývojový diagram (flowchart), třeba odpověď LLM. Koncept z něj přepíše ten, který je teď otevřený.'
               : 'Koncept ze souboru přepíše ten, který je teď otevřený.'}
           </DialogDescription>
         </DialogHeader>
-        {source?.kind === 'text' && (
+        {shown?.kind === 'text' && (
           <Textarea
             ref={field}
             aria-label='Diagram Mermaid'

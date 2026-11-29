@@ -349,7 +349,7 @@ describe('toMermaid', () => {
         'flowchart TD',
         '  _start([Začátek])',
         '  a["Řekne „ahoj“"]',
-        '  end_["end"]',
+        '  end_',
         '  _start --> a',
         '  a -->|"Další"| end_',
       ].join('\n'),

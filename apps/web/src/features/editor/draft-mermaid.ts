@@ -13,8 +13,9 @@ import {
 /**
  * A Mermaid flowchart read back into a draft: the counterpart of `toMermaid`, which also takes
  * flowcharts written by hand or by an LLM. Nodes become nodes, arrows choices, and the texts on
- * the arrows the choices' texts. The parts of a diagram a draft has no place for, such as
- * subgraphs, styles and classes, are left out.
+ * the arrows the choices' texts. What a draft has no place for goes into the nodes' notes, for the
+ * author: the subgraph a node is in, as its chapter, and the dotted arrows, which are hints, not
+ * ways on. Styles and classes are left out.
  */
 
 /** What reading a diagram gave: a draft with the lines it could not read, or why there is none. */
@@ -33,11 +34,12 @@ interface NodeRef {
   readonly label?: string;
 }
 
-/** An arrow of a statement, with the text on it as written. */
+/** An arrow of a statement, with the text on it as written; `dotted` for `-.->`. */
 interface Link {
   readonly from: string;
   readonly to: string;
   readonly label: string;
+  readonly dotted: boolean;
 }
 
 /** What one line of a diagram says. */
@@ -69,7 +71,7 @@ const NODE_ID = /^[\p{L}\p{N}_]+/u;
  * An arrow with its text in the middle, as `-- text -->`, `== text ==>` or `-. text .->`, with
  * spaces around the text or without, as `--text-->`.
  */
-const TEXT_LINK = /^<?(?:--|==|-\.)(?![->.=])\s*(.+?)\s*(?:-{2,}|={2,}|\.+-+)[>ox]?/;
+const TEXT_LINK = /^<?(--|==|-\.)(?![->.=])\s*(.+?)\s*(?:-{2,}|={2,}|\.+-+)[>ox]?/;
 
 /**
  * An arrow, with its text in `|…|` after it when it has one: `-->`, `---`, `==>`, `-.->`, or `~~~`,
@@ -182,13 +184,16 @@ const parseStatement = (text: string): Statement | undefined => {
   };
 
   /** The text on the next arrow; `hidden` for `~~~`. */
-  const link = (): { readonly label: string; readonly hidden: boolean } | undefined => {
+  /** The text on the next arrow; `hidden` for `~~~`, `dotted` for `-.->`. */
+  const link = ():
+    | { readonly label: string; readonly hidden: boolean; readonly dotted: boolean }
+    | undefined => {
     skipSpaces();
     const rest = text.slice(at);
     const withText = TEXT_LINK.exec(rest);
     if (withText !== null) {
       at += withText[0].length;
-      return { label: withText[1]!, hidden: false };
+      return { label: withText[2]!, hidden: false, dotted: withText[1] === '-.' };
     }
 
     const plain = PLAIN_LINK.exec(rest);
@@ -197,7 +202,8 @@ const parseStatement = (text: string): Statement | undefined => {
     }
 
     at += plain[0].length;
-    return { label: plain[2] ?? '', hidden: plain[1] === '~~~' };
+    const arrow = plain[1]!;
+    return { label: plain[2] ?? '', hidden: arrow === '~~~', dotted: arrow.startsWith('-.') };
   };
 
   const first = group();
@@ -228,7 +234,7 @@ const parseStatement = (text: string): Statement | undefined => {
     // An arrow that only places nodes gives their nodes, but no choice.
     for (const source of arrow.hidden ? [] : from) {
       for (const target of to) {
-        links.push({ from: source.id, to: target.id, label: arrow.label });
+        links.push({ from: source.id, to: target.id, label: arrow.label, dotted: arrow.dotted });
       }
     }
 
@@ -279,21 +285,26 @@ const oneLine = (text: string) => text.replaceAll(/\s+/g, ' ').trim();
 /**
  * A node's fields from its label. The label `toMermaid` writes with the full detail is read back
  * whole: the summary in bold, the note in italics, then the segments, each a paragraph. Any other
- * label is the summary; the id alone, as `toMermaid` writes a node without a summary, is none.
+ * label is the summary; a node with no label, as `toMermaid` writes one without a summary, has
+ * none.
  */
-const fieldsOf = (
-  id: string,
-  label: string | undefined,
-): Pick<DraftNode, 'summary' | 'note' | 'segments'> => {
+const fieldsOf = (label: string | undefined): Pick<DraftNode, 'summary' | 'note' | 'segments'> => {
   const empty: readonly DraftSegment[] = [{ text: '' }];
   if (label === undefined) {
     return { summary: '', segments: empty };
   }
 
+  // A label of several lines, as a hand-written diagram has: the first is the summary, the rest
+  // the node's text.
   const full = /^\s*<b>([^]*?)<\/b>([^]*)$/i.exec(label);
   if (full === null) {
-    const summary = oneLine(plain(label));
-    return { summary: summary === id ? '' : summary, segments: empty };
+    const [first = '', ...rest] = plain(label)
+      .split('\n')
+      .filter((line) => {
+        return line !== '';
+      });
+    const text = rest.join('\n');
+    return { summary: oneLine(first), segments: [{ text }] };
   }
 
   const summary = oneLine(plain(full[1]!));
@@ -308,7 +319,7 @@ const fieldsOf = (
     })
     .map((part) => plain(part));
   return {
-    summary: summary === id ? '' : summary,
+    summary,
     ...(note === undefined || note === '' ? {} : { note }),
     segments: texts.length === 0 ? empty : texts.map((text) => ({ text })),
   };
@@ -417,8 +428,21 @@ const linesOf = (text: string): readonly string[] => {
   });
 };
 
-/** A subgraph's id, as `subgraph les [Les]` gives `les`. */
-const SUBGRAPH_ID = /^subgraph\s+([\p{L}\p{N}_]+)/u;
+/** A subgraph: its id and its title, as `subgraph les ["Les"]` or `subgraph Les u řeky`. */
+const subgraphOf = (line: string): { readonly id: string; readonly title: string } | undefined => {
+  const rest = /^subgraph\s+(.+)$/.exec(line)?.[1]?.trim();
+  if (rest === undefined) {
+    return undefined;
+  }
+
+  const titled = /^([\p{L}\p{N}_]+)\s*\[\s*"?([^]*?)"?\s*\]$/u.exec(rest);
+  if (titled !== null) {
+    return { id: titled[1]!, title: plain(titled[2]!) };
+  }
+
+  // Without brackets the text is both its id and its title.
+  return { id: rest, title: plain(rest.replace(/^"([^]*)"$/, '$1')) };
+};
 
 /** Reads a Mermaid flowchart into a draft; any text gives a draft or a reason, never a throw. */
 export const fromMermaid = (text: string): MermaidImport => {
@@ -448,14 +472,29 @@ const readMermaid = (text: string): MermaidImport => {
   const labels = new Map<string, string | undefined>();
   const links: Link[] = [];
   const skipped: string[] = [];
-  // Subgraphs are left out, and so are the arrows from and into them, which are no choices.
-  const subgraphs = new Set(
+  /** The subgraphs by their ids, with their titles; they are no nodes, the arrows to them no choices. */
+  const subgraphs = new Map(
     lines.flatMap((line) => {
-      const id = SUBGRAPH_ID.exec(line)?.[1];
-      return id === undefined ? [] : [id];
+      const found = subgraphOf(line);
+      return found === undefined ? [] : [[found.id, found.title] as const];
     }),
   );
+  /** The title of the subgraph each node is in: where it got its label, or was first named. */
+  const chapters = new Map<string, string>();
+  /** The subgraphs the line is in, the innermost last. */
+  const open: string[] = [];
   for (const line of lines.slice(1)) {
+    const opened = subgraphOf(line);
+    if (opened !== undefined) {
+      open.push(opened.title);
+      continue;
+    }
+
+    if (line === 'end') {
+      open.pop();
+      continue;
+    }
+
     if (LEFT_OUT.test(line)) {
       continue;
     }
@@ -471,14 +510,20 @@ const readMermaid = (text: string): MermaidImport => {
         continue;
       }
 
+      const chapter = open.at(-1);
+      if (chapter !== undefined && (ref.label !== undefined || !chapters.has(ref.id))) {
+        chapters.set(ref.id, chapter);
+      }
+
       if (ref.label !== undefined || !labels.has(ref.id)) {
         labels.set(ref.id, ref.label ?? labels.get(ref.id));
       }
     }
 
+    // Arrows from a subgraph are left out; a dotted one into it is kept for the note.
     links.push(
       ...statement.links.filter((link) => {
-        return !subgraphs.has(link.from) && !subgraphs.has(link.to);
+        return !subgraphs.has(link.from) && (link.dotted || !subgraphs.has(link.to));
       }),
     );
   }
@@ -490,7 +535,7 @@ const readMermaid = (text: string): MermaidImport => {
 
   const fields = new Map(
     [...labels].map(([id, label]) => {
-      return [id, fieldsOf(unescapeId(id), label)] as const;
+      return [id, fieldsOf(label)] as const;
     }),
   );
   const ids = draftIds(
@@ -499,21 +544,48 @@ const readMermaid = (text: string): MermaidImport => {
     }),
   );
   const idOf = (id: string) => ids.get(id) ?? id;
+  const textOf = (link: Link) => oneLine(plain(link.label.replace(/^"([^]*)"$/, '$1')));
   const choicesOf = (id: string): readonly DraftChoice[] =>
     links.flatMap((link) => {
-      // The draft has no arrow back into its own node, nor into the start.
-      if (link.from !== id || link.to === id || link.to === MERMAID_START) {
+      // The draft has no arrow back into its own node, nor into the start; a dotted one is a
+      // hint for the note.
+      if (link.from !== id || link.to === id || link.to === MERMAID_START || link.dotted) {
         return [];
       }
 
-      const label = oneLine(plain(link.label.replace(/^"([^]*)"$/, '$1')));
+      const label = textOf(link);
       return [{ label: label === NEXT_LABEL ? '' : label, to: idOf(link.to) }];
     });
-  const nodes: readonly DraftNode[] = [...fields].map(([id, nodeFields]) => ({
-    id: idOf(id),
-    ...nodeFields,
-    choices: choicesOf(id),
-  }));
+  /** What the node's note says of the diagram: its chapter, its own note and its dotted arrows. */
+  const noteOf = (id: string, note: string | undefined): string | undefined => {
+    const chapter = chapters.get(id);
+    const hints = links.flatMap((link) => {
+      if (link.from !== id || !link.dotted) {
+        return [];
+      }
+
+      const label = textOf(link);
+      const group = subgraphs.get(link.to);
+      const target = group === undefined ? `do uzlu ${idOf(link.to)}` : `ke skupině „${group}“`;
+      return [`Tečkovaná šipka ${target}${label === '' ? '' : `: ${label}`}`];
+    });
+    const parts = [
+      ...(chapter === undefined ? [] : [`Kapitola: ${chapter}`]),
+      ...(note === undefined ? [] : [note]),
+      ...hints,
+    ];
+    return parts.length === 0 ? undefined : parts.join('\n');
+  };
+
+  const nodes: readonly DraftNode[] = [...fields].map(([id, { note, ...nodeFields }]) => {
+    const written = noteOf(id, note);
+    return {
+      id: idOf(id),
+      ...nodeFields,
+      ...(written === undefined ? {} : { note: written }),
+      choices: choicesOf(id),
+    };
+  });
 
   // The start as `toMermaid` draws it, or else the first node no arrow leads into.
   const marked = links.flatMap((link) => {

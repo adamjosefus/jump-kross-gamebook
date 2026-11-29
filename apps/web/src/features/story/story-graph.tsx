@@ -562,7 +562,15 @@ export const StoryGraph = ({
                   // Paths the start never takes are dimmed.
                   dimmed: choice.available === false || !graph.nodes[id]!.reached,
                 },
-                ...(choice.conditional ? { style: { strokeDasharray: '6 4' } } : {}),
+                // Dashed in screen pixels, as the line is one screen pixel wide at any zoom.
+                ...(choice.conditional
+                  ? {
+                      style: {
+                        strokeDasharray:
+                          'calc(6px * var(--zoom-out, 1)) calc(4px * var(--zoom-out, 1))',
+                      },
+                    }
+                  : {}),
               },
             ];
           }),

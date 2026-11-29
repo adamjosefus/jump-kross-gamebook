@@ -496,11 +496,22 @@ export const MERMAID_START = '_start';
 export type MermaidDetail = 'summaries' | 'full';
 
 /**
- * A node's label in the diagram: its summary, or its id without one; with `full` detail also its
- * note in italics and the text of its segments, each segment a paragraph of its own.
+ * A node's label in the diagram: its summary; with `full` detail also its note in italics and the
+ * text of its segments, each segment a paragraph of its own. None for a node with nothing to show,
+ * which Mermaid then names by its id: a summary that is the same as the id is still read back.
  */
-const mermaidLabel = (node: DraftNode, detail: MermaidDetail) => {
-  const summary = mermaidText(node.summary.trim() === '' ? node.id : node.summary);
+const mermaidLabel = (node: DraftNode, detail: MermaidDetail): string | undefined => {
+  const summary = mermaidText(node.summary);
+  const texts = node.segments.filter((segment) => {
+    return segment.text.trim() !== '';
+  });
+  if (
+    summary === '' &&
+    (detail === 'summaries' || (node.note === undefined && texts.length === 0))
+  ) {
+    return undefined;
+  }
+
   if (detail === 'summaries') {
     return summary;
   }
@@ -515,16 +526,14 @@ const mermaidLabel = (node: DraftNode, detail: MermaidDetail) => {
   return [
     `<b>${summary}</b>`,
     ...(node.note === undefined ? [] : [`<i>${lines(node.note)}</i>`]),
-    ...node.segments.flatMap((segment) => {
-      return segment.text.trim() === '' ? [] : [lines(segment.text.trim())];
-    }),
+    ...texts.map((segment) => lines(segment.text.trim())),
   ].join('<br><br>');
 };
 
 /**
  * The shape of the story as a Mermaid flowchart, top to bottom: the start, the nodes and the
- * choices by their texts. A node shows its summary, or its id without one; with `full` detail
- * also its note and the text of its segments.
+ * choices by their texts. A node shows its summary, or, without one, its id as Mermaid names a
+ * node with no label; with `full` detail also its note and the text of its segments.
  */
 export const toMermaid = (draft: Draft, detail: MermaidDetail = 'summaries'): string => {
   const ids = new Set(draft.nodes.map((node) => node.id));
@@ -532,7 +541,10 @@ export const toMermaid = (draft: Draft, detail: MermaidDetail = 'summaries'): st
   return [
     'flowchart TD',
     ...(starts.length > 0 ? [`  ${MERMAID_START}([Začátek])`] : []),
-    ...draft.nodes.map((node) => `  ${mermaidId(node.id)}["${mermaidLabel(node, detail)}"]`),
+    ...draft.nodes.map((node) => {
+      const label = mermaidLabel(node, detail);
+      return `  ${mermaidId(node.id)}${label === undefined ? '' : `["${label}"]`}`;
+    }),
     ...starts.map((node) => `  ${MERMAID_START} --> ${mermaidId(node.id)}`),
     ...draft.nodes.flatMap((node) =>
       node.choices.flatMap((choice) => {

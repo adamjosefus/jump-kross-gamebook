@@ -82,8 +82,54 @@ describe('fromMermaid', () => {
     expect(linksOf(read)).toEqual([
       ['start', 'Start', ['→les', '→reka']],
       ['les', 'Les', ['Dál→konec']],
-      ['reka', 'Řeka', ['Přeplavat→konec', '→les']],
+      ['reka', 'Řeka', ['Přeplavat→konec']],
       ['konec', 'Konec', []],
+    ]);
+    expect(read.nodes.map((node) => node.note)).toEqual([
+      undefined,
+      undefined,
+      'Tečkovaná šipka do uzlu les',
+      'Kapitola: kapitola',
+    ]);
+  });
+
+  it('keeps chapters, dotted arrows and the lines of a label for the author', () => {
+    const read = draftOf(
+      [
+        'flowchart TB',
+        '  subgraph S1["Matutinum → Prima"]',
+        '    A["Probuzení: prázdný dormitář,<br/>dohořívající lampa"]:::fix',
+        '    A --> B["Kostel"]:::fix',
+        '  end',
+        '  subgraph PR["Pravda"]',
+        '    T1["Sebevražda"]',
+        '  end',
+        '  B -.-> PR',
+        '  A -. "zaspal schválně" .-> B',
+      ].join('\n'),
+    );
+    expect(read.nodes).toEqual([
+      {
+        id: 'probuzeni_prazdny',
+        summary: 'Probuzení: prázdný dormitář,',
+        note: 'Kapitola: Matutinum → Prima\nTečkovaná šipka do uzlu kostel: zaspal schválně',
+        segments: [{ text: 'dohořívající lampa' }],
+        choices: [{ label: '', to: 'kostel' }],
+      },
+      {
+        id: 'kostel',
+        summary: 'Kostel',
+        note: 'Kapitola: Matutinum → Prima\nTečkovaná šipka ke skupině „Pravda“',
+        segments: [{ text: '' }],
+        choices: [],
+      },
+      {
+        id: 'sebevrazda',
+        summary: 'Sebevražda',
+        note: 'Kapitola: Pravda',
+        segments: [{ text: '' }],
+        choices: [],
+      },
     ]);
   });
 
@@ -145,6 +191,19 @@ describe('fromMermaid', () => {
     expect(draftOf(toMermaid(draft))).toEqual(draft);
   });
 
+  it('reads back a summary the same as the id', () => {
+    const draft: Draft = {
+      version: 1,
+      starts: ['konec'],
+      nodes: [
+        { id: 'konec', summary: 'konec', segments: [{ text: '' }], choices: [] },
+        { id: 'bez', summary: '', segments: [{ text: '' }], choices: [] },
+      ],
+    };
+    expect(draftOf(toMermaid(draft))).toEqual(draft);
+    expect(draftOf(toMermaid(draft, 'full'))).toEqual(draft);
+  });
+
   it('keeps a number too large for a character as written', () => {
     expect(draftOf('flowchart TD\n  a[Kód #1234567;] --> b').nodes[0]!.summary).toBe(
       'Kód #1234567;',
@@ -176,7 +235,7 @@ describe('fromMermaid', () => {
   });
 
   it('gives back the words Mermaid keeps for itself', () => {
-    const read = draftOf('flowchart TD\n  a --> end_["end"]');
+    const read = draftOf('flowchart TD\n  a --> end_');
     expect(read.nodes.map((node) => [node.id, node.summary])).toEqual([
       ['a', ''],
       ['end', ''],

@@ -72,17 +72,24 @@ export const writeDraft = async (
   handle: FileSystemFileHandle,
   draft: Draft,
 ): Promise<FileStamp> => {
+  const text = draftFileText(draft);
   const writable = await handle.createWritable();
   try {
-    await writable.write(draftFileText(draft));
+    await writable.write(text);
     await writable.close();
   } catch (error) {
     await writable.abort().catch(() => {});
     throw error;
   }
 
-  return stampOf(await handle.getFile());
+  // Another program may write between the close and this read: its stamp is then not taken for
+  // the editor's own, but left to the next look, which reads what is there.
+  const written = await handle.getFile();
+  return (await written.text()) === text ? stampOf(written) : UNKNOWN_STAMP;
 };
+
+/** A stamp no file has, so the next look reads the file whatever it holds. */
+const UNKNOWN_STAMP: FileStamp = { lastModified: -1, size: -1 };
 
 /** An open draft file and what was in it. */
 export interface OpenedDraft extends ReadDraft {
@@ -159,7 +166,8 @@ export const saveDraftAs = async (
  */
 export const nextVersionName = (name: string): string => {
   const base = name.toLowerCase().endsWith('.json') ? name.slice(0, -'.json'.length) : name;
-  const numbered = /^(.*)-(\d+)$/.exec(base);
+  // A version is a short number: a longer one, as the year in `jump-kross-2027`, is part of the name.
+  const numbered = /^(.*)-(\d{1,3})$/.exec(base);
   if (numbered !== null && numbered[1] !== '') {
     return `${numbered[1]}-${Number(numbered[2]) + 1}.json`;
   }
@@ -195,12 +203,18 @@ export const externalChange = (local: LocalState, disk: DiskContent): ExternalCh
 const DATABASE = 'story-editor';
 const STORE = 'files';
 const LAST_FILE = 'last';
+/** Each file the editor opened, under a key of its own that stays the same for that file. */
+const KEYS = 'keys';
 
 const database = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
+    const request = indexedDB.open(DATABASE, 2);
     request.addEventListener('upgradeneeded', () => {
-      request.result.createObjectStore(STORE);
+      for (const name of [STORE, KEYS]) {
+        if (!request.result.objectStoreNames.contains(name)) {
+          request.result.createObjectStore(name);
+        }
+      }
     });
     request.addEventListener('success', () => {
       resolve(request.result);
@@ -210,15 +224,16 @@ const database = () =>
     });
   });
 
-/** One request on the store, its result when done. */
+/** One request on a store, its result when done. */
 const withStore = async <T>(
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore) => IDBRequest<T>,
+  name: string = STORE,
 ): Promise<T> => {
   const opened = await database();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const request = run(opened.transaction(STORE, mode).objectStore(STORE));
+      const request = run(opened.transaction(name, mode).objectStore(name));
       request.addEventListener('success', () => {
         resolve(request.result);
       });
@@ -228,6 +243,35 @@ const withStore = async <T>(
     });
   } finally {
     opened.close();
+  }
+};
+
+/**
+ * A key of the file's own, the same each time the file is opened and another for another file of
+ * the same name, as the many `story-draft.json`; its name in a browser that keeps nothing.
+ */
+export const fileKeyOf = async (handle: FileSystemFileHandle): Promise<string> => {
+  try {
+    const [keys, handles] = await Promise.all([
+      withStore('readonly', (store) => store.getAllKeys(), KEYS),
+      withStore('readonly', (store) => store.getAll(), KEYS),
+    ]);
+    for (const [index, kept] of handles.entries()) {
+      const key = keys[index];
+      if (
+        typeof key === 'string' &&
+        kept instanceof FileSystemFileHandle &&
+        (await kept.isSameEntry(handle))
+      ) {
+        return key;
+      }
+    }
+
+    const key = crypto.randomUUID();
+    await withStore('readwrite', (store) => store.put(handle, key), KEYS);
+    return key;
+  } catch {
+    return handle.name;
   }
 };
 

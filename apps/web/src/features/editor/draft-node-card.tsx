@@ -645,7 +645,7 @@ export const DraftNodeCard = ({
           lang='cs'
           className={FAR_SUMMARY}
           style={{
-            fontSize: `min(calc(30px * pow(var(--zoom-out, 1), 0.4)), ${FAR_SUMMARY_MAX}px)`,
+            fontSize: `min(calc(30px * var(--zoom-out-soft, 1)), ${FAR_SUMMARY_MAX}px)`,
           }}
         >
           {problems.length > 0 && (

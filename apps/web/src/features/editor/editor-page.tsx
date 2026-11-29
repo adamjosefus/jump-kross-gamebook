@@ -49,7 +49,7 @@ import {
 } from './draft';
 import { DraftCanvas, type DraftCanvasHandle } from './draft-canvas';
 import { draftFileText, fitAllSizes, stampChanges } from './draft-edit';
-import type { OpenedDraft } from './draft-file';
+import { fileKeyOf, type OpenedDraft } from './draft-file';
 import { historyReducer, startHistory } from './draft-history';
 import {
   FileIssueBar,
@@ -183,11 +183,17 @@ const ProblemsIndicator = ({
  */
 const Editor = ({
   file,
+  viewKey,
+  error,
   onNew,
   onOpen,
   onSaveAs,
 }: {
   readonly file: OpenedDraft;
+  /** The file's own key, under which the canvas keeps its zoom and position. */
+  readonly viewKey: string;
+  /** Why the last try to open or make another file failed. */
+  readonly error: string | undefined;
   /** Both get what is not written yet written first. */
   readonly onNew: () => void;
   readonly onOpen: () => void;
@@ -273,6 +279,10 @@ const Editor = ({
 
   return (
     <div className='flex h-full flex-col'>
+      {/* In the column, so the canvas under it shrinks instead of the page scrolling. */}
+      {error !== undefined && (
+        <p className='border-b px-4 py-1.5 text-sm text-destructive'>{error}</p>
+      )}
       <FileIssueBar
         issue={saving.issue}
         failure={saving.failure}
@@ -288,7 +298,7 @@ const Editor = ({
           draft={draft}
           spacing={SPACING_FACTOR[spacing]}
           smoothEdges={edgeStyle === 'smooth'}
-          rememberView={file.handle.name}
+          rememberView={viewKey}
           onChange={change}
           onOpen={(id) => {
             setTrail(startTrail(id));
@@ -406,8 +416,33 @@ const Editor = ({
  * The story editor: the draft is written into a file on the author's disk, and turned into the
  * script later, as `docs/story-draft.md` says.
  */
+/** The file's own key, once it is found; none for no file. */
+const useFileKey = (handle: FileSystemFileHandle | undefined) => {
+  const [found, setFound] = React.useState<{
+    readonly handle: FileSystemFileHandle;
+    readonly key: string;
+  }>();
+  React.useEffect(() => {
+    if (handle === undefined) {
+      return undefined;
+    }
+
+    let left = false;
+    void fileKeyOf(handle).then((key) => {
+      if (!left) {
+        setFound({ handle, key });
+      }
+    });
+    return () => {
+      left = true;
+    };
+  }, [handle]);
+  return found?.handle === handle ? found?.key : undefined;
+};
+
 export const EditorPage = () => {
   const choice = useFileChoice();
+  const viewKey = useFileKey(choice.file?.handle);
   if (choice.file === undefined) {
     return (
       <FileStart
@@ -421,20 +456,22 @@ export const EditorPage = () => {
     );
   }
 
+  // A moment, so the canvas starts where it was in this file, not where it was in another.
+  if (viewKey === undefined) {
+    return null;
+  }
+
   const { handle } = choice.file;
   return (
-    <>
-      {choice.error !== undefined && (
-        <p className='border-b px-4 py-1.5 text-sm text-destructive'>{choice.error}</p>
-      )}
-      <Editor
-        // Another file, another history: undo does not reach into the file open before.
-        key={choice.opened}
-        file={choice.file}
-        onNew={() => void choice.create()}
-        onOpen={() => void choice.open()}
-        onSaveAs={(draft) => void choice.saveAs(draft, handle)}
-      />
-    </>
+    <Editor
+      // Another file, another history: undo does not reach into the file open before.
+      key={choice.opened}
+      file={choice.file}
+      viewKey={viewKey}
+      error={choice.error}
+      onNew={() => void choice.create()}
+      onOpen={() => void choice.open()}
+      onSaveAs={(draft) => void choice.saveAs(draft, handle)}
+    />
   );
 };
