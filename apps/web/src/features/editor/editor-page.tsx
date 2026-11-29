@@ -62,7 +62,7 @@ import {
 import { readEdgeStyle, readSpacing, writeEdgeStyle, writeSpacing } from './editor-view';
 import { FocusDialog } from './focus-dialog';
 import { startTrail, type FocusTrail } from './focus-trail';
-import { DiagramDialog } from './mermaid-open';
+import { DiagramDialog, PasteDiagramDialog } from './mermaid-open';
 
 /** Whether a key press belongs to a text being written, which has its own undo. */
 const inText = (target: EventTarget | null) =>
@@ -185,12 +185,14 @@ const Editor = ({
   file,
   onNew,
   onOpen,
+  onPaste,
   onSaveAs,
 }: {
   readonly file: OpenedDraft;
-  /** Both get what is not written yet written first. */
+  /** Each of the first three gets what is not written yet written first. */
   readonly onNew: () => void;
   readonly onOpen: () => void;
+  readonly onPaste: () => void;
   readonly onSaveAs: (draft: Draft) => void;
 }) => {
   const [history, dispatch] = React.useReducer(historyReducer, file.draft, startHistory);
@@ -299,6 +301,7 @@ const Editor = ({
                 name={file.handle.name}
                 onNew={afterFlush(onNew)}
                 onOpen={afterFlush(onOpen)}
+                onPaste={afterFlush(onPaste)}
                 onSaveAs={saveAs}
               />
               <span className='flex min-w-0 items-center gap-4 overflow-hidden px-2'>
@@ -391,13 +394,22 @@ const Editor = ({
  */
 export const EditorPage = () => {
   const choice = useFileChoice();
-  // A diagram opened from either place waits here for its draft file to be named.
+  // A diagram opened or pasted from either place waits here for its draft file to be named.
   const diagram = (
-    <DiagramDialog
-      diagram={choice.diagram}
-      onSave={(chosen) => void choice.saveDiagram(chosen)}
-      onCancel={choice.dropDiagram}
-    />
+    <>
+      <DiagramDialog
+        diagram={choice.diagram}
+        error={choice.error}
+        onSave={(chosen) => void choice.saveDiagram(chosen)}
+        onCancel={choice.dropDiagram}
+      />
+      <PasteDiagramDialog
+        open={choice.pasting}
+        error={choice.error}
+        onSave={(chosen) => void choice.saveDiagram(chosen)}
+        onCancel={choice.dropDiagram}
+      />
+    </>
   );
   if (choice.file === undefined) {
     return (
@@ -409,6 +421,7 @@ export const EditorPage = () => {
           checking={choice.checking}
           onNew={() => void choice.create()}
           onOpen={() => void choice.open()}
+          onPaste={choice.paste}
           onGoOn={(handle) => void choice.goOn(handle)}
         />
       </>
@@ -427,6 +440,7 @@ export const EditorPage = () => {
         file={choice.file}
         onNew={() => void choice.create()}
         onOpen={() => void choice.open()}
+        onPaste={choice.paste}
         onSaveAs={(draft) => void choice.saveAs(draft, handle)}
       />
       {diagram}

@@ -499,10 +499,12 @@ const mermaidLabel = (node: DraftNode, detail: MermaidDetail) => {
     return summary;
   }
 
+  // An empty line inside a text is a space between its breaks, so it is not read back as the
+  // break between two paragraphs, which ends the note or a segment.
   const lines = (text: string) =>
     text
       .split('\n')
-      .map((line) => mermaidText(line))
+      .map((line) => mermaidText(line) || '#32;')
       .join('<br>');
   return [
     `<b>${summary}</b>`,

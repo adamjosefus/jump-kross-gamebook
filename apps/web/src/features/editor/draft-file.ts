@@ -121,7 +121,8 @@ export interface OpenedDraft extends ReadDraft {
  * file of its own, and the diagram stays as it was.
  */
 export interface OpenedDiagram {
-  readonly handle: FileSystemFileHandle;
+  /** The diagram's file; none for a diagram pasted as text. */
+  readonly handle?: FileSystemFileHandle;
   readonly draft: Draft;
   /** Lines of the diagram the draft leaves out, as written. */
   readonly skipped: readonly string[];
@@ -162,7 +163,14 @@ export const openDraftFile = async (): Promise<OpenedFile | undefined> => {
       return { kind: 'diagram', diagram: await readDiagram(handle) };
     }
 
-    return { kind: 'draft', file: { handle, ...(await readDraft(handle)) } };
+    const file = { handle, ...(await readDraft(handle)) };
+    // The picker lets the editor read the file only; asked now, while the click still counts, not
+    // at the first write, which runs from a timer and could not ask.
+    if (!(await askToWrite(handle))) {
+      throw new DOMException('Write not allowed', 'NotAllowedError');
+    }
+
+    return { kind: 'draft', file };
   } catch (error) {
     if (isCancel(error)) {
       return undefined;
@@ -202,9 +210,20 @@ const saveNewFile = async (
 export const createDraftFile = async (): Promise<OpenedDraft | undefined> =>
   saveNewFile(EMPTY_DRAFT, NEW_DRAFT_NAME);
 
-/** A diagram's draft in a new file, offered next to the diagram under its name. */
+/**
+ * A diagram's draft in a new file, offered next to the diagram under its name; a pasted diagram's
+ * as a new draft's.
+ */
 export const saveDiagramDraft = async (diagram: OpenedDiagram): Promise<OpenedDraft | undefined> =>
-  saveNewFile(diagram.draft, draftNameOf(diagram.handle.name), diagram.handle);
+  saveNewFile(
+    diagram.draft,
+    diagramDraftName(diagram),
+    ...(diagram.handle === undefined ? [] : [diagram.handle]),
+  );
+
+/** The name a diagram's draft file is offered under: the diagram's, or a new draft's when pasted. */
+export const diagramDraftName = (diagram: OpenedDiagram): string =>
+  diagram.handle === undefined ? NEW_DRAFT_NAME : draftNameOf(diagram.handle.name);
 
 /** The draft as a new version, in a new file offered next to the current one under the next number. */
 export const saveDraftAs = async (

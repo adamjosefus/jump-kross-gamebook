@@ -10,3 +10,6 @@ storybook-static
 coverage
 *.log
 .pnpm-store
+
+# The story editor's draft an author keeps next to the story; their own work, not the game's.
+packages/story/draft/

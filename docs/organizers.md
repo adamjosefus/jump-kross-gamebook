@@ -17,7 +17,7 @@ Jak připravit a řídit hru v administraci. Administrace je na adrese `/admin` 
 
 Na telefonu se plovoucí panely stránky Živě otevírají jako samostatné podstránky.
 
-Graf na stránkách Příběh, Test a Živě má vpravo nahoře lištu s přepínači **Rozestupy** (jak daleko od sebe jsou uzly) a **Šipky** (kolmo po trase, nebo plynulé křivky). Obě volby si pamatuje prohlížeč.
+Graf na stránkách Příběh, Test a Živě má vpravo nahoře lištu s přepínači **Rozestupy** (jak daleko od sebe jsou uzly) a **Šipky** (kolmo po trase, nebo plynulé křivky). Obě volby si pamatuje prohlížeč. Na telefonu stránka Test lištu nemá, celou šířku zabírá náhled telefonu.
 
 ## Před hrou
 

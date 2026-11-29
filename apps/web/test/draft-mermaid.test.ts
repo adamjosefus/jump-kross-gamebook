@@ -14,6 +14,14 @@ const draftOf = (text: string): Draft => {
   return read.draft;
 };
 
+/** Each node as its id, summary and choices written as `text→target`. */
+const linksOf = (draft: Draft) =>
+  draft.nodes.map((node) => [
+    node.id,
+    node.summary,
+    node.choices.map((choice) => `${choice.label}→${choice.to}`),
+  ]);
+
 /** What a summary diagram keeps of a draft's nodes: ids, summaries and choices. */
 const shape = (draft: Draft) => ({
   nodes: draft.nodes.map((node) => ({
@@ -70,18 +78,53 @@ describe('fromMermaid', () => {
         '  classDef red fill:#f00',
       ].join('\n'),
     );
-    expect(read.starts).toEqual(['A']);
-    expect(
-      read.nodes.map((node) => [
-        node.id,
-        node.summary,
-        node.choices.map((choice) => `${choice.label}→${choice.to}`),
-      ]),
-    ).toEqual([
-      ['A', 'Start', ['→B', '→C']],
-      ['B', 'Les', ['Dál→D']],
-      ['C', 'Řeka', ['Přeplavat→D', '→B']],
-      ['D', 'Konec', []],
+    expect(read.starts).toEqual(['start']);
+    expect(linksOf(read)).toEqual([
+      ['start', 'Start', ['→les', '→reka']],
+      ['les', 'Les', ['Dál→konec']],
+      ['reka', 'Řeka', ['Přeplavat→konec', '→les']],
+      ['konec', 'Konec', []],
+    ]);
+  });
+
+  it('keeps a note and a segment with an empty line in them whole', () => {
+    const draft: Draft = {
+      version: 1,
+      starts: ['a'],
+      nodes: [
+        {
+          id: 'a',
+          summary: 'Pekárna',
+          note: 'Podmínka\n\nQR: 6',
+          segments: [{ text: 'První odstavec.\n\nDruhý odstavec.' }, { text: 'Dál.' }],
+          choices: [],
+        },
+      ],
+    };
+    expect(draftOf(toMermaid(draft, 'full'))).toEqual(draft);
+  });
+
+  it('reads an arrow with its text written without spaces', () => {
+    expect(linksOf(draftOf('flowchart TD\n  a --text--> b\n  b ==dál==> c'))).toEqual([
+      ['a', '', ['text→b']],
+      ['b', '', ['dál→c']],
+      ['c', '', []],
+    ]);
+  });
+
+  it('splits statements at semicolons and comments outside of labels only', () => {
+    expect(linksOf(draftOf('flowchart TD;a-->b;b-->c["x %% y; z"] %% comment'))).toEqual([
+      ['a', '', ['→b']],
+      ['b', '', ['→c']],
+      ['c', 'x %% y; z', []],
+    ]);
+  });
+
+  it('takes an arrow that only places nodes for no choice', () => {
+    expect(linksOf(draftOf('flowchart TD\n  a --> b\n  a ~~~ c'))).toEqual([
+      ['a', '', ['→b']],
+      ['b', '', []],
+      ['c', '', []],
     ]);
   });
 

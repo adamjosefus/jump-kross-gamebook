@@ -557,7 +557,7 @@ export const DashboardPage = () => {
 
       {/* Only the panels catch the mouse, the graph goes on under the empty rest of the column. */}
       <div className='pointer-events-none absolute top-4 right-4 bottom-4 flex w-96 max-w-[calc(100%-2rem)] flex-col items-end gap-2'>
-        <GraphToolbar label='Nástroje grafu'>
+        <GraphToolbar label='Nástroje grafu' className='max-w-full overflow-x-auto'>
           <GraphViewPickers view={view} onChange={setView} />
         </GraphToolbar>
         <FloatingPanel

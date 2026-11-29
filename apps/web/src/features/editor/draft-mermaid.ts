@@ -1,4 +1,5 @@
 import {
+  draftNodeId,
   FALLBACK_ID,
   MERMAID_START,
   MERMAID_WORDS,
@@ -64,11 +65,17 @@ const SHAPES: readonly (readonly [string, readonly string[]])[] = [
 /** A node's id: letters, digits and `_`; a `-` would be the start of an arrow. */
 const NODE_ID = /^[\p{L}\p{N}_]+/u;
 
-/** An arrow with its text in the middle, as `-- text -->`, `== text ==>` or `-. text .->`. */
-const TEXT_LINK = /^<?(?:--|==|-\.)\s+(.+?)\s+(?:-{2,}|={2,}|\.+-+)[>ox]?/;
+/**
+ * An arrow with its text in the middle, as `-- text -->`, `== text ==>` or `-. text .->`, with
+ * spaces around the text or without, as `--text-->`.
+ */
+const TEXT_LINK = /^<?(?:--|==|-\.)(?![->.=])\s*(.+?)\s*(?:-{2,}|={2,}|\.+-+)[>ox]?/;
 
-/** An arrow, with its text in `|…|` after it when it has one: `-->`, `---`, `==>`, `-.->`, `~~~`. */
-const PLAIN_LINK = /^<?(?:-{2,}[>ox]?|={2,}[>ox]?|-\.+-[>ox]?|~~~)(?:\s*\|([^|]*)\|)?/;
+/**
+ * An arrow, with its text in `|…|` after it when it has one: `-->`, `---`, `==>`, `-.->`, or `~~~`,
+ * which only places nodes and is no arrow to follow.
+ */
+const PLAIN_LINK = /^<?(-{2,}[>ox]?|={2,}[>ox]?|-\.+-[>ox]?|~~~)(?:\s*\|([^|]*)\|)?/;
 
 /** Lines of a diagram a draft has no place for. */
 const LEFT_OUT =
@@ -174,13 +181,14 @@ const parseStatement = (text: string): Statement | undefined => {
     }
   };
 
-  const link = (): string | undefined => {
+  /** The text on the next arrow; `hidden` for `~~~`. */
+  const link = (): { readonly label: string; readonly hidden: boolean } | undefined => {
     skipSpaces();
     const rest = text.slice(at);
     const withText = TEXT_LINK.exec(rest);
     if (withText !== null) {
       at += withText[0].length;
-      return withText[1]!;
+      return { label: withText[1]!, hidden: false };
     }
 
     const plain = PLAIN_LINK.exec(rest);
@@ -189,7 +197,7 @@ const parseStatement = (text: string): Statement | undefined => {
     }
 
     at += plain[0].length;
-    return plain[1] ?? '';
+    return { label: plain[2] ?? '', hidden: plain[1] === '~~~' };
   };
 
   const first = group();
@@ -206,8 +214,8 @@ const parseStatement = (text: string): Statement | undefined => {
       return { nodes, links };
     }
 
-    const label = link();
-    if (label === undefined) {
+    const arrow = link();
+    if (arrow === undefined) {
       return undefined;
     }
 
@@ -217,9 +225,10 @@ const parseStatement = (text: string): Statement | undefined => {
     }
 
     nodes.push(...to);
-    for (const source of from) {
+    // An arrow that only places nodes gives their nodes, but no choice.
+    for (const source of arrow.hidden ? [] : from) {
       for (const target of to) {
-        links.push({ from: source.id, to: target.id, label });
+        links.push({ from: source.id, to: target.id, label: arrow.label });
       }
     }
 
@@ -280,15 +289,16 @@ const fieldsOf = (
   }
 
   const summary = oneLine(plain(full[1]!));
-  const parts = full[2]!
+  // The note in italics first, taken whole: a paragraph break inside it is no segment's.
+  const italic = /^(?:\s*<br\s*\/?>)*\s*<i>([^]*?)<\/i>([^]*)$/i.exec(full[2]!);
+  const note = italic === null ? undefined : plain(italic[1]!);
+  const texts = (italic === null ? full[2]! : italic[2]!)
     .split(PARAGRAPH_BREAK)
     .map((part) => part.trim())
     .filter((part) => {
       return part !== '';
-    });
-  const italic = parts[0] === undefined ? null : /^<i>([^]*)<\/i>$/i.exec(parts[0]);
-  const note = italic === null ? undefined : plain(italic[1]!);
-  const texts = (italic === null ? parts : parts.slice(1)).map((part) => plain(part));
+    })
+    .map((part) => plain(part));
   return {
     summary: summary === id ? '' : summary,
     ...(note === undefined || note === '' ? {} : { note }),
@@ -296,18 +306,33 @@ const fieldsOf = (
   };
 };
 
+/** A node's id as the draft had it: a word Mermaid keeps for itself without the `_` `toMermaid` added. */
+const unescapeId = (id: string) => {
+  const word = id.endsWith('_') ? id.slice(0, -1) : id;
+  return MERMAID_WORDS.has(word.toLowerCase()) ? word : id;
+};
+
+/** An id in the draft's own form: lowercase letters without diacritics, digits and `_`. */
+const DRAFT_ID = /^[a-z0-9_]+$/;
+
 /**
- * The draft's id for a node of the diagram: a word Mermaid keeps for itself comes back without the
- * `_` that `toMermaid` added, a bare number gets `uzel_` (`FALLBACK_ID`) before it as `draftNodeId` does, and an id
- * taken by another node gets a number after it.
+ * The draft's id for each node of the diagram. An id in the draft's form stays, as from
+ * `toMermaid`; a bare number gets `uzel_` (`FALLBACK_ID`) before it, as `draftNodeId` does; any
+ * other id, as `A` or `Pekárna` written by hand, is derived from the node's summary as the editor
+ * derives it. An id taken by another node gets a number after it.
  */
-const draftIds = (ids: readonly string[]): ReadonlyMap<string, string> => {
+const draftIds = (
+  nodes: readonly { readonly id: string; readonly summary: string }[],
+): ReadonlyMap<string, string> => {
   const taken = new Set<string>();
   const result = new Map<string, string>();
-  for (const id of ids) {
-    const word = id.endsWith('_') ? id.slice(0, -1) : id;
-    const unescaped = MERMAID_WORDS.has(word.toLowerCase()) ? word : id;
-    const base = /^[0-9]+$/.test(unescaped) ? `${FALLBACK_ID}_${unescaped}` : unescaped;
+  for (const { id, summary } of nodes) {
+    const unescaped = unescapeId(id);
+    const base = /^[0-9]+$/.test(unescaped)
+      ? `${FALLBACK_ID}_${unescaped}`
+      : DRAFT_ID.test(unescaped)
+        ? unescaped
+        : draftNodeId(summary === '' ? unescaped : summary);
     let named = base;
     for (let number = 2; taken.has(named); number += 1) {
       named = `${base}_${number}`;
@@ -321,8 +346,45 @@ const draftIds = (ids: readonly string[]): ReadonlyMap<string, string> => {
 };
 
 /**
- * The lines of a diagram's text, without its comments, front matter, Markdown fence and `;` at
- * line ends.
+ * A line split into its statements at `;`, without its `%%` comment; neither counts inside quotes
+ * or a node's brackets.
+ */
+const statementsOf = (line: string): readonly string[] => {
+  const statements: string[] = [];
+  let quoted = false;
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < line.length; at += 1) {
+    const char = line[at]!;
+    if (char === '"') {
+      quoted = !quoted;
+    } else if (quoted) {
+      continue;
+    } else if (char === '[' || char === '(' || char === '{') {
+      depth += 1;
+    } else if (char === ']' || char === ')' || char === '}') {
+      depth = Math.max(0, depth - 1);
+    } else if (depth === 0 && char === '%' && line[at + 1] === '%') {
+      statements.push(line.slice(from, at));
+      from = line.length;
+      break;
+    } else if (depth === 0 && char === ';') {
+      statements.push(line.slice(from, at));
+      from = at + 1;
+    }
+  }
+
+  statements.push(line.slice(from));
+  return statements
+    .map((statement) => statement.trim())
+    .filter((statement) => {
+      return statement !== '';
+    });
+};
+
+/**
+ * The statements of a diagram's text, without its comments, front matter, Markdown fence and the
+ * `;` between them.
  */
 const linesOf = (text: string): readonly string[] => {
   const lines = text.split(/\r?\n/).map((line) => line.trim());
@@ -342,8 +404,8 @@ const linesOf = (text: string): readonly string[] => {
       return [];
     }
 
-    const statement = line.replace(/%%.*$/, '').replace(/;+$/, '').trim();
-    return statement === '' ? [] : [statement];
+    // A directive, as `%%{init: …}%%`, is a comment too.
+    return line.startsWith('%%') ? [] : statementsOf(line);
   });
 };
 
@@ -391,7 +453,16 @@ export const fromMermaid = (text: string): MermaidImport => {
     return { kind: 'error', message: 'V diagramu není žádný uzel.' };
   }
 
-  const ids = draftIds([...labels.keys()]);
+  const fields = new Map(
+    [...labels].map(([id, label]) => {
+      return [id, fieldsOf(unescapeId(id), label)] as const;
+    }),
+  );
+  const ids = draftIds(
+    [...fields].map(([id, { summary }]) => {
+      return { id, summary };
+    }),
+  );
   const idOf = (id: string) => ids.get(id) ?? id;
   const choicesOf = (id: string): readonly DraftChoice[] =>
     links.flatMap((link) => {
@@ -403,9 +474,9 @@ export const fromMermaid = (text: string): MermaidImport => {
       const label = oneLine(plain(link.label.replace(/^"([^]*)"$/, '$1')));
       return [{ label: label === NEXT_LABEL ? '' : label, to: idOf(link.to) }];
     });
-  const nodes: readonly DraftNode[] = [...labels].map(([id, label]) => ({
+  const nodes: readonly DraftNode[] = [...fields].map(([id, nodeFields]) => ({
     id: idOf(id),
-    ...fieldsOf(idOf(id), label),
+    ...nodeFields,
     choices: choicesOf(id),
   }));
 

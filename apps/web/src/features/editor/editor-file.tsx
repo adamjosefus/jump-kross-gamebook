@@ -3,6 +3,7 @@ import {
   IconFile,
   IconFilePlus,
   IconFolderOpen,
+  IconClipboardText,
   IconCopyPlus,
   IconLoader2,
 } from '@tabler/icons-react';
@@ -210,6 +211,13 @@ export const useDraftFile = (
           return;
         }
 
+        // A look queued before this write found the file changed under a change of the editor's:
+        // the author chooses first, even though the file looks the same to this write now.
+        if (!force && pending.current !== undefined) {
+          result = 'conflict';
+          return;
+        }
+
         if (!quiet) {
           setState('saving');
         }
@@ -302,6 +310,17 @@ export const useDraftFile = (
       void serially(async () => {
         try {
           await look();
+          // A look that failed before, as while a sync tool held the file, is over once one goes
+          // through; a write that failed is cleared only by a write.
+          if (!failed.current) {
+            setState((now) => {
+              if (now !== 'failed') {
+                return now;
+              }
+
+              return current.current === saved.current ? 'saved' : 'unsaved';
+            });
+          }
         } catch {
           setState('failed');
         }
@@ -352,7 +371,11 @@ export const useDraftFile = (
       setIssue(undefined);
       // Written even when the editor has nothing new: the file holds something else now.
       void serially(async () => {
-        stamp.current = stampOf(await handle.getFile());
+        try {
+          stamp.current = stampOf(await handle.getFile());
+        } catch {
+          // The file is gone or cannot be read: the write below fails and says why.
+        }
       }).then(() => save(current.current, { force: true, always: true }));
     },
     flush: async () => {
@@ -381,17 +404,20 @@ export const useDraftFile = (
 export interface FileActions {
   readonly onNew: () => void;
   readonly onOpen: () => void;
+  /** Asks for a Mermaid diagram pasted as text, to make a new draft of. */
+  readonly onPaste: () => void;
   readonly onSaveAs: () => void;
 }
 
 /**
- * The menu of the draft's files: a new one, another one or a Mermaid diagram made into one, or the
- * draft as a new version.
+ * The menu of the draft's files: a new one, another one or a Mermaid diagram made into one, opened
+ * or pasted, or the draft as a new version.
  */
 export const FileMenu = ({
   name,
   onNew,
   onOpen,
+  onPaste,
   onSaveAs,
 }: FileActions & { readonly name: string }) => (
   <ToolbarMenu>
@@ -409,6 +435,13 @@ export const FileMenu = ({
         <span className='flex flex-col'>
           Otevřít koncept…
           <span className='text-xs text-muted-foreground'>JSON, nebo diagram Mermaid (.mmd)</span>
+        </span>
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={onPaste}>
+        <IconClipboardText />
+        <span className='flex flex-col'>
+          Vložit diagram Mermaid…
+          <span className='text-xs text-muted-foreground'>Z textu založí nový koncept</span>
         </span>
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={onSaveAs}>
@@ -520,6 +553,8 @@ export const useFileChoice = () => {
   const [checking, setChecking] = React.useState(true);
   /** A Mermaid diagram opened, waiting for the author to name the draft file made of it. */
   const [diagram, setDiagram] = React.useState<OpenedDiagram>();
+  /** Whether the dialog to paste a Mermaid diagram as text is open. */
+  const [pasting, setPasting] = React.useState(false);
 
   const use = React.useCallback((chosen: OpenedDraft | undefined) => {
     if (chosen === undefined) {
@@ -534,6 +569,8 @@ export const useFileChoice = () => {
 
   const attempt = React.useCallback(
     async (run: () => Promise<OpenedDraft | undefined>) => {
+      // What went wrong before is no longer the news.
+      setError(undefined);
       try {
         use(await run());
       } catch (failure) {
@@ -591,6 +628,7 @@ export const useFileChoice = () => {
     last,
     checking,
     diagram,
+    pasting,
     create: () => attempt(createDraftFile),
     open: () =>
       attempt(async () => {
@@ -608,19 +646,26 @@ export const useFileChoice = () => {
         const saved = await saveDiagramDraft(chosen);
         if (saved !== undefined) {
           setDiagram(undefined);
+          setPasting(false);
         }
 
         return saved;
       }),
     dropDiagram: () => {
       setDiagram(undefined);
+      setPasting(false);
+      setError(undefined);
+    },
+    paste: () => {
+      setError(undefined);
+      setPasting(true);
     },
     saveAs: (draft: Draft, current: FileSystemFileHandle) =>
       attempt(() => saveDraftAs(draft, current)),
     goOn: (handle: FileSystemFileHandle) =>
       attempt(async () => {
         if (!(await askToWrite(handle))) {
-          return undefined;
+          throw new DOMException('Write not allowed', 'NotAllowedError');
         }
 
         return { handle, ...(await readDraft(handle)) };
@@ -628,13 +673,17 @@ export const useFileChoice = () => {
   };
 };
 
-/** Before a file is open: start a new draft, open one, or go on in the last one. */
+/**
+ * Before a file is open: start a new draft, open one, paste a diagram to make one of, or go on in
+ * the last one.
+ */
 export const FileStart = ({
   error,
   last,
   checking,
   onNew,
   onOpen,
+  onPaste,
   onGoOn,
 }: {
   readonly error: string | undefined;
@@ -642,6 +691,7 @@ export const FileStart = ({
   readonly checking: boolean;
   readonly onNew: () => void;
   readonly onOpen: () => void;
+  readonly onPaste: () => void;
   readonly onGoOn: (handle: FileSystemFileHandle) => void;
 }) => {
   if (!supportsFiles()) {
@@ -666,8 +716,8 @@ export const FileStart = ({
         <h1 className='mb-2 text-lg font-semibold'>Koncept příběhu</h1>
         <p className='text-muted-foreground'>
           Editor ukládá koncept průběžně do souboru na vašem disku. Založte nový, nebo otevřete
-          existující soubor JSON. Otevřený diagram Mermaid (.mmd) editor převede na nový koncept
-          vedle něj.
+          existující soubor JSON. Z diagramu Mermaid, otevřeného (.mmd) nebo vloženého jako text,
+          editor založí nový koncept.
         </p>
       </div>
       <div className='flex flex-wrap gap-2'>
@@ -685,6 +735,9 @@ export const FileStart = ({
         </Button>
         <Button variant='outline' onClick={onOpen}>
           <IconFolderOpen /> Otevřít koncept…
+        </Button>
+        <Button variant='outline' onClick={onPaste}>
+          <IconClipboardText /> Vložit diagram Mermaid…
         </Button>
       </div>
       {error !== undefined && <p className='text-destructive'>{error}</p>}

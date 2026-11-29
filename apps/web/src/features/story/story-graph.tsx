@@ -139,8 +139,8 @@ const layout = (graph: GameGraph, grouped: boolean, spacing: number): Promise<Bo
         }
       : {}),
     initial: hasIntro ? [graph.introNode] : [],
-    final: endsOf(graph),
     // Every end has its own ring, as in the editor: a story can end in several places.
+    final: endsOf(graph),
     options: spacedGaps(spacing),
   });
 };

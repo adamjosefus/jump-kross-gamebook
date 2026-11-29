@@ -723,15 +723,17 @@ export const PlaytestPage = () => {
 
       {/* The graph's tools and the run's log in the top right corner: side by side on a wide
         screen, the log under the tools on a narrower one, as on „Živě“, so neither is pushed out
-        of the page nor over the phone's preview. Only they catch the mouse, the graph goes on
-        under the rest. */}
+        of the page. On a phone the preview takes the width, so the tools are left out there, not
+        laid over it. Only they catch the mouse, the graph goes on under the rest. */}
       {/* As high as the page, so the log has a height to scroll in. */}
       <div className='pointer-events-none absolute top-4 right-4 bottom-4 flex max-w-[calc(100%-2rem)] flex-col items-end gap-2 xl:flex-row xl:items-start'>
-        <GraphToolbar label='Nástroje grafu' className='max-w-full overflow-x-auto'>
-          <GraphViewPickers view={view} onChange={setView} />
-        </GraphToolbar>
+        {!narrow && (
+          <GraphToolbar label='Nástroje grafu' className='max-w-full overflow-x-auto'>
+            <GraphViewPickers view={view} onChange={setView} />
+          </GraphToolbar>
+        )}
         {logOpen ? (
-          <aside className='pointer-events-auto flex max-h-full w-80 min-w-0 animate-in flex-col rounded-lg border bg-background/80 shadow-lg backdrop-blur-md fade-in slide-in-from-right-2'>
+          <aside className='pointer-events-auto flex max-h-full min-h-0 w-80 min-w-0 animate-in flex-col rounded-lg border bg-background/80 shadow-lg backdrop-blur-md fade-in slide-in-from-right-2'>
             <header className='flex items-center gap-2 border-b py-2 pr-2 pl-4'>
               <h2 className='flex-1 font-semibold'>Průběh testu</h2>
               {play.isPending && (
