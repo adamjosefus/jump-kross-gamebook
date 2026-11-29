@@ -82,18 +82,18 @@ describe('fromMermaid', () => {
     expect(linksOf(read)).toEqual([
       ['start', 'Start', ['→les', '→reka']],
       ['les', 'Les', ['Dál→konec']],
-      ['reka', 'Řeka', ['Přeplavat→konec']],
+      ['reka', 'Řeka', ['Přeplavat→konec', '→les']],
       ['konec', 'Konec', []],
     ]);
     expect(read.nodes.map((node) => node.note)).toEqual([
       undefined,
       undefined,
-      'Tečkovaná šipka do uzlu les',
+      undefined,
       'Kapitola: kapitola',
     ]);
   });
 
-  it('keeps chapters, dotted arrows and the lines of a label for the author', () => {
+  it('keeps chapters, dotted arrows as choices and the lines of a label', () => {
     const read = draftOf(
       [
         'flowchart TB',
@@ -112,14 +112,17 @@ describe('fromMermaid', () => {
       {
         id: 'probuzeni_prazdny',
         summary: 'Probuzení: prázdný dormitář,',
-        note: 'Kapitola: Matutinum → Prima\nTečkovaná šipka do uzlu kostel: zaspal schválně',
+        note: 'Kapitola: Matutinum → Prima',
         segments: [{ text: 'dohořívající lampa' }],
-        choices: [{ label: '', to: 'kostel' }],
+        choices: [
+          { label: '', to: 'kostel' },
+          { label: 'zaspal schválně', to: 'kostel' },
+        ],
       },
       {
         id: 'kostel',
         summary: 'Kostel',
-        note: 'Kapitola: Matutinum → Prima\nTečkovaná šipka ke skupině „Pravda“',
+        note: 'Kapitola: Matutinum → Prima\nŠipka ke skupině „Pravda“',
         segments: [{ text: '' }],
         choices: [],
       },

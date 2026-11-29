@@ -13,9 +13,10 @@ import {
 /**
  * A Mermaid flowchart read back into a draft: the counterpart of `toMermaid`, which also takes
  * flowcharts written by hand or by an LLM. Nodes become nodes, arrows choices, and the texts on
- * the arrows the choices' texts. What a draft has no place for goes into the nodes' notes, for the
- * author: the subgraph a node is in, as its chapter, and the dotted arrows, which are hints, not
- * ways on. Styles and classes are left out.
+ * the arrows the choices' texts, dotted arrows too, so that no node is left on its own. What a
+ * draft has no place for goes into the nodes' notes, for the author: the subgraph a node is in, as
+ * its chapter, and the arrows into a subgraph, which lead to no node. Styles and classes are left
+ * out.
  */
 
 /** What reading a diagram gave: a draft with the lines it could not read, or why there is none. */
@@ -39,12 +40,11 @@ interface NodeRef {
   readonly label?: string;
 }
 
-/** An arrow of a statement, with the text on it as written; `dotted` for `-.->`. */
+/** An arrow of a statement, with the text on it as written. */
 interface Link {
   readonly from: string;
   readonly to: string;
   readonly label: string;
-  readonly dotted: boolean;
 }
 
 /** What one line of a diagram says. */
@@ -189,16 +189,14 @@ const parseStatement = (text: string): Statement | undefined => {
     }
   };
 
-  /** The text on the next arrow; `hidden` for `~~~`, `dotted` for `-.->`. */
-  const link = ():
-    | { readonly label: string; readonly hidden: boolean; readonly dotted: boolean }
-    | undefined => {
+  /** The text on the next arrow; `hidden` for `~~~`. */
+  const link = (): { readonly label: string; readonly hidden: boolean } | undefined => {
     skipSpaces();
     const rest = text.slice(at);
     const withText = TEXT_LINK.exec(rest);
     if (withText !== null) {
       at += withText[0].length;
-      return { label: withText[2]!, hidden: false, dotted: withText[1] === '-.' };
+      return { label: withText[2]!, hidden: false };
     }
 
     const plain = PLAIN_LINK.exec(rest);
@@ -207,8 +205,7 @@ const parseStatement = (text: string): Statement | undefined => {
     }
 
     at += plain[0].length;
-    const arrow = plain[1]!;
-    return { label: plain[2] ?? '', hidden: arrow === '~~~', dotted: arrow.startsWith('-.') };
+    return { label: plain[2] ?? '', hidden: plain[1] === '~~~' };
   };
 
   const first = group();
@@ -239,7 +236,7 @@ const parseStatement = (text: string): Statement | undefined => {
     // An arrow that only places nodes gives their nodes, but no choice.
     for (const source of arrow.hidden ? [] : from) {
       for (const target of to) {
-        links.push({ from: source.id, to: target.id, label: arrow.label, dotted: arrow.dotted });
+        links.push({ from: source.id, to: target.id, label: arrow.label });
       }
     }
 
@@ -556,10 +553,10 @@ const readMermaid = (text: string): MermaidImport => {
       }
     }
 
-    // Arrows from a subgraph are left out; a dotted one into it is kept for the note.
+    // Arrows from a subgraph are left out; one into it is kept for the note.
     links.push(
       ...statement.links.filter((link) => {
-        return !subgraphs.has(link.from) && (link.dotted || !subgraphs.has(link.to));
+        return !subgraphs.has(link.from);
       }),
     );
   }
@@ -583,27 +580,31 @@ const readMermaid = (text: string): MermaidImport => {
   const textOf = (link: Link) => oneLine(plain(link.label.replace(/^"([^]*)"$/, '$1')));
   const choicesOf = (id: string): readonly DraftChoice[] =>
     links.flatMap((link) => {
-      // The draft has no arrow back into its own node, nor into the start; a dotted one is a
-      // hint for the note.
-      if (link.from !== id || link.to === id || link.to === MERMAID_START || link.dotted) {
+      // The draft has no arrow back into its own node, nor into the start; one into a subgraph
+      // is for the note.
+      if (
+        link.from !== id ||
+        link.to === id ||
+        link.to === MERMAID_START ||
+        subgraphs.has(link.to)
+      ) {
         return [];
       }
 
       const label = textOf(link);
       return [{ label: label === NEXT_LABEL ? '' : label, to: idOf(link.to) }];
     });
-  /** What the node's note says of the diagram: its chapter, its own note and its dotted arrows. */
+  /** What the node's note says of the diagram: its chapter, its own note and its arrows into a subgraph. */
   const noteOf = (id: string, note: string | undefined): string | undefined => {
     const chapter = chapters.get(id);
     const hints = links.flatMap((link) => {
-      if (link.from !== id || !link.dotted) {
+      const group = subgraphs.get(link.to);
+      if (link.from !== id || group === undefined) {
         return [];
       }
 
       const label = textOf(link);
-      const group = subgraphs.get(link.to);
-      const target = group === undefined ? `do uzlu ${idOf(link.to)}` : `ke skupině „${group}“`;
-      return [`Tečkovaná šipka ${target}${label === '' ? '' : `: ${label}`}`];
+      return [`Šipka ke skupině „${group}“${label === '' ? '' : `: ${label}`}`];
     });
     const parts = [
       ...(chapter === undefined ? [] : [`Kapitola: ${chapter}`]),
