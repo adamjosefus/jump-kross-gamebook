@@ -282,7 +282,7 @@ export const InitialDot = () => (
 
 export type FinalFlowNode = Node<Record<string, never>, 'final'>;
 
-/** The end ring, laid out by `layoutBoxes` with the id `FINAL_ID`. */
+/** An end ring, one under each node that ends the story, laid out by `layoutBoxes`. */
 export const FinalDot = () => (
   <div
     title='Konec'

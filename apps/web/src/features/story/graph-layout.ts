@@ -7,12 +7,11 @@ export const INITIAL_SIZE = 14;
 /** Ringed dot the last nodes lead into, like the final state of a state machine. */
 export const FINAL_SIZE = 20;
 
-/** Ids of the start dot, the end ring and the edges to and from them, in the layout's results. */
+/** Ids of the start dot, the end rings and the edges to and from them, in the layout's results. */
 export const INITIAL_ID = 'graph:initial';
-export const FINAL_ID = 'graph:final';
 export const initialEdgeId = (target: string) => `graph:initial:${target}`;
 export const finalEdgeId = (source: string) => `graph:final:${source}`;
-/** The end ring of one node, when every end has its own. */
+/** The end ring under one node; every end has its own. */
 export const finalRingId = (source: string) => `graph:final-ring:${source}`;
 
 /** Room in a group's frame around its nodes; a title, if any, goes outside. */
@@ -82,13 +81,11 @@ export interface LayoutInput {
   readonly groups?: readonly LayoutGroup[];
   /** Node ids the start dot points at; given, even empty, the dot is laid out. */
   readonly initial?: readonly string[];
-  /** Node ids leading into the end ring; the ring is laid out only when some are given. */
+  /** Node ids that end the story, each leading into a ring of its own (`finalRingId`). */
   readonly final?: readonly string[];
   /** Ports of the nodes the start dot's edges enter and the end ring's edges leave, by node id. */
   readonly initialPorts?: ReadonlyMap<string, string>;
   readonly finalPorts?: ReadonlyMap<string, string>;
-  /** Every node in `final` leads into a ring of its own (`finalRingId`), not into a shared one. */
-  readonly finalRings?: 'shared' | 'each';
   /** Where the layers follow each other; down by default. */
   readonly direction?: 'DOWN' | 'RIGHT';
   /** ELK options of this layout over `LAYOUT_OPTIONS`. */
@@ -147,16 +144,16 @@ export const LAYOUT_OPTIONS = {
 } as const;
 
 /** The gaps of `LAYOUT_OPTIONS` that grow with the spacing chosen in a graph's toolbar. */
-const SPACED_GAPS = {
-  'elk.spacing.nodeNode': 48,
-  'elk.layered.spacing.nodeNodeBetweenLayers': 64,
-  'elk.layered.spacing.edgeNodeBetweenLayers': 24,
-} as const;
+const SPACED_GAPS = [
+  'elk.spacing.nodeNode',
+  'elk.layered.spacing.nodeNodeBetweenLayers',
+  'elk.layered.spacing.edgeNodeBetweenLayers',
+] as const;
 
 /** ELK options with the gaps between nodes and layers `spacing` times as large. */
 export const spacedGaps = (spacing: number): Readonly<Record<string, string>> =>
   Object.fromEntries(
-    Object.entries(SPACED_GAPS).map(([option, gap]) => [option, String(gap * spacing)]),
+    SPACED_GAPS.map((option) => [option, String(Number(LAYOUT_OPTIONS[option]) * spacing)]),
   );
 
 /** Every node of the result, nested ones included; coordinates are absolute (`ROOT`). */
@@ -200,7 +197,6 @@ export const layoutBoxes = async ({
   final = [],
   initialPorts = new Map(),
   finalPorts = new Map(),
-  finalRings = 'shared',
   direction = 'DOWN',
   options: extra = {},
 }: LayoutInput): Promise<BoxLayout> => {
@@ -263,12 +259,7 @@ export const layoutBoxes = async ({
       ...(initial === undefined
         ? []
         : [{ id: INITIAL_ID, width: INITIAL_SIZE, height: INITIAL_SIZE }]),
-      ...(finalRings === 'each'
-        ? ends.map((id) => ({ id: finalRingId(id), width: FINAL_SIZE, height: FINAL_SIZE }))
-        : []),
-      ...(finalRings === 'shared' && ends.length > 0
-        ? [{ id: FINAL_ID, width: FINAL_SIZE, height: FINAL_SIZE }]
-        : []),
+      ...ends.map((id) => ({ id: finalRingId(id), width: FINAL_SIZE, height: FINAL_SIZE })),
     ],
     edges: [
       ...starts.map((id) => ({
@@ -287,7 +278,7 @@ export const layoutBoxes = async ({
       ...ends.map((id) => ({
         id: finalEdgeId(id),
         sources: [finalPorts.get(id) ?? id],
-        targets: [finalRings === 'each' ? finalRingId(id) : FINAL_ID],
+        targets: [finalRingId(id)],
       })),
     ],
   };

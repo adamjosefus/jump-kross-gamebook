@@ -9,6 +9,7 @@ import {
   IconFileText,
   IconSchema,
 } from '@tabler/icons-react';
+import { useBlocker } from '@tanstack/react-router';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -38,7 +39,14 @@ import {
   type Spacing,
 } from '@/features/story/graph-view';
 
-import { draftProblems, PROBLEM_TEXT, toMermaid, type Draft, type NodeProblems } from './draft';
+import {
+  draftProblems,
+  nodesText,
+  PROBLEM_TEXT,
+  toMermaid,
+  type Draft,
+  type NodeProblems,
+} from './draft';
 import { DraftCanvas, type DraftCanvasHandle } from './draft-canvas';
 import { draftFileText, fitAllSizes, stampChanges } from './draft-edit';
 import type { OpenedDraft } from './draft-file';
@@ -54,19 +62,7 @@ import {
 import { readEdgeStyle, readSpacing, writeEdgeStyle, writeSpacing } from './editor-view';
 import { FocusDialog } from './focus-dialog';
 import { startTrail, type FocusTrail } from './focus-trail';
-
-/** The number of nodes with the Czech word in the right form, e.g. „3 uzly“. */
-const nodesText = (count: number) => {
-  if (count === 1) {
-    return '1 uzel';
-  }
-
-  if (count >= 2 && count <= 4) {
-    return `${count} uzly`;
-  }
-
-  return `${count} uzlů`;
-};
+import { DiagramDialog } from './mermaid-open';
 
 /** Whether a key press belongs to a text being written, which has its own undo. */
 const inText = (target: EventTarget | null) =>
@@ -192,7 +188,7 @@ const Editor = ({
   onSaveAs,
 }: {
   readonly file: OpenedDraft;
-  /** Each gets what is not written yet written first. */
+  /** Both get what is not written yet written first. */
   readonly onNew: () => void;
   readonly onOpen: () => void;
   readonly onSaveAs: (draft: Draft) => void;
@@ -206,14 +202,31 @@ const Editor = ({
     dispatch({ type: 'change', draft: loaded, at: Date.now() });
   }, []);
   const saving = useDraftFile(file, draft, load);
-  /** The file written up to the last change, then `then`; not when the author is to choose first. */
+  /**
+   * The file written up to the last change, then `then`; not when the author is to choose first
+   * or the write failed, which the bar over the canvas says.
+   */
   const afterFlush = (then: () => void) => () => {
     void saving.flush().then((flushed) => {
-      if (flushed) {
+      if (flushed === 'done') {
         then();
       }
     });
   };
+
+  // A new version takes the whole draft, so it goes even when the file could not be written; a
+  // write first would also use up the click the browser's file picker needs.
+  const saveAs = () => {
+    onSaveAs(draft);
+  };
+
+  // Another page of the admin, while the editor cannot write the change: asked first.
+  useBlocker({
+    shouldBlockFn: () =>
+      saving.unwritten() &&
+      !window.confirm('Změna konceptu není zapsaná v souboru. Odejít a zahodit ji?'),
+    enableBeforeUnload: false,
+  });
 
   const canvas = React.useRef<DraftCanvasHandle>(null);
   /** How far apart the cards are; kept in this browser, it is no part of the draft. */
@@ -259,8 +272,10 @@ const Editor = ({
     <div className='flex h-full flex-col'>
       <FileIssueBar
         issue={saving.issue}
+        failure={saving.failure}
         onLoad={saving.loadFromDisk}
         onOverwrite={saving.overwrite}
+        onSaveAs={saveAs}
       />
       <div className='relative min-h-0 flex-1'>
         <DraftCanvas
@@ -284,9 +299,7 @@ const Editor = ({
                 name={file.handle.name}
                 onNew={afterFlush(onNew)}
                 onOpen={afterFlush(onOpen)}
-                onSaveAs={afterFlush(() => {
-                  onSaveAs(draft);
-                })}
+                onSaveAs={saveAs}
               />
               <span className='flex min-w-0 items-center gap-4 overflow-hidden px-2'>
                 <span className='truncate'>
@@ -378,16 +391,27 @@ const Editor = ({
  */
 export const EditorPage = () => {
   const choice = useFileChoice();
+  // A diagram opened from either place waits here for its draft file to be named.
+  const diagram = (
+    <DiagramDialog
+      diagram={choice.diagram}
+      onSave={(chosen) => void choice.saveDiagram(chosen)}
+      onCancel={choice.dropDiagram}
+    />
+  );
   if (choice.file === undefined) {
     return (
-      <FileStart
-        error={choice.error}
-        last={choice.last}
-        checking={choice.checking}
-        onNew={() => void choice.create()}
-        onOpen={() => void choice.open()}
-        onGoOn={(handle) => void choice.goOn(handle)}
-      />
+      <>
+        {diagram}
+        <FileStart
+          error={choice.error}
+          last={choice.last}
+          checking={choice.checking}
+          onNew={() => void choice.create()}
+          onOpen={() => void choice.open()}
+          onGoOn={(handle) => void choice.goOn(handle)}
+        />
+      </>
     );
   }
 
@@ -405,6 +429,7 @@ export const EditorPage = () => {
         onOpen={() => void choice.open()}
         onSaveAs={(draft) => void choice.saveAs(draft, handle)}
       />
+      {diagram}
     </>
   );
 };

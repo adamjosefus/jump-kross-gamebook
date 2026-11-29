@@ -95,18 +95,18 @@ export const FloatingBar = ({
 
 /**
  * A toolbar floating over a canvas, as in Figma, in the look of the pages' other floating panels.
- * With `corner` it places itself in the top right corner of the canvas; without, the page puts it
- * among its own panels there. Its menus open downwards, one at a time.
+ * With `corner` it places itself in that corner of the canvas; without, the page puts it among
+ * its own panels there. Its menus open downwards, one at a time.
  */
 export const GraphToolbar = ({
   label,
-  corner = false,
+  corner,
   className,
   children,
 }: {
   /** What the toolbar is for, for screen readers. */
   readonly label: string;
-  readonly corner?: boolean;
+  readonly corner?: BarCorner;
   readonly className?: string;
   readonly children: React.ReactNode;
 }) => {
@@ -114,7 +114,7 @@ export const GraphToolbar = ({
     <FloatingBar
       role='toolbar'
       aria-label={label}
-      {...(corner ? { corner: 'top-right' } : {})}
+      {...(corner === undefined ? {} : { corner })}
       {...(className === undefined ? {} : { className })}
     >
       {children}

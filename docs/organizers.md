@@ -7,6 +7,7 @@ Jak připravit a řídit hru v administraci. Administrace je na adrese `/admin` 
 | Stránka      | K čemu slouží                                                                                 |
 | ------------ | --------------------------------------------------------------------------------------------- |
 | **Příběh**   | Graf celého příběhu: uzly, volby a skeny, kapitoly v rámečcích. Klik na uzel ukáže jeho text. |
+| **Editor**   | Psaní konceptu příběhu do souboru na disku (viz [Koncept příběhu](story-draft.md)).           |
 | **Test**     | Projití příběhu tak, jak ho vidí tým, bez ukládání a bez vlivu na hru.                        |
 | **Hra**      | Spuštění, pozastavení a smazání hry, seznam týmů a kódů v příběhu.                            |
 | **Živě**     | Graf s týmy na jejich uzlech, panel „Klany“, panel „Poslední akce“, zásahy do hry.            |

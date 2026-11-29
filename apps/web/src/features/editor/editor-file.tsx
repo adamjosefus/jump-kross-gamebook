@@ -28,11 +28,13 @@ import {
   recallFile,
   rememberFile,
   sameStamp,
+  saveDiagramDraft,
   saveDraftAs,
   stampOf,
   supportsFiles,
   writeDraft,
   type FileStamp,
+  type OpenedDiagram,
   type OpenedDraft,
 } from './draft-file';
 
@@ -71,12 +73,19 @@ export interface DraftFile {
   readonly loadFromDisk: () => void;
   /** Writes the editor's draft over what another program left in the file. */
   readonly overwrite: () => void;
+  /** Why the last write failed, in the author's language; undefined while writes go through. */
+  readonly failure: string | undefined;
   /**
-   * Writes what is not written yet, before another file is opened; false when it could not, as
-   * the file changed meanwhile or holds no draft, and the author is to choose first.
+   * Writes what is not written yet, before another file is opened: done, waiting for the author
+   * to choose (the file changed meanwhile or holds no draft), or failed.
    */
-  readonly flush: () => Promise<boolean>;
+  readonly flush: () => Promise<FlushResult>;
+  /** Whether a change is not written and the editor will not write it on its own as it goes. */
+  readonly unwritten: () => boolean;
 }
+
+/** How `flush` ended; the issue bar says why when it is not done. */
+export type FlushResult = 'done' | 'waiting' | 'failed';
 
 /** What a look at the file found: nothing new, no draft, a draft taken in, or one to choose. */
 type LookResult = 'same' | 'broken' | 'loaded' | 'conflict';
@@ -84,10 +93,14 @@ type LookResult = 'same' | 'broken' | 'loaded' | 'conflict';
 /** How a write ended: written, nothing to write, stopped by what a look found, or failed. */
 type SaveResult = 'written' | 'unchanged' | Exclude<LookResult, 'same'> | 'failed';
 
-/** How a write may go: past what another program wrote, and even with nothing new to write. */
+/**
+ * How a write may go: past what another program wrote, even with nothing new to write, and
+ * without saying „Ukládám…“, for a write tried again after it failed.
+ */
 interface SaveOptions {
   readonly force?: boolean;
   readonly always?: boolean;
+  readonly quiet?: boolean;
 }
 
 /**
@@ -104,6 +117,9 @@ export const useDraftFile = (
   const { handle } = file;
   const [state, setState] = React.useState<SaveState>('saved');
   const [issue, setIssue] = React.useState<FileIssue>();
+  const [failure, setFailure] = React.useState<string>();
+  /** Whether the last write failed, to be tried again by the periodic look. */
+  const failed = React.useRef(false);
   /** The draft the file holds, as far as the editor knows. */
   const saved = React.useRef(file.draft);
   /** What the file was like when the editor last read or wrote it. */
@@ -187,14 +203,17 @@ export const useDraftFile = (
 
   /** Writes the draft, unless another program changed the file since the editor knew it. */
   const save = React.useCallback(
-    (toSave: Draft, { force = false, always = false }: SaveOptions = {}) => {
+    (toSave: Draft, { force = false, always = false, quiet = false }: SaveOptions = {}) => {
       let result: SaveResult = 'unchanged';
       return serially(async () => {
         if (toSave === saved.current && !always) {
           return;
         }
 
-        setState('saving');
+        if (!quiet) {
+          setState('saving');
+        }
+
         try {
           const found = force ? 'same' : await look();
           if (found !== 'same') {
@@ -208,9 +227,13 @@ export const useDraftFile = (
           saved.current = toSave;
           brokenLooks.current = 0;
           result = 'written';
+          failed.current = false;
+          setFailure(undefined);
           setState(current.current === toSave ? 'saved' : 'unsaved');
-        } catch {
+        } catch (error) {
           result = 'failed';
+          failed.current = true;
+          setFailure(failureText(error));
           setState('failed');
         }
       }).then(() => result);
@@ -270,6 +293,12 @@ export const useDraftFile = (
         return;
       }
 
+      // A write that failed is tried again, without a word until it goes through.
+      if (failed.current && issueRef.current === undefined && current.current !== saved.current) {
+        void save(current.current, { quiet: true });
+        return;
+      }
+
       void serially(async () => {
         try {
           await look();
@@ -298,7 +327,7 @@ export const useDraftFile = (
       document.removeEventListener('visibilitychange', check);
       observer?.disconnect();
     };
-  }, [handle, look, serially]);
+  }, [handle, look, save, serially]);
 
   React.useEffect(
     () => () => {
@@ -310,6 +339,7 @@ export const useDraftFile = (
   return {
     state,
     issue,
+    failure,
     loadFromDisk: () => {
       const read = pending.current;
       if (read !== undefined) {
@@ -327,7 +357,7 @@ export const useDraftFile = (
     },
     flush: async () => {
       if (issueRef.current !== undefined) {
-        return false;
+        return 'waiting';
       }
 
       const result = await save(current.current);
@@ -336,8 +366,14 @@ export const useDraftFile = (
         setIssue('broken');
       }
 
-      return result === 'written' || result === 'unchanged';
+      if (result === 'written' || result === 'unchanged') {
+        return 'done';
+      }
+
+      return result === 'failed' ? 'failed' : 'waiting';
     },
+    unwritten: () =>
+      current.current !== saved.current && (issueRef.current !== undefined || failed.current),
   };
 };
 
@@ -348,7 +384,10 @@ export interface FileActions {
   readonly onSaveAs: () => void;
 }
 
-/** The menu of the draft's files: a new one, another one, or the draft as a new version. */
+/**
+ * The menu of the draft's files: a new one, another one or a Mermaid diagram made into one, or the
+ * draft as a new version.
+ */
 export const FileMenu = ({
   name,
   onNew,
@@ -366,7 +405,11 @@ export const FileMenu = ({
         <IconFilePlus /> Nový koncept…
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={onOpen}>
-        <IconFolderOpen /> Otevřít koncept…
+        <IconFolderOpen />
+        <span className='flex flex-col'>
+          Otevřít koncept…
+          <span className='text-xs text-muted-foreground'>JSON, nebo diagram Mermaid (.mmd)</span>
+        </span>
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={onSaveAs}>
         <IconCopyPlus />
@@ -384,13 +427,37 @@ export const FileMenu = ({
 /** What to say and offer when saving waits for the author. */
 export const FileIssueBar = ({
   issue,
+  failure,
   onLoad,
   onOverwrite,
+  onSaveAs,
 }: {
   readonly issue: FileIssue | undefined;
+  readonly failure: string | undefined;
   readonly onLoad: () => void;
   readonly onOverwrite: () => void;
+  readonly onSaveAs: () => void;
 }) => {
+  // A write that failed comes first: the change is in the editor only, and is lost with the page.
+  if (failure !== undefined && issue === undefined) {
+    return (
+      <div
+        role='alert'
+        className='flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-destructive/10 px-4 py-1.5 text-sm text-destructive'
+      >
+        <span>
+          Koncept se do souboru nepodařilo zapsat: {failure} Editor to zkouší znovu; koncept
+          zachráníte uložením do nového souboru.
+        </span>
+        <span className='ml-auto flex gap-1'>
+          <Button size='sm' variant='outline' onClick={onSaveAs}>
+            Uložit jako novou verzi…
+          </Button>
+        </span>
+      </div>
+    );
+  }
+
   if (issue === undefined) {
     return null;
   }
@@ -419,14 +486,27 @@ export const FileIssueBar = ({
   );
 };
 
-/** Says why something went wrong, in the author's language. */
-const failureText = (error: unknown) => {
+/** What the browser's errors with files mean, in the author's language, by their name. */
+const FILE_FAILURE: Readonly<Record<string, string>> = {
+  NotFoundError: 'Soubor na disku už není, nejspíš byl přesunut nebo smazán.',
+  NotAllowedError: 'Prohlížeč k souboru nepovolil přístup.',
+  NotReadableError: 'Soubor teď nejde přečíst, možná ho drží jiný program.',
+  NoModificationAllowedError: 'Do souboru teď nejde zapisovat.',
+  QuotaExceededError: 'Na disku není dost místa.',
   // The browser shows a file picker only right after a click; a slow write before it uses that up.
-  if (error instanceof DOMException && error.name === 'SecurityError') {
-    return 'Prohlížeč okno pro výběr souboru neotevřel. Klikněte prosím znovu.';
+  SecurityError: 'Prohlížeč okno pro výběr souboru neotevřel. Klikněte prosím znovu.',
+};
+
+/**
+ * Says why something went wrong, in the author's language: the browser's messages are in English,
+ * the editor's own errors already say it.
+ */
+const failureText = (error: unknown) => {
+  if (error instanceof DOMException) {
+    return FILE_FAILURE[error.name] ?? 'Se souborem se nepodařilo pracovat.';
   }
 
-  return error instanceof Error ? error.message : 'Soubor se nepodařilo otevřít.';
+  return error instanceof Error ? error.message : 'Se souborem se nepodařilo pracovat.';
 };
 
 /** The file chosen, with the ways to pick or make one. */
@@ -438,6 +518,8 @@ export const useFileChoice = () => {
   /** The file open last time, offered to go on in. */
   const [last, setLast] = React.useState<FileSystemFileHandle>();
   const [checking, setChecking] = React.useState(true);
+  /** A Mermaid diagram opened, waiting for the author to name the draft file made of it. */
+  const [diagram, setDiagram] = React.useState<OpenedDiagram>();
 
   const use = React.useCallback((chosen: OpenedDraft | undefined) => {
     if (chosen === undefined) {
@@ -466,7 +548,11 @@ export const useFileChoice = () => {
     let left = false;
     void (async () => {
       const recalled = supportsFiles() ? await recallFile() : undefined;
-      if (recalled === undefined || left) {
+      if (left) {
+        return;
+      }
+
+      if (recalled === undefined) {
         setChecking(false);
         return;
       }
@@ -484,7 +570,7 @@ export const useFileChoice = () => {
         // A file moved, gone, or being written by another program: offered again, with why.
         if (!left) {
           setLast(recalled);
-          setError(`Soubor ${recalled.name} se nepodařilo přečíst. ${failureText(failure)}`);
+          setError(failureText(failure));
         }
       } finally {
         if (!left) {
@@ -504,8 +590,31 @@ export const useFileChoice = () => {
     error,
     last,
     checking,
+    diagram,
     create: () => attempt(createDraftFile),
-    open: () => attempt(openDraftFile),
+    open: () =>
+      attempt(async () => {
+        const picked = await openDraftFile();
+        if (picked?.kind === 'diagram') {
+          // The save picker wants a click of its own: the one that picked the diagram is spent.
+          setDiagram(picked.diagram);
+          return undefined;
+        }
+
+        return picked?.file;
+      }),
+    saveDiagram: (chosen: OpenedDiagram) =>
+      attempt(async () => {
+        const saved = await saveDiagramDraft(chosen);
+        if (saved !== undefined) {
+          setDiagram(undefined);
+        }
+
+        return saved;
+      }),
+    dropDiagram: () => {
+      setDiagram(undefined);
+    },
     saveAs: (draft: Draft, current: FileSystemFileHandle) =>
       attempt(() => saveDraftAs(draft, current)),
     goOn: (handle: FileSystemFileHandle) =>
@@ -557,7 +666,8 @@ export const FileStart = ({
         <h1 className='mb-2 text-lg font-semibold'>Koncept příběhu</h1>
         <p className='text-muted-foreground'>
           Editor ukládá koncept průběžně do souboru na vašem disku. Založte nový, nebo otevřete
-          existující soubor JSON.
+          existující soubor JSON. Otevřený diagram Mermaid (.mmd) editor převede na nový koncept
+          vedle něj.
         </p>
       </div>
       <div className='flex flex-wrap gap-2'>

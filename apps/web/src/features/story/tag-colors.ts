@@ -62,6 +62,6 @@ export const TAG_COLORS: readonly TagColor[] = [
  */
 const STRIDE = 4;
 
-/** The color of the node at `index` in the draft. */
+/** The color of the node at `index` in its graph's order of nodes. */
 export const tagColor = (index: number): TagColor =>
   TAG_COLORS[(index * STRIDE) % TAG_COLORS.length]!;

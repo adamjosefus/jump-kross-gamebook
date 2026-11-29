@@ -867,7 +867,6 @@ const layoutPass = (
     ),
     finalPorts: new Map(endsOf(draft).map((node) => [node.id, portId(node.id, 'new')])),
     // Every end has its own ring: a story can end in several places, and they need not meet.
-    finalRings: 'each',
   });
 
 /**

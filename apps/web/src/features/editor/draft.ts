@@ -61,6 +61,21 @@ export interface DraftChoice {
   readonly to: string;
 }
 
+/** A count with the Czech word in the right form: `one` for 1, `few` for 2 to 4, else `many`. */
+const countText = (count: number, one: string, few: string, many: string) => {
+  if (count === 1) {
+    return `1 ${one}`;
+  }
+
+  return `${count} ${count >= 2 && count <= 4 ? few : many}`;
+};
+
+/** The number of nodes, e.g. „3 uzly“. */
+export const nodesText = (count: number): string => countText(count, 'uzel', 'uzly', 'uzlů');
+
+/** The number of choices, e.g. „5 voleb“. */
+export const choicesText = (count: number): string => countText(count, 'volba', 'volby', 'voleb');
+
 /** How the plain arrow is named on the card, the edges and the buttons. */
 export const NEXT_LABEL = 'Další';
 
@@ -103,7 +118,7 @@ export const SAME_LABEL_WARNING = 'Stejný text má i jiná volba, hráči tlač
 export const MAX_ID_LENGTH = 24;
 
 /** Used when a summary has no letters or digits to make an id of. */
-const FALLBACK_ID = 'uzel';
+export const FALLBACK_ID = 'uzel';
 
 /**
  * An id for a node with this summary: without diacritics, lowercase, the words joined by `_` and
@@ -167,8 +182,10 @@ export const newNodeId = (taken: ReadonlySet<string>): string => {
   return `${FALLBACK_ID}_${number}`;
 };
 
+const NEW_NODE_ID = new RegExp(`^${FALLBACK_ID}(_[0-9]+)?$`);
+
 /** Whether `id` looks like one a node gets before its summary is written: `uzel` or `uzel_5`. */
-export const isNewNodeId = (id: string): boolean => /^uzel(_[0-9]+)?$/.test(id);
+export const isNewNodeId = (id: string): boolean => NEW_NODE_ID.test(id);
 
 /** Whether the script would refuse `id` as a node's name: a bare number. */
 export const isNumericId = (id: string): boolean => /^[0-9]+$/.test(id);
@@ -441,7 +458,7 @@ export const meanCharactersOf = (routes: readonly RoutesToEnd[]): number | undef
  * Words Mermaid reads as its own at the start of a line; a node with such an id gets `_` added,
  * so the diagram still reads.
  */
-const MERMAID_WORDS: ReadonlySet<string> = new Set([
+export const MERMAID_WORDS: ReadonlySet<string> = new Set([
   'end',
   'graph',
   'subgraph',
@@ -467,7 +484,7 @@ const mermaidText = (text: string) =>
     .trim();
 
 /** Id of the start in the diagram, which no node id can be: node ids do not start with `_`. */
-const MERMAID_START = '_start';
+export const MERMAID_START = '_start';
 
 /** How much of each node a Mermaid diagram shows. */
 export type MermaidDetail = 'summaries' | 'full';

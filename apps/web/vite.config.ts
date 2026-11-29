@@ -15,10 +15,10 @@ interface LoadedApi {
 }
 
 /**
- * Where an author may keep the story editor's draft in the repository; it is not part of the game,
- * and the editor writes it on every change.
+ * The packages' code the handler is built from. Other files there, such as the story editor's
+ * draft, which the editor writes on every change, are no part of the game.
  */
-const DRAFT_DIR = path.resolve(import.meta.dirname, '../../packages/story/draft');
+const CODE_FILE = /\.[cm]?[jt]sx?$/;
 
 /**
  * Serves `/api/*` in development with the same Web handler the Vercel function uses. A change in
@@ -55,10 +55,11 @@ const apiDevServer = (): Plugin => {
       const packages = path.resolve(import.meta.dirname, '../../packages');
       server.watcher.add(packages);
       server.watcher.on('change', (file) => {
-        // The editor saving its draft changes nothing the game runs, so no page reloads for it.
+        // Only code changes what the game runs: the editor saving its draft, wherever the author
+        // keeps it, reloads no page.
         if (
           !file.startsWith(`${packages}${path.sep}`) ||
-          file.startsWith(`${DRAFT_DIR}${path.sep}`) ||
+          !CODE_FILE.test(file) ||
           api === undefined
         ) {
           return;

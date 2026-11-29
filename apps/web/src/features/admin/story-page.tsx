@@ -44,7 +44,7 @@ export const StoryPage = () => {
       </div>
       <div className='relative min-h-0 flex-1'>
         <StoryGraph graph={graph.data} view={view} />
-        <GraphToolbar label='Nástroje grafu' corner>
+        <GraphToolbar label='Nástroje grafu' corner='top-right'>
           <GraphViewPickers view={view} onChange={setView} />
         </GraphToolbar>
       </div>

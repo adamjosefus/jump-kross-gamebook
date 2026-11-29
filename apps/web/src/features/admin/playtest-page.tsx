@@ -721,11 +721,13 @@ export const PlaytestPage = () => {
         </div>
       </aside>
 
-      {/* The graph's tools and the run's log side by side in the top right corner; only they
-        catch the mouse, the graph goes on under the rest. */}
+      {/* The graph's tools and the run's log in the top right corner: side by side on a wide
+        screen, the log under the tools on a narrower one, as on „Živě“, so neither is pushed out
+        of the page nor over the phone's preview. Only they catch the mouse, the graph goes on
+        under the rest. */}
       {/* As high as the page, so the log has a height to scroll in. */}
-      <div className='pointer-events-none absolute top-4 right-4 bottom-4 flex max-w-[calc(100%-2rem)] items-start gap-2'>
-        <GraphToolbar label='Nástroje grafu'>
+      <div className='pointer-events-none absolute top-4 right-4 bottom-4 flex max-w-[calc(100%-2rem)] flex-col items-end gap-2 xl:flex-row xl:items-start'>
+        <GraphToolbar label='Nástroje grafu' className='max-w-full overflow-x-auto'>
           <GraphViewPickers view={view} onChange={setView} />
         </GraphToolbar>
         {logOpen ? (

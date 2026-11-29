@@ -42,7 +42,7 @@ const WithToolbar = (props: Parameters<typeof StoryGraph>[0]) => {
   return (
     <div className='relative size-full'>
       <StoryGraph {...props} view={view} />
-      <GraphToolbar label='Nástroje grafu' corner>
+      <GraphToolbar label='Nástroje grafu' corner='top-right'>
         <GraphViewPickers view={view} onChange={setView} />
       </GraphToolbar>
     </div>

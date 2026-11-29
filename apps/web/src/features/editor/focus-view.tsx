@@ -720,17 +720,21 @@ export const FocusView = ({
    * summed up first, and the text editor does not take the focus. Kept for the opening, so writing
    * the summary changes nothing.
    */
-  const summaryFirst = React.useMemo(
-    () => node !== undefined && node.summary.trim() === '' && onChange !== undefined,
-    // Only when a node is opened, not as its summary is written or its id follows it.
-    // eslint-disable-next-line react/exhaustive-deps
-    [opening],
-  );
+  const emptySummary = node !== undefined && node.summary.trim() === '' && onChange !== undefined;
+  // Settled when a node is opened, not as its summary is written or its id follows it; state, as
+  // React may forget a memo.
+  const [opened, setOpened] = React.useState({ opening, summaryFirst: emptySummary });
+  if (opened.opening !== opening) {
+    setOpened({ opening, summaryFirst: emptySummary });
+  }
+
+  const summaryFirst = opened.opening === opening ? opened.summaryFirst : emptySummary;
+  // Each opening anew, even of one node with no summary after another.
   React.useEffect(() => {
-    if (summaryFirst) {
+    if (opened.summaryFirst) {
       summaryField.current?.focus();
     }
-  }, [summaryFirst, opening]);
+  }, [opened]);
   if (node === undefined) {
     return null;
   }
@@ -910,7 +914,7 @@ export const FocusView = ({
                 placeholder='Co se v uzlu stane, jednou větou'
                 onFocus={() => {
                   following.current =
-                    node.summary === '' && isNewNodeId(node.id) ? node.id : undefined;
+                    node.summary.trim() === '' && isNewNodeId(node.id) ? node.id : undefined;
                 }}
                 onBlur={() => {
                   following.current = undefined;
