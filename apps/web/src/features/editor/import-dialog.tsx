@@ -253,7 +253,8 @@ export const ImportDialog = ({
             <span className='text-muted-foreground'>Nalezeno: {foundText(draft)}.</span>
           )}
         </p>
-        {read?.kind === 'draft' && read.skipped.length > 0 && (
+        {/* Also with no draft at all, where they may be why. */}
+        {read?.skipped !== undefined && read.skipped.length > 0 && (
           <div className='flex min-w-0 flex-col gap-1 text-sm'>
             <span className='text-muted-foreground'>Tyto řádky editor nepřečetl a vynechá je:</span>
             <pre className='max-h-32 overflow-auto rounded-md bg-muted px-2 py-1 text-xs'>

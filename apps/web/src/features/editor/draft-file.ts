@@ -250,7 +250,25 @@ const withStore = async <T>(
  * A key of the file's own, the same each time the file is opened and another for another file of
  * the same name, as the many `story-draft.json`; its name in a browser that keeps nothing.
  */
-export const fileKeyOf = async (handle: FileSystemFileHandle): Promise<string> => {
+export const fileKeyOf = (handle: FileSystemFileHandle): Promise<string> => {
+  // One search a file at a time, so two asking at once, as the strict mode of development does,
+  // do not each store a key of their own.
+  const running = keySearches.get(handle);
+  if (running !== undefined) {
+    return running;
+  }
+
+  const search = findFileKey(handle).finally(() => {
+    keySearches.delete(handle);
+  });
+  keySearches.set(handle, search);
+  return search;
+};
+
+/** The searches for a file's key under way, by the file. */
+const keySearches = new Map<FileSystemFileHandle, Promise<string>>();
+
+const findFileKey = async (handle: FileSystemFileHandle): Promise<string> => {
   try {
     const [keys, handles] = await Promise.all([
       withStore('readonly', (store) => store.getAllKeys(), KEYS),

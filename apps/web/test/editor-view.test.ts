@@ -22,7 +22,7 @@ describe('parseViewport', () => {
 
 describe('parseSpacing', () => {
   it('reads back a spacing, and takes the small one for anything else', () => {
-    expect(parseSpacing('larger')).toBe('larger');
+    expect(parseSpacing('largest')).toBe('largest');
     expect(parseSpacing(null)).toBe('small');
     expect(parseSpacing('huge')).toBe('small');
   });
@@ -31,7 +31,7 @@ describe('parseSpacing', () => {
 describe('parseEdgeStyle', () => {
   it('reads back an arrow style, and takes the straight one for anything else', () => {
     expect(parseEdgeStyle('smooth')).toBe('smooth');
-    expect(parseEdgeStyle(null)).toBe('straight');
-    expect(parseEdgeStyle('wavy')).toBe('straight');
+    expect(parseEdgeStyle(null)).toBe('orthogonal');
+    expect(parseEdgeStyle('wavy')).toBe('orthogonal');
   });
 });

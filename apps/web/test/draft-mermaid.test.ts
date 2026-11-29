@@ -204,6 +204,35 @@ describe('fromMermaid', () => {
     expect(draftOf(toMermaid(draft, 'full'))).toEqual(draft);
   });
 
+  it('reads the diagram out of an answer in Markdown', () => {
+    const read = draftOf(
+      ['Here is the diagram:', '```mermaid', 'flowchart TD', '  a --> b', '```', 'Hotovo'].join(
+        '\n',
+      ),
+    );
+    expect(read.nodes.map((node) => node.id)).toEqual(['a', 'b']);
+  });
+
+  it('keeps a semicolon in the text on an arrow', () => {
+    expect(linksOf(draftOf('flowchart TD\n  a -->|Ano; jdu| b'))).toEqual([
+      ['a', '', ['Ano; jdu→b']],
+      ['b', '', []],
+    ]);
+  });
+
+  it('reads an arrow ending in a circle or a cross as one with no text', () => {
+    expect(linksOf(draftOf('flowchart TD\n  a --o b --> c\n  c --x a'))).toEqual([
+      ['a', '', ['→b']],
+      ['b', '', ['→c']],
+      ['c', '', ['→a']],
+    ]);
+  });
+
+  it('says which lines it could not read when it found no node', () => {
+    const read = fromMermaid('flowchart TD\n  a@{ shape: rect } --> [x');
+    expect(read.kind === 'error' && read.skipped).toEqual(['a@{ shape: rect } --> [x']);
+  });
+
   it('keeps a number too large for a character as written', () => {
     expect(draftOf('flowchart TD\n  a[Kód #1234567;] --> b').nodes[0]!.summary).toBe(
       'Kód #1234567;',

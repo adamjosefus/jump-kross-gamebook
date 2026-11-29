@@ -351,6 +351,7 @@ export const useDraftFile = (
           // A look that failed before, as while a sync tool held the file, is over once one goes
           // through; a write that failed is cleared only by a write.
           if (!failed.current) {
+            setFailure(undefined);
             setState((now) => {
               if (now !== 'failed') {
                 return now;
@@ -359,7 +360,9 @@ export const useDraftFile = (
               return current.current === saved.current ? 'saved' : 'unsaved';
             });
           }
-        } catch {
+        } catch (error) {
+          // Said in the bar at once, as a file gone or held, not only once a change fails to go in.
+          setFailure(failureText(error));
           setState('failed');
         }
       });

@@ -26,7 +26,12 @@ export type MermaidImport =
       /** Lines that are neither a node nor an arrow nor a part of a diagram left out, as written. */
       readonly skipped: readonly string[];
     }
-  | { readonly kind: 'error'; readonly message: string };
+  | {
+      readonly kind: 'error';
+      readonly message: string;
+      /** The lines it could not read, when they may be why. */
+      readonly skipped?: readonly string[];
+    };
 
 /** A node as a statement names it, with its label when the statement gives one. */
 interface NodeRef {
@@ -69,9 +74,10 @@ const NODE_ID = /^[\p{L}\p{N}_]+/u;
 
 /**
  * An arrow with its text in the middle, as `-- text -->`, `== text ==>` or `-. text .->`, with
- * spaces around the text or without, as `--text-->`.
+ * spaces around the text or without, as `--text-->`; `--o B` and `--x B` are arrows with a circle
+ * or a cross at their end, with no text.
  */
-const TEXT_LINK = /^<?(--|==|-\.)(?![->.=])\s*(.+?)\s*(?:-{2,}|={2,}|\.+-+)[>ox]?/;
+const TEXT_LINK = /^<?(--|==|-\.)(?![->.=]|[ox]\s)\s*(.+?)\s*(?:-{2,}|={2,}|\.+-+)[>ox]?/;
 
 /**
  * An arrow, with its text in `|…|` after it when it has one: `-->`, `---`, `==>`, `-.->`, or `~~~`,
@@ -183,7 +189,6 @@ const parseStatement = (text: string): Statement | undefined => {
     }
   };
 
-  /** The text on the next arrow; `hidden` for `~~~`. */
   /** The text on the next arrow; `hidden` for `~~~`, `dotted` for `-.->`. */
   const link = ():
     | { readonly label: string; readonly hidden: boolean; readonly dotted: boolean }
@@ -365,12 +370,14 @@ const draftIds = (
 };
 
 /**
- * A line split into its statements at `;`, without its `%%` comment; neither counts inside quotes
- * or a node's brackets.
+ * A line split into its statements at `;`, without its `%%` comment; neither counts inside quotes,
+ * a node's brackets or an arrow's `|…|`.
  */
 const statementsOf = (line: string): readonly string[] => {
   const statements: string[] = [];
   let quoted = false;
+  /** Inside an arrow's text, as `-->|Ano; jdu|`. */
+  let piped = false;
   let depth = 0;
   let from = 0;
   for (let at = 0; at < line.length; at += 1) {
@@ -378,6 +385,10 @@ const statementsOf = (line: string): readonly string[] => {
     if (char === '"') {
       quoted = !quoted;
     } else if (quoted) {
+      continue;
+    } else if (depth === 0 && char === '|') {
+      piped = !piped;
+    } else if (piped) {
       continue;
     } else if (char === '[' || char === '(' || char === '{') {
       depth += 1;
@@ -402,11 +413,36 @@ const statementsOf = (line: string): readonly string[] => {
 };
 
 /**
+ * The lines of the diagram in a text from Markdown, as an LLM answers: those inside the first
+ * ```mermaid block, or the first block of any kind; the words around it are no diagram. A text
+ * with no block is the diagram whole.
+ */
+const fenced = (lines: readonly string[]): readonly string[] => {
+  const mermaid = lines.findIndex((line) => {
+    return /^```\s*mermaid\b/i.test(line);
+  });
+  const start =
+    mermaid >= 0
+      ? mermaid
+      : lines.findIndex((line) => {
+          return line.startsWith('```');
+        });
+  if (start < 0) {
+    return lines;
+  }
+
+  const end = lines.findIndex((line, index) => {
+    return index > start && line.startsWith('```');
+  });
+  return lines.slice(start + 1, end < 0 ? undefined : end);
+};
+
+/**
  * The statements of a diagram's text, without its comments, front matter, Markdown fence and the
  * `;` between them.
  */
 const linesOf = (text: string): readonly string[] => {
-  const lines = text.split(/\r?\n/).map((line) => line.trim());
+  const lines = fenced(text.split(/\r?\n/).map((line) => line.trim()));
   // Front matter, as `---` / `title: …` / `---`, before the diagram.
   const start = lines.findIndex((line) => {
     return line !== '' && !line.startsWith('```');
@@ -530,7 +566,7 @@ const readMermaid = (text: string): MermaidImport => {
 
   labels.delete(MERMAID_START);
   if (labels.size === 0) {
-    return { kind: 'error', message: 'V diagramu není žádný uzel.' };
+    return { kind: 'error', message: 'V diagramu není žádný uzel.', skipped };
   }
 
   const fields = new Map(

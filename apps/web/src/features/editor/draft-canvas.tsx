@@ -943,6 +943,8 @@ export interface DraftCanvasProps {
 export interface DraftCanvasHandle {
   /** Selects the node `id` and brings it to the middle, close enough to read. */
   readonly reveal: (id: string) => void;
+  /** Fits the whole draft in once it is laid out next, as after the draft was replaced. */
+  readonly fitNext: () => void;
 }
 
 const Canvas = ({
@@ -1287,6 +1289,23 @@ const Canvas = ({
     }
   }, [laidOut, center, flow]);
 
+  /** Whether the next layout is to be fitted in whole, as `fitNext` asked. */
+  const fitting = React.useRef(false);
+  React.useEffect(() => {
+    if (!fitting.current || laidOut === undefined) {
+      return undefined;
+    }
+
+    fitting.current = false;
+    // A frame later, once the cards of the new layout are on the canvas.
+    const frame = requestAnimationFrame(() => {
+      void flow.fitView({ maxZoom: 1 });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [laidOut, flow]);
+
   React.useImperativeHandle(
     ref,
     () => ({
@@ -1301,6 +1320,9 @@ const Canvas = ({
         const key = keyOf(index);
         selectOne(key);
         center(key, Math.max(flow.getZoom(), FAR_ZOOM));
+      },
+      fitNext: () => {
+        fitting.current = true;
       },
     }),
     [draft, center, flow],

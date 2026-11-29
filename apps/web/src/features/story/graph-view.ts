@@ -1,32 +1,32 @@
 import * as React from 'react';
 
-/** How far apart a graph lays its cards out, chosen in its toolbar. */
-export type Spacing = 'small' | 'large' | 'larger';
+/** How far apart a graph lays its cards out, chosen in its toolbar, named as the toolbar does. */
+export type Spacing = 'small' | 'larger' | 'largest';
 
-export const SPACINGS: readonly Spacing[] = ['small', 'large', 'larger'] as const;
+export const SPACINGS: readonly Spacing[] = ['small', 'larger', 'largest'] as const;
 
 /** How the spacings are named in the toolbar. */
 export const SPACING_TEXT: Readonly<Record<Spacing, string>> = {
   small: 'Malé',
-  large: 'Větší',
-  larger: 'Největší',
+  larger: 'Větší',
+  largest: 'Největší',
 };
 
 /** How many times the gaps of the layout grow; small is the layout as it was. */
 export const SPACING_FACTOR: Readonly<Record<Spacing, number>> = {
   small: 1,
-  large: 1.75,
-  larger: 2.5,
+  larger: 1.75,
+  largest: 2.5,
 };
 
 /** How the arrows are drawn: along right angles, or as smooth curves. */
-export type EdgeStyle = 'straight' | 'smooth';
+export type EdgeStyle = 'orthogonal' | 'smooth';
 
-export const EDGE_STYLES: readonly EdgeStyle[] = ['straight', 'smooth'] as const;
+export const EDGE_STYLES: readonly EdgeStyle[] = ['orthogonal', 'smooth'] as const;
 
 /** How the arrow styles are named in the toolbar. */
 export const EDGE_STYLE_TEXT: Readonly<Record<EdgeStyle, string>> = {
-  straight: 'Kolmé',
+  orthogonal: 'Kolmé',
   smooth: 'Plynulé',
 };
 
@@ -40,7 +40,7 @@ export const parseSpacing = (text: string | null): Spacing =>
 export const parseEdgeStyle = (text: string | null): EdgeStyle =>
   EDGE_STYLES.find((style) => {
     return style === text;
-  }) ?? 'straight';
+  }) ?? 'orthogonal';
 
 /** Reads a key; storage may be blocked, and then there is nothing. */
 export const readSetting = (key: string) => {
@@ -85,7 +85,7 @@ export interface GraphView {
   readonly edgeStyle: EdgeStyle;
 }
 
-export const DEFAULT_GRAPH_VIEW: GraphView = { spacing: 'small', edgeStyle: 'straight' };
+export const DEFAULT_GRAPH_VIEW: GraphView = { spacing: 'small', edgeStyle: 'orthogonal' };
 
 /**
  * The story graphs' view, kept in this browser for the story, the test and the live page alike;

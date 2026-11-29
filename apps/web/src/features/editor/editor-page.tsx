@@ -399,8 +399,21 @@ const Editor = ({
           nodes={draft.nodes.length}
           onReplace={(imported) => {
             // One step of the history, written into this file as any change; undo takes it back.
+            // The times of change a draft brings stay; only nodes without one get the time now.
+            const now = new Date().toISOString();
             setTrail(undefined);
-            change(imported);
+            dispatch({
+              type: 'change',
+              draft: {
+                ...imported,
+                nodes: imported.nodes.map((node) =>
+                  node.updatedAt === undefined ? { ...node, updatedAt: now } : node,
+                ),
+              },
+              at: Date.now(),
+            });
+            // The imported draft may lie anywhere: it is fitted in, not left where the view was.
+            canvas.current?.fitNext();
             setImporting(undefined);
           }}
           onCancel={() => {
@@ -412,10 +425,6 @@ const Editor = ({
   );
 };
 
-/**
- * The story editor: the draft is written into a file on the author's disk, and turned into the
- * script later, as `docs/story-draft.md` says.
- */
 /** The file's own key, once it is found; none for no file. */
 const useFileKey = (handle: FileSystemFileHandle | undefined) => {
   const [found, setFound] = React.useState<{
@@ -440,6 +449,10 @@ const useFileKey = (handle: FileSystemFileHandle | undefined) => {
   return found?.handle === handle ? found?.key : undefined;
 };
 
+/**
+ * The story editor: the draft is written into a file on the author's disk, and turned into the
+ * script later, as `docs/story-draft.md` says.
+ */
 export const EditorPage = () => {
   const choice = useFileChoice();
   const viewKey = useFileKey(choice.file?.handle);
