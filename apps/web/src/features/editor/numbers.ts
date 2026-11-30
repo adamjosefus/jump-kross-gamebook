@@ -26,3 +26,9 @@ export const differenceText = (difference: number): string => {
   });
   return `${sign}${thousands}${NBSP}k`;
 };
+
+/** A count of characters with the Czech word in the right form, e.g. „1 znak“, „1 840 znaků“. */
+export const charactersText = (count: number): string => {
+  const word = count === 1 ? 'znak' : count >= 2 && count <= 4 ? 'znaky' : 'znaků';
+  return `${count.toLocaleString('cs-CZ')}${NBSP}${word}`;
+};

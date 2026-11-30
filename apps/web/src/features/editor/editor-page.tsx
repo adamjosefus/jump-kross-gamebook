@@ -7,6 +7,7 @@ import {
   IconBraces,
   IconDownload,
   IconFileText,
+  IconPlayerPlay,
   IconSchema,
 } from '@tabler/icons-react';
 import { useBlocker } from '@tanstack/react-router';
@@ -43,11 +44,12 @@ import {
   draftProblems,
   nodesText,
   PROBLEM_TEXT,
+  startsOf,
   toMermaid,
   type Draft,
   type NodeProblems,
 } from './draft';
-import { DraftCanvas, type DraftCanvasHandle } from './draft-canvas';
+import { DraftCanvas, type DraftCanvasHandle, type PlayedWay } from './draft-canvas';
 import { draftFileText, fitAllSizes, stampChanges } from './draft-edit';
 import type { OpenedDraft } from './draft-file';
 import { historyReducer, startHistory } from './draft-history';
@@ -63,10 +65,18 @@ import { readEdgeStyle, readSpacing, writeEdgeStyle, writeSpacing } from './edit
 import { FocusDialog } from './focus-dialog';
 import { startTrail, type FocusTrail } from './focus-trail';
 import { ImportDialog, ImportMenu, type ImportSource } from './import-dialog';
+import { startPlay, walkEdges, walkPlay, type Play } from './playtest';
+import { PlaytestPanel, PlayWayBar } from './playtest-panel';
 
 /** Whether a key press belongs to a text being written, which has its own undo. */
 const inText = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input, textarea, [contenteditable]') !== null;
+
+/** How much of the canvas the floating panel of a play covers on the right, in rem. */
+const PANEL_INSET_REM = 25;
+
+/** The size of a rem, in pixels. */
+const remPx = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 /** Downloads a text file. */
 const download = (text: string, name: string, type: string) => {
@@ -201,7 +211,24 @@ const Editor = ({
   const [trail, setTrail] = React.useState<FocusTrail>();
   /** An import about to replace the draft, in its dialog; closed without one. */
   const [importing, setImporting] = React.useState<ImportSource>();
+  /** A play through the draft in the panel beside the canvas; closed without one. */
+  const [play, setPlay] = React.useState<Play>();
   const draft = history.present;
+  const walk = React.useMemo(
+    () => (play === undefined ? undefined : walkPlay(draft, play)),
+    [draft, play],
+  );
+  const played = React.useMemo<PlayedWay | undefined>(
+    () =>
+      walk === undefined
+        ? undefined
+        : { nodes: new Set(walk.nodes.map((node) => node.id)), choices: walkEdges(walk) },
+    [walk],
+  );
+  /** The node the play stands on, which the canvas brings to the middle at every step. */
+  const playing = walk?.nodes.at(-1)?.id;
+  /** The node the story starts at, where „Hrát“ starts. */
+  const start = startsOf(draft)[0]?.id;
   // What another program wrote into the file is one step of the history, with its own times.
   const load = React.useCallback((loaded: Draft) => {
     dispatch({ type: 'change', draft: loaded, at: Date.now() });
@@ -274,6 +301,49 @@ const Editor = ({
     };
   }, []);
 
+  React.useEffect(() => {
+    if (playing !== undefined) {
+      canvas.current?.reveal(playing);
+    }
+  }, [playing]);
+
+  // P plays from the node selected, or from the start; Esc ends the play. Not while writing, nor
+  // over the detail or the import, which have their own keys.
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        inText(event.target) ||
+        trail !== undefined ||
+        importing !== undefined
+      ) {
+        return;
+      }
+
+      if (event.key === 'Escape' && play !== undefined) {
+        setPlay(undefined);
+        return;
+      }
+
+      if (event.key.toLowerCase() === 'p') {
+        const from = canvas.current?.selectedNode() ?? start;
+        const next = from === undefined ? undefined : startPlay(draft, from);
+        if (next !== undefined) {
+          event.preventDefault();
+          setPlay(next);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [draft, start, play, trail, importing]);
+
   return (
     <div className='flex h-full flex-col'>
       {/* In the column, so the canvas under it shrinks instead of the page scrolling. */}
@@ -295,6 +365,9 @@ const Editor = ({
           draft={draft}
           spacing={SPACING_FACTOR[spacing]}
           smoothEdges={edgeStyle === 'smooth'}
+          played={played}
+          // The node the play stands on is brought to the middle of the room the panel leaves.
+          rightInset={play === undefined ? 0 : PANEL_INSET_REM * remPx()}
           onChange={change}
           onOpen={(id) => {
             setTrail(startTrail(id));
@@ -349,6 +422,17 @@ const Editor = ({
                   writeEdgeStyle(next);
                 }}
               />
+              <Button
+                variant='ghost'
+                size='sm'
+                disabled={start === undefined}
+                onClick={() => {
+                  setPlay(start === undefined ? undefined : startPlay(draft, start));
+                }}
+                title='Zahrát příběh od začátku. P na vybraném uzlu hraje od něj.'
+              >
+                <IconPlayerPlay /> Hrát
+              </Button>
               <ToolbarSeparator />
               <ImportMenu onImport={setImporting} />
               <ExportMenu draft={draft} name={file.handle.name} />
@@ -388,6 +472,32 @@ const Editor = ({
             </GraphToolbar>
           </div>
         </ToolbarMenus>
+        {play !== undefined && walk !== undefined && walk.nodes.length > 0 && (
+          <div className='pointer-events-none absolute right-[25rem] bottom-4 left-4 z-10 flex justify-center'>
+            <PlayWayBar play={play} walk={walk} onPlay={setPlay} />
+          </div>
+        )}
+        {/* Floats over the canvas, under the tools, as the canvas goes on behind it. */}
+        {play !== undefined && walk !== undefined && (
+          <PlaytestPanel
+            className='absolute top-[4.25rem] right-4 bottom-4 z-10'
+            play={play}
+            walk={walk}
+            onPlay={setPlay}
+            onRestart={() => {
+              setPlay(
+                startPlay(draft, walk.nodes[0]?.id ?? play.start) ??
+                  (start === undefined ? undefined : startPlay(draft, start)),
+              );
+            }}
+            onEdit={(id) => {
+              setTrail(startTrail(id));
+            }}
+            onClose={() => {
+              setPlay(undefined);
+            }}
+          />
+        )}
         <FocusDialog draft={draft} trail={trail} onTrail={setTrail} onChange={change} />
         <ImportDialog
           source={importing}

@@ -993,9 +993,26 @@ export interface DraftCanvasProps {
   readonly spacing?: number;
   /** The arrows as smooth curves along their routes, not with right angles. */
   readonly smoothEdges?: boolean;
+  /** The way of a play through the draft: its nodes and choices stand out, the rest fades. */
+  readonly played?: PlayedWay | undefined;
+  /** How much of the canvas on the right something floating covers, in pixels; 0 by default. */
+  readonly rightInset?: number;
   readonly ref?: React.Ref<DraftCanvasHandle>;
   readonly className?: string;
 }
+
+/** The way a play went, by node id; see `DraftCanvasProps.played`. */
+export interface PlayedWay {
+  readonly nodes: ReadonlySet<string>;
+  /** The choices taken, as the id of their node and their index in it. */
+  readonly choices: readonly (readonly [string, number])[];
+}
+
+/** How opaque the cards and edges are that a play did not go through. */
+const UNPLAYED_OPACITY = 0.25;
+
+/** The color of the edges a play went along. */
+const PLAYED_COLOR = 'var(--color-sky-500)';
 
 /** What the page around can ask of the canvas. */
 export interface DraftCanvasHandle {
@@ -1003,6 +1020,8 @@ export interface DraftCanvasHandle {
   readonly reveal: (id: string) => void;
   /** Fits the whole draft in once it is laid out next, as after the draft was replaced. */
   readonly fitNext: () => void;
+  /** The id of the node selected when it is the only thing selected. */
+  readonly selectedNode: () => string | undefined;
 }
 
 const Canvas = ({
@@ -1011,6 +1030,8 @@ const Canvas = ({
   onOpen,
   spacing = 1,
   smoothEdges = false,
+  played,
+  rightInset = 0,
   ref,
   className,
 }: DraftCanvasProps) => {
@@ -1127,6 +1148,33 @@ const Canvas = ({
   };
 
   const keyed = React.useMemo(() => keyedDraft(draft), [draft]);
+  /** The way of the play by flow id: its cards and edges. */
+  const playedKeys = React.useMemo(() => {
+    if (played === undefined) {
+      return undefined;
+    }
+
+    const keys = new Map(draft.nodes.map((node, index) => [node.id, keyOf(index)]));
+    const cards = new Set(
+      [...played.nodes].flatMap((id) => {
+        const key = keys.get(id);
+        return key === undefined ? [] : [key];
+      }),
+    );
+    const edges = new Set(
+      played.choices.flatMap(([id, index]) => {
+        const key = keys.get(id);
+        return key === undefined ? [] : [edgeId(key, index)];
+      }),
+    );
+    // The start's edge into the way, and the edge to the ring of an end it reached.
+    for (const card of cards) {
+      edges.add(initialEdgeId(card));
+      edges.add(finalEdgeId(card));
+    }
+
+    return { cards, edges } as const;
+  }, [draft, played]);
   /** The cards' widths, by flow id. */
   const widths = React.useMemo(
     () => new Map(keyed.nodes.map((node) => [node.id, widthOf(node)])),
@@ -1294,17 +1342,20 @@ const Canvas = ({
       }
 
       fitting.current = false;
-      centering.current = { key, until: Date.now() + MOVE_DURATION, zoom: zoom ?? flow.getZoom() };
+      const scale = zoom ?? flow.getZoom();
+      centering.current = { key, until: Date.now() + MOVE_DURATION, zoom: scale };
+      // The middle of the room left of what floats on the right: the view's middle moves right
+      // by half of it, so the card stands left of the middle.
       void flow.setCenter(
-        position.x + (widths.get(key) ?? CARD_WIDTH) / 2,
+        position.x + (widths.get(key) ?? CARD_WIDTH) / 2 + rightInset / 2 / scale,
         position.y + height / 2,
         {
-          zoom: zoom ?? flow.getZoom(),
+          zoom: scale,
           duration: MOVE_DURATION,
         },
       );
     },
-    [flow, heights, widths, laidOut],
+    [flow, heights, widths, laidOut, rightInset],
   );
 
   /** The layout shown before the last one, to see how far the selected card moved. */
@@ -1339,11 +1390,11 @@ const Canvas = ({
 
   React.useEffect(() => {
     const key = pending.current;
-    if (key !== undefined && laidOut?.layout.nodes.has(key) === true) {
+    if (key !== undefined && laidOut?.layout.nodes.has(key) === true && heights.has(key)) {
       pending.current = undefined;
       center(key, Math.max(flow.getZoom(), FAR_ZOOM));
     }
-  }, [laidOut, center, flow]);
+  }, [laidOut, heights, center, flow]);
 
   React.useEffect(() => {
     if (!fitting.current || laidOut === undefined) {
@@ -1375,13 +1426,21 @@ const Canvas = ({
 
         const key = keyOf(index);
         selectOne(key);
+        // A card not laid out and measured yet, as when the canvas just opened, is brought to
+        // the middle once it is.
+        if (laidOut?.layout.nodes.has(key) !== true || !heights.has(key)) {
+          pending.current = key;
+          return;
+        }
+
         center(key, Math.max(flow.getZoom(), FAR_ZOOM));
       },
       fitNext: () => {
         fitting.current = true;
       },
+      selectedNode: () => (selected === undefined ? undefined : draft.nodes[indexOf(selected)]?.id),
     }),
-    [draft, center, flow],
+    [draft, center, flow, selected, laidOut, heights],
   );
 
   // ReactFlow's `nodes` and `edges` props take mutable arrays; the memos are never changed here.
@@ -1414,6 +1473,11 @@ const Canvas = ({
           // the node changes, so a field in it keeps the focus; without it, it hides the node
           // till it measures the node again.
           ...(height === undefined ? {} : { measured: { width: widthOf(node), height } }),
+          // A card a play did not go through fades, as its edges do.
+          className: 'transition-opacity duration-300',
+          style: {
+            opacity: playedKeys === undefined || playedKeys.cards.has(key) ? 1 : UNPLAYED_OPACITY,
+          },
           selected: selection.nodes.includes(key),
           data: {
             node,
@@ -1473,6 +1537,7 @@ const Canvas = ({
     heights,
     dropTarget,
     endLeaving,
+    playedKeys,
   ]);
 
   const edges = React.useMemo<RouteEdge[]>(() => {
@@ -1658,6 +1723,22 @@ const Canvas = ({
     ]
       .map(marked)
       .map((edge) => {
+        // While playing, the way stands out in its color and every other edge fades.
+        if (playedKeys !== undefined) {
+          const data = edge.data ?? { points: [], dimmed: false };
+          if (!playedKeys.edges.has(edge.id)) {
+            return { ...edge, data: { ...data, dimmed: true, dimOpacity: UNPLAYED_OPACITY } };
+          }
+
+          return {
+            ...edge,
+            markerEnd: { ...ARROW_HEAD, color: PLAYED_COLOR },
+            style: { stroke: PLAYED_COLOR, strokeWidth: SELECTED_STROKE },
+            zIndex: SELECTED_EDGE_Z_INDEX,
+            data: { ...data, color: PLAYED_COLOR, labelZIndex: RAISED_LABEL_Z_INDEX },
+          };
+        }
+
         if (activeEdge(edge)) {
           return edge;
         }
@@ -1665,7 +1746,18 @@ const Canvas = ({
         const data = edge.data ?? { points: [], dimmed: false };
         return { ...edge, data: { ...data, dimmed: true, dimOpacity: INACTIVE_OPACITY } };
       });
-  }, [keyed, laidOut, heights, selection, smoothEdges, endLeaving, far, revealing, hovered]);
+  }, [
+    keyed,
+    laidOut,
+    heights,
+    selection,
+    smoothEdges,
+    endLeaving,
+    far,
+    revealing,
+    hovered,
+    playedKeys,
+  ]);
 
   /** What waits for a yes to be removed: the cards and edges selected when it was asked. */
   const [removing, setRemoving] = React.useState<Selection>();
