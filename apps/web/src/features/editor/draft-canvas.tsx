@@ -757,6 +757,30 @@ const isWritable = (target: EventTarget | null) =>
 const onHalo = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[data-card-halo]') !== null;
 
+/** What the pointer is over on the canvas, by flow id. */
+interface Hovered {
+  readonly kind: 'edge' | 'node';
+  readonly id: string;
+}
+
+/**
+ * The ids of the choices' edges that run between the same two cards, each with all of its group,
+ * itself included, in the order of the choices.
+ */
+const parallelEdges = (draft: Draft): ReadonlyMap<string, readonly string[]> =>
+  new Map(
+    draft.nodes.flatMap((node) => {
+      const byTarget = new Map<string, string[]>();
+      for (const [index, choice] of node.choices.entries()) {
+        if (choice.to !== NOWHERE) {
+          byTarget.set(choice.to, [...(byTarget.get(choice.to) ?? []), edgeId(node.id, index)]);
+        }
+      }
+
+      return [...byTarget.values()].flatMap((group) => group.map((id) => [id, group] as const));
+    }),
+  );
+
 /** Room between the points where the edges enter a card; less when many lead in. */
 const ENTRY_GAP = 16;
 
@@ -809,6 +833,9 @@ const layoutPass = (
     direction: 'DOWN',
     options: {
       'elk.layered.layering.strategy': 'LONGEST_PATH_SOURCE',
+      // Each card over the middle of what it leads to, so the graph spreads to both sides; the
+      // default placement keeps the cards to the left of their branches, and it grows to the right.
+      'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
       ...spacedGaps(spacing),
     },
     nodes: draft.nodes.map((node) => {
@@ -1014,6 +1041,11 @@ const Canvas = ({
   const flow = useReactFlow();
   const store = useStoreApi();
   const canvasHeight = useStore((state) => state.height);
+  /** Zoomed out: edges between the same cards merge, and their labels wait for the pointer. */
+  const far = useStore((state) => state.transform[2] < FAR_ZOOM);
+  /** The edge or card under the pointer, by flow id; zoomed out, it shows the labels around it. */
+  const [hovered, setHovered] = React.useState<Hovered>();
+  const revealing = far ? hovered : undefined;
   const maxHeight = Math.max(200, canvasHeight - 2 * VIEWPORT_MARGIN);
   const [heights, setHeights] = React.useState<ReadonlyMap<string, number>>(new Map());
   const [laidOut, setLaidOut] = React.useState<{
@@ -1421,6 +1453,18 @@ const Canvas = ({
 
   const edges = React.useMemo<RouteEdge[]>(() => {
     const route = (id: string) => laidOut?.layout.edges.get(id);
+    const parallel = parallelEdges(keyed);
+    /**
+     * The one edge of parallel ones drawn from afar: the selected one, so it shows, or else the
+     * middle one, which runs between the others.
+     */
+    const drawnOf = (group: readonly string[]) =>
+      group.find((id) => selection.edges.includes(id)) ?? group[Math.floor(group.length / 2)];
+    /** Close up every label shows; from afar those of the edge or card under the pointer. */
+    const labelShown = (source: string, target: string, group: readonly string[]) =>
+      !far ||
+      (revealing?.kind === 'node' && (revealing.id === source || revealing.id === target)) ||
+      (revealing?.kind === 'edge' && group.includes(revealing.id));
     const plain = (id: string, source: string, target: string): RouteEdge => ({
       id,
       type: 'route',
@@ -1470,6 +1514,8 @@ const Canvas = ({
 
           const id = edgeId(node.id, index);
           const label = route(id)?.label;
+          const group = parallel.get(id) ?? [id];
+          const labeled = labelShown(node.id, choice.to, group);
           const edge: RouteEdge = {
             ...plain(id, node.id, choice.to),
             sourceHandle: dotHandle(index),
@@ -1479,6 +1525,10 @@ const Canvas = ({
               ...(label === undefined ? {} : { label }),
               dimmed: false,
               smooth: smoothEdges,
+              ...(far && drawnOf(group) !== id ? { lineHidden: true } : {}),
+              ...(labeled ? {} : { labelHidden: true }),
+              // Revealed from afar, the label lies over the cards, which it outgrows.
+              ...(far && labeled ? { labelZIndex: RAISED_LABEL_Z_INDEX } : {}),
             },
           };
           return [edge];
@@ -1490,7 +1540,7 @@ const Canvas = ({
         className: cn(END_FADE, node.id === endLeaving && 'opacity-0'),
       })),
     ].map(marked);
-  }, [keyed, laidOut, selection, smoothEdges, endLeaving]);
+  }, [keyed, laidOut, selection, smoothEdges, endLeaving, far, revealing]);
 
   /** What waits for a yes to be removed: the cards and edges selected when it was asked. */
   const [removing, setRemoving] = React.useState<Selection>();
@@ -1783,6 +1833,8 @@ const Canvas = ({
           className={cn(
             // The edges' labels larger than the story graph's, to read the choices easily.
             'story-graph relative size-full transition-opacity duration-200 [--edge-label-scale:1.4]',
+            // An edge is as easy to point at from afar as close up: at least 12 screen pixels.
+            '[&_.react-flow\\_\\_edge-interaction]:[stroke-width:max(20px,calc(12*var(--line,1px)))]',
             laidOut === undefined && 'opacity-0',
             className,
           )}
@@ -1848,6 +1900,18 @@ const Canvas = ({
               if (!event.shiftKey) {
                 selectOne(undefined);
               }
+            }}
+            onEdgeMouseEnter={(_event, edge) => {
+              setHovered({ kind: 'edge', id: edge.id });
+            }}
+            onEdgeMouseLeave={() => {
+              setHovered(undefined);
+            }}
+            onNodeMouseEnter={(_event, node) => {
+              setHovered({ kind: 'node', id: node.id });
+            }}
+            onNodeMouseLeave={() => {
+              setHovered(undefined);
             }}
             onEdgeClick={(event, edge) => {
               // A choice's edge can be selected, and the start's, not an end's.

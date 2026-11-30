@@ -119,6 +119,10 @@ export type RouteEdge = Edge<
      * the curve passes through the middle of the label, where ELK placed it.
      */
     readonly smooth?: boolean;
+    /** Only the label is drawn: the line is merged into a parallel edge between the same nodes. */
+    readonly lineHidden?: boolean;
+    /** The label is left out, e.g. zoomed out till the pointer comes over the edge or its nodes. */
+    readonly labelHidden?: boolean;
     readonly dimmed: boolean;
   },
   'route'
@@ -271,7 +275,8 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
       )
     : roundedPath(data.points);
   const line = data.focusLine ?? SCREEN_FOCUS_LINE;
-  const gap = data.focusTarget === true ? focusLineGap(data.points, line) : undefined;
+  const drawn = data.lineHidden !== true;
+  const gap = drawn && data.focusTarget === true ? focusLineGap(data.points, line) : undefined;
   return (
     <>
       {gap !== undefined && (
@@ -283,12 +288,14 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
           {...(gap.transform === undefined ? {} : { style: { transform: gap.transform } })}
         />
       )}
-      <BaseEdge
-        path={path}
-        {...(markerEnd === undefined ? {} : { markerEnd })}
-        style={{ ...style, opacity: data.dimmed ? 0.3 : 1 }}
-      />
-      {label !== undefined && (
+      {drawn && (
+        <BaseEdge
+          path={path}
+          {...(markerEnd === undefined ? {} : { markerEnd })}
+          style={{ ...style, opacity: data.dimmed ? 0.3 : 1 }}
+        />
+      )}
+      {label !== undefined && data.labelHidden !== true && (
         <EdgeLabelRenderer>
           <div
             className={cn(
