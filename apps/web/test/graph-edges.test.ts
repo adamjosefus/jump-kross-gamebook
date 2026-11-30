@@ -96,3 +96,24 @@ describe('labelsOnLines', () => {
     expect(placed.get('a')).toEqual(label);
   });
 });
+
+describe('labelsOnLines with a label that has no room', () => {
+  it('keeps an earlier label off the place a later one falls back to', () => {
+    const short = (x: number) => [
+      { x, y: 0 },
+      { x, y: 30 },
+    ];
+    // The second line has no room: a card covers it, so its label stays where ELK placed it.
+    const later = { x: -30, y: 5, width: 40, height: 20 };
+    const placed = labelsOnLines(
+      [
+        { id: 'a', points: short(0), label: { x: 20, y: 5, width: 40, height: 20 } },
+        { id: 'b', points: short(100), label: later },
+      ],
+      [{ x: 90, y: -10, width: 20, height: 50 }],
+    );
+    const a = placed.get('a')!;
+    expect(placed.get('b')).toEqual(later);
+    expect(a.x >= later.x + later.width || a.x + a.width <= later.x).toBe(true);
+  });
+});

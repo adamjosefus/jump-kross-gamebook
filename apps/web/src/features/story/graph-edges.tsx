@@ -309,8 +309,9 @@ const SLIDE_STEP = 6;
 /**
  * The labels' boxes with their middles on their lines, not beside them: at the point of the
  * route closest to where ELK placed the label, or as near it along the same piece of the line as
- * there is room, apart from the `obstacles` (the cards) and the labels placed before. With no
- * room on the piece the label stays where ELK placed it, which ELK kept free. The labels are
+ * there is room, apart from the `obstacles` (the cards), the labels placed before and the places
+ * ELK kept for the labels after. With no room on the piece the label stays where ELK placed it,
+ * which ELK kept free. The labels are
  * drawn `grow` times as large as laid out, and kept apart as such.
  */
 export const labelsOnLines = (
@@ -323,13 +324,17 @@ export const labelsOnLines = (
   grow = 1,
 ): ReadonlyMap<string, Box> => {
   const placed: Box[] = [];
-  const free = (box: Box) => {
+  // Where each label is left with no room on its line: a label placed before keeps off them.
+  const fallbacks = edges.map(({ label }) => grown(label, grow));
+  const free = (box: Box, order: number) => {
     const room = grown(box, grow);
-    return ![...obstacles, ...placed].some((other) => overlap(room, other));
+    return ![...obstacles, ...placed, ...fallbacks.slice(order + 1)].some((other) =>
+      overlap(room, other),
+    );
   };
 
   return new Map(
-    edges.map(({ id, points, label }) => {
+    edges.map(({ id, points, label }, order) => {
       const middle = { x: label.x + label.width / 2, y: label.y + label.height / 2 };
       const near = closestOnRoute(points, middle);
       // The piece of the line the closest point lies on, to slide along.
@@ -363,7 +368,7 @@ export const labelsOnLines = (
       })
         .filter((distance) => distance >= 0 && distance <= length)
         .map(boxAt)
-        .find(free);
+        .find((box) => free(box, order));
       const box = found ?? label;
       placed.push(grown(box, grow));
       return [id, box] as const;
@@ -420,16 +425,16 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
       )}
       {label !== undefined && (
         <EdgeLabelRenderer>
+          {/* The room laid out for the label only places it: the text sits in its middle, on a
+            background as large as the text itself, so it covers no more of the graph than it must. */}
           <div
             className={cn(
-              'pointer-events-none absolute overflow-hidden rounded bg-(--graph-canvas) px-1 text-center text-2xs whitespace-pre text-foreground',
+              'pointer-events-none absolute flex items-center justify-center',
               'transition-opacity duration-150 ease-out motion-reduce:transition-none',
             )}
             {...(data.labelHidden === true ? { 'aria-hidden': true } : {})}
             style={{
               opacity: data.labelHidden === true ? 0 : data.dimmed ? 0.3 : 1,
-              lineHeight: `${LABEL_LINE_HEIGHT}px`,
-              color: data.color,
               // Moved by `translate` so `scale` keeps it in place: `ScreenLines` sets how the
               // labels follow the zoom (`--edge-label-zoom`), and `--edge-label-scale` makes them
               // larger than the room laid out for them.
@@ -443,11 +448,16 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
               height: label.height,
             }}
           >
-            {data.qr === true && <IconQrcode className='mr-0.5 inline size-3 align-[-2px]' />}
-            {data.qr === false && (
-              <IconDirectionSign className='mr-0.5 inline size-3 align-[-2px]' />
-            )}
-            {labelLines(data.text ?? '').join('\n')}
+            <span
+              className='shrink-0 rounded-sm bg-(--graph-canvas) px-0.5 text-center text-2xs whitespace-pre text-foreground'
+              style={{ lineHeight: `${LABEL_LINE_HEIGHT}px`, color: data.color }}
+            >
+              {data.qr === true && <IconQrcode className='mr-0.5 inline size-3 align-[-2px]' />}
+              {data.qr === false && (
+                <IconDirectionSign className='mr-0.5 inline size-3 align-[-2px]' />
+              )}
+              {labelLines(data.text ?? '').join('\n')}
+            </span>
           </div>
         </EdgeLabelRenderer>
       )}

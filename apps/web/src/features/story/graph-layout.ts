@@ -91,6 +91,11 @@ export interface LayoutInput {
    * ends line up; off by default, when an end lies as early as the edges into it allow.
    */
   readonly alignEnds?: boolean;
+  /**
+   * How many times as large the labels are drawn as `labelSize` says, so the layout keeps room
+   * for them at that size; 1 by default.
+   */
+  readonly labelGrow?: number;
   /** Where the layers follow each other; down by default. */
   readonly direction?: 'DOWN' | 'RIGHT';
   /** ELK options of this layout over `LAYOUT_OPTIONS`. */
@@ -117,15 +122,21 @@ export const labelLines = (text: string): readonly string[] =>
   }, []);
 
 /** Room of a label's padding, and of its icon with the padding. */
-const LABEL_PADDING = 10;
-const LABEL_ICON_ROOM = 24;
+const LABEL_PADDING = 8;
+const LABEL_ICON_ROOM = 22;
+
+/**
+ * Width of a character of a label, a little over the 5.5 pixels a Czech label takes on average,
+ * so a line of wide letters still fits.
+ */
+const LABEL_CHAR_WIDTH = 6;
 
 /** Rough size of a label, with its icon or without; ELK only needs it to reserve space. */
 export const labelSize = (text: string, icon = true) => {
   const lines = labelLines(text);
   return {
     width:
-      Math.ceil(Math.max(...lines.map((line) => line.length)) * 7) +
+      Math.ceil(Math.max(...lines.map((line) => line.length)) * LABEL_CHAR_WIDTH) +
       (icon ? LABEL_ICON_ROOM : LABEL_PADDING),
     height: LABEL_LINE_HEIGHT * lines.length,
   };
@@ -204,6 +215,7 @@ export const layoutBoxes = async ({
   finalPorts = new Map(),
   direction = 'DOWN',
   alignEnds = false,
+  labelGrow = 1,
   options: extra = {},
 }: LayoutInput): Promise<BoxLayout> => {
   const known = new Map(nodes.map((node) => [node.id, node]));
@@ -289,7 +301,15 @@ export const layoutBoxes = async ({
         targets: [edge.targetPort ?? edge.target],
         ...(edge.label === undefined
           ? {}
-          : { labels: [{ text: edge.label, ...labelSize(edge.label, edge.labelIcon ?? true) }] }),
+          : {
+              labels: [
+                (({ width, height }) => ({
+                  text: edge.label,
+                  width: width * labelGrow,
+                  height: height * labelGrow,
+                }))(labelSize(edge.label, edge.labelIcon ?? true)),
+              ],
+            }),
       })),
       ...ends.map((id) => ({
         id: finalEdgeId(id),

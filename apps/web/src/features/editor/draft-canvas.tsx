@@ -764,10 +764,11 @@ const onHalo = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[data-card-halo]') !== null;
 
 /**
- * How much larger the labels are drawn than laid out close up: `--edge-label-scale` at the zoom
- * of 1, at which they are kept apart.
+ * How much larger the labels are drawn than `labelSize` says, at the most while every label
+ * shows: the `--edge-label-scale` of 1.4 over the zoom, just before zooming out (`FAR_ZOOM`). The
+ * layout keeps room for them at that size, so they stay apart closer up too.
  */
-const LABEL_GROW = 1.4;
+const LABEL_GROW = 1.4 / FAR_ZOOM;
 
 /**
  * The labels' text is never larger than the cards' summaries from afar: their scale stops where
@@ -857,6 +858,8 @@ const layoutPass = (
     direction: 'DOWN',
     // Every end on one level, so the story's ends read side by side.
     alignEnds: true,
+    // The labels are drawn larger than laid out; the room kept for them is that large too.
+    labelGrow: LABEL_GROW,
     options: {
       'elk.layered.layering.strategy': 'LONGEST_PATH_SOURCE',
       // Each card over the middle of what it leads to, so the graph spreads to both sides; the
@@ -1512,8 +1515,10 @@ const Canvas = ({
             : { x: own.x + own.width / 2, y: own.y + own.height / 2 };
         // A smooth edge passes through its label's middle, so its labels stay there.
         const anchor = smoothEdges && own !== undefined ? near : closestOnRoute(points, near);
+        // The text's own height, without the room the layout keeps for it to grow.
+        const textHeight = (label: Box) => label.height / LABEL_GROW;
         const height = labels.reduce(
-          (sum, [, label]) => sum + label.height + STACK_GAP,
+          (sum, [, label]) => sum + textHeight(label) + STACK_GAP,
           -STACK_GAP,
         );
         let top = -height / 2;
@@ -1524,9 +1529,9 @@ const Canvas = ({
               x: anchor.x - label.width / 2,
               y: anchor.y - label.height / 2,
             },
-            shift: top + label.height / 2,
+            shift: top + textHeight(label) / 2,
           });
-          top += label.height + STACK_GAP;
+          top += textHeight(label) + STACK_GAP;
         }
       }
     }
@@ -1554,7 +1559,6 @@ const Canvas = ({
               ? []
               : [{ ...at, width: widthOf(node), height }];
           }),
-          LABEL_GROW,
         );
 
     /**
