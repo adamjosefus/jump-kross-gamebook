@@ -25,7 +25,13 @@ export const CARD_WIDTH = 320;
  * The largest the summary grows from afar, in the canvas's pixels; a card that follows its text is
  * at least as high as the summary at this size, so from afar it shows whole.
  */
-const FAR_SUMMARY_MAX = 36;
+export const FAR_SUMMARY_MAX = 36;
+
+/** The summary's size from afar at the zoom of 1; it grows as the canvas shrinks (`--zoom-out-soft`). */
+export const FAR_SUMMARY_SIZE = 30;
+
+/** The summary's size from afar in the canvas's pixels, as CSS. */
+export const FAR_SUMMARY_FONT = `min(calc(${FAR_SUMMARY_SIZE}px * var(--zoom-out-soft, 1)), ${FAR_SUMMARY_MAX}px)`;
 
 /** In place of a summary not written yet: a faint dash, not a word to read. */
 const NO_SUMMARY = '—';
@@ -645,7 +651,7 @@ export const DraftNodeCard = ({
           lang='cs'
           className={FAR_SUMMARY}
           style={{
-            fontSize: `min(calc(30px * var(--zoom-out-soft, 1)), ${FAR_SUMMARY_MAX}px)`,
+            fontSize: FAR_SUMMARY_FONT,
           }}
         >
           {problems.length > 0 && (

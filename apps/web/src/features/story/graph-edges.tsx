@@ -371,6 +371,16 @@ export const labelsOnLines = (
   );
 };
 
+/** The labels' text size in pixels, `text-2xs`, before the label is scaled. */
+export const LABEL_FONT_SIZE = 11;
+
+/**
+ * How much a label is scaled: as `ScreenLines` sets it to follow the zoom (`--edge-label-zoom`),
+ * times `--edge-label-scale`, but never past `--edge-label-max-scale`, when a graph sets one.
+ */
+const LABEL_SCALE =
+  'min(calc(var(--edge-label-zoom, 1) * var(--edge-label-scale, 1)), var(--edge-label-max-scale, 1000))';
+
 /** Edge drawn along the route ELK computed, with its label where ELK placed it. */
 export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) => {
   if (data === undefined || data.points.length === 0) {
@@ -426,8 +436,8 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
               translate:
                 data.labelShift === undefined
                   ? `${label.x}px ${label.y}px`
-                  : `${label.x}px calc(${label.y}px + ${data.labelShift}px * var(--edge-label-zoom, 1) * var(--edge-label-scale, 1))`,
-              scale: 'calc(var(--edge-label-zoom, 1) * var(--edge-label-scale, 1))',
+                  : `${label.x}px calc(${label.y}px + ${data.labelShift}px * ${LABEL_SCALE})`,
+              scale: LABEL_SCALE,
               ...(data.labelZIndex === undefined ? {} : { zIndex: data.labelZIndex }),
               width: label.width,
               height: label.height,

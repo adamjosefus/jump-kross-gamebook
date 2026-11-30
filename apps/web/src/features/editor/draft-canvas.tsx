@@ -37,6 +37,7 @@ import {
   ARROW_HEAD,
   closestOnRoute,
   FinalDot,
+  LABEL_FONT_SIZE,
   labelsOnLines,
   RouteEdgeView,
   SCREEN_FOCUS_LINE,
@@ -81,6 +82,8 @@ import {
   dotPlaces,
   DraftNodeCard,
   NEW_DOT_LOOK,
+  FAR_SUMMARY_MAX,
+  FAR_SUMMARY_SIZE,
   widthOf,
   type CardEdit,
   type DotKey,
@@ -765,6 +768,15 @@ const onHalo = (target: EventTarget | null) =>
  * of 1, at which they are kept apart.
  */
 const LABEL_GROW = 1.4;
+
+/**
+ * The labels' text is never larger than the cards' summaries from afar: their scale stops where
+ * the text reaches the summary's size (`FAR_SUMMARY_FONT`), worked out without units.
+ */
+const LABEL_MAX_SCALE = `calc(min(calc(${FAR_SUMMARY_SIZE} * var(--zoom-out-soft, 1)), ${FAR_SUMMARY_MAX}) / ${LABEL_FONT_SIZE})`;
+const LABEL_MAX_STYLE: React.CSSProperties & Record<'--edge-label-max-scale', string> = {
+  '--edge-label-max-scale': LABEL_MAX_SCALE,
+};
 
 /** Room between the labels of parallel edges stacked from afar, before they grow with the zoom. */
 const STACK_GAP = 2;
@@ -1939,6 +1951,8 @@ const Canvas = ({
             </p>
           )}
           <ReactFlow
+            // On the graph's element, where `ScreenLines` sets `--zoom-out-soft` it is worked from.
+            style={LABEL_MAX_STYLE}
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
