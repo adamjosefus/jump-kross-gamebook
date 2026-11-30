@@ -781,7 +781,7 @@ const LABEL_MAX_STYLE: React.CSSProperties & Record<'--edge-label-max-scale', st
 };
 
 /** How opaque the edges are that have nothing to do with what is selected or pointed at. */
-const INACTIVE_OPACITY = 0.2;
+const INACTIVE_OPACITY = 0.5;
 
 /** Room between the labels of parallel edges stacked from afar, before they grow with the zoom. */
 const STACK_GAP = 2;
@@ -1576,11 +1576,9 @@ const Canvas = ({
       data: { points: route(id)?.points ?? [], dimmed: false, smooth: smoothEdges },
     });
     /**
-     * Something is selected or under the pointer: the edges that have nothing to do with it fade,
-     * those selected or under the pointer, merged into it, or into or out of such a card do not.
+     * The edges are faded but those selected or under the pointer, merged into it, or into or out
+     * of a card selected or under the pointer; with nothing such, every edge is faded.
      */
-    const focused =
-      selection.nodes.length > 0 || selection.edges.length > 0 || hovered !== undefined;
     const activeCard = (id: string) =>
       selection.nodes.includes(id) || (hovered?.kind === 'node' && hovered.id === id);
     const activeEdge = (edge: RouteEdge) =>
@@ -1660,7 +1658,7 @@ const Canvas = ({
     ]
       .map(marked)
       .map((edge) => {
-        if (!focused || activeEdge(edge)) {
+        if (activeEdge(edge)) {
           return edge;
         }
 
