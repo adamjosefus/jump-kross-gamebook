@@ -166,16 +166,22 @@ const PlainDot = ({
 /**
  * The dots of the choices leading to one node, side by side in one pill on the bottom edge; a
  * single choice's pill is a circle. Over the resize handles, so their cursor does not show there.
+ * From afar it fades out with the rest of the card's detail.
  */
 const DotPill = ({
   center,
+  far,
   children,
 }: {
   readonly center: number;
+  readonly far: boolean;
   readonly children: React.ReactNode;
 }) => (
   <span
-    className='absolute bottom-0 z-20 flex -translate-x-1/2 translate-y-1/2 gap-px overflow-hidden rounded-full bg-card ring-1 ring-card'
+    className={cn(
+      'absolute bottom-0 z-20 flex -translate-x-1/2 translate-y-1/2 gap-px overflow-hidden rounded-full bg-card ring-1 ring-card transition-opacity duration-300',
+      far && 'pointer-events-none opacity-0',
+    )}
     // As large on the screen at any zoom of the canvas, which sets `--zoom-out`.
     style={{ left: center - CARD_BORDER, scale: 'var(--zoom-out, 1)' }}
   >
@@ -679,7 +685,7 @@ export const DraftNodeCard = ({
         ))}
       {/* On the bottom edge, where the edges start; over the summary too. */}
       {places.groups.map((group) => (
-        <DotPill key={group.members[0]} center={group.center}>
+        <DotPill key={group.members[0]} center={group.center} far={far}>
           {group.members.map((index) => (
             <React.Fragment key={index}>
               {dot(index, undefined, choiceColors[index])}
