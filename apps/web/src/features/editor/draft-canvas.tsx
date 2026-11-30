@@ -855,6 +855,8 @@ const layoutPass = (
 ) =>
   layoutBoxes({
     direction: 'DOWN',
+    // Every end on one level, so the story's ends read side by side.
+    alignEnds: true,
     options: {
       'elk.layered.layering.strategy': 'LONGEST_PATH_SOURCE',
       // Each card over the middle of what it leads to, so the graph spreads to both sides; the

@@ -86,6 +86,11 @@ export interface LayoutInput {
   /** Ports of the nodes the start dot's edges enter and the end ring's edges leave, by node id. */
   readonly initialPorts?: ReadonlyMap<string, string>;
   readonly finalPorts?: ReadonlyMap<string, string>;
+  /**
+   * The nodes that end the story all in the last layer, and their rings in one after it, so the
+   * ends line up; off by default, when an end lies as early as the edges into it allow.
+   */
+  readonly alignEnds?: boolean;
   /** Where the layers follow each other; down by default. */
   readonly direction?: 'DOWN' | 'RIGHT';
   /** ELK options of this layout over `LAYOUT_OPTIONS`. */
@@ -198,21 +203,25 @@ export const layoutBoxes = async ({
   initialPorts = new Map(),
   finalPorts = new Map(),
   direction = 'DOWN',
+  alignEnds = false,
   options: extra = {},
 }: LayoutInput): Promise<BoxLayout> => {
   const known = new Map(nodes.map((node) => [node.id, node]));
   const grouped = new Set(groups.flatMap((group) => group.members));
   const options = { ...LAYOUT_OPTIONS, 'elk.direction': direction, ...extra };
+  const lastLayer = new Set(alignEnds ? final : []);
+  const layer = (id: string) =>
+    lastLayer.has(id) ? { 'elk.layered.layering.layerConstraint': 'LAST' } : {};
   const box = ({ id, width, height, ports }: LayoutNode): ElkNode => {
     if (ports === undefined) {
-      return { id, width, height };
+      return { id, width, height, layoutOptions: layer(id) };
     }
 
     return {
       id,
       width,
       height,
-      layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+      layoutOptions: { 'elk.portConstraints': 'FIXED_POS', ...layer(id) },
       ports: ports.map((port) => {
         return {
           id: port.id,
@@ -259,7 +268,14 @@ export const layoutBoxes = async ({
       ...(initial === undefined
         ? []
         : [{ id: INITIAL_ID, width: INITIAL_SIZE, height: INITIAL_SIZE }]),
-      ...ends.map((id) => ({ id: finalRingId(id), width: FINAL_SIZE, height: FINAL_SIZE })),
+      ...ends.map((id) => ({
+        id: finalRingId(id),
+        width: FINAL_SIZE,
+        height: FINAL_SIZE,
+        ...(alignEnds
+          ? { layoutOptions: { 'elk.layered.layering.layerConstraint': 'LAST_SEPARATE' } }
+          : {}),
+      })),
     ],
     edges: [
       ...starts.map((id) => ({
