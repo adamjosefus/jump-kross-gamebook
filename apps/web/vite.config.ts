@@ -35,6 +35,7 @@ const apiDevServer = (): Plugin => {
     const env = {
       ...process.env,
       ...loadEnv(server.config.mode, path.resolve(import.meta.dirname, '../..'), ''),
+      APP_VERSION: version,
     };
     // ssrLoadModule is untyped; the annotation pins the exports this plugin relies on.
     const loaded = await server.ssrLoadModule('@gamebook/api/server');
@@ -94,6 +95,8 @@ const apiDevServer = (): Plugin => {
   };
 };
 
+const VERSION_FILE = 'app-version.txt';
+
 /** The commit being built: Vercel names it, locally git does. */
 const commitHash = () => {
   const vercel = process.env['VERCEL_GIT_COMMIT_SHA'];
@@ -125,9 +128,24 @@ const appVersion = () => {
   return `${parts['year']}-${parts['month']}-${parts['hour']}-${parts['minute']}-${commitHash()}`;
 };
 
+/** One version for the app and its API, so they agree on which build they are. */
+const version = appVersion();
+
+/**
+ * Writes the version next to the build, where `scripts/build-vercel.ts` gives it to the API
+ * function and then removes it from the static files.
+ */
+const versionFile = (): Plugin => ({
+  name: 'gamebook-version',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: VERSION_FILE, source: version });
+  },
+});
+
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
-  plugins: [react(), tailwindcss(), apiDevServer()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
+  plugins: [react(), tailwindcss(), apiDevServer(), versionFile()],
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, 'src') },
   },

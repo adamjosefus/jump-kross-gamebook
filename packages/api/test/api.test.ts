@@ -947,3 +947,74 @@ describe('server failures', () => {
     log.mockRestore();
   });
 });
+
+describe('http cache', () => {
+  const cached = makeHandler(
+    { ...config, appVersion: '26-11-09-30-abc1234' },
+    MemoryStoreLayer(),
+    SAMPLE,
+  );
+  afterAll(() => cached.dispose());
+
+  /** A GET with the device's cookies and, when given, the tag of what it already has. */
+  const get = (phone: ReturnType<typeof device>, path: string, etag?: string | null) =>
+    cached.handler(
+      new Request(`http://localhost${path}`, {
+        headers: {
+          cookie: [...phone.jar].map(([name, value]) => `${name}=${value}`).join('; '),
+          ...(etag == null ? {} : { 'if-none-match': etag }),
+        },
+      }),
+    );
+
+  it('answers an unchanged GET with a bodyless 304', async () => {
+    const admin = device(cached.handler);
+    await admin('POST', '/api/admin/login', { password: 'heslo' });
+    await admin('POST', '/api/admin/game/start');
+    const phone = device(cached.handler);
+    const login = await phone('POST', '/api/player/login', {
+      code: await encodeQr(config.qrSecret, { kind: 'T', id: 1 }),
+    });
+
+    const first = await get(phone, '/api/player/state');
+    const etag = first.headers.get('etag');
+    expect(first.status).toBe(200);
+    expect(etag).toMatch(/^W\/"[\w-]+"$/);
+    expect(first.headers.get('cache-control')).toBe('private, no-cache');
+    expect(first.headers.get('x-app-version')).toBe('26-11-09-30-abc1234');
+
+    const again = await get(phone, '/api/player/state', etag);
+    expect(again.status).toBe(304);
+    expect(await again.text()).toBe('');
+    expect(again.headers.get('etag')).toBe(etag);
+    // A proxy may hand the tag back strong; it still matches.
+    expect((await get(phone, '/api/player/state', etag!.slice(2))).status).toBe(304);
+
+    // A move changes the body, and with it the tag.
+    await phone('POST', '/api/player/choose', { index: 1, expectedRevision: login.body.revision });
+    const moved = await get(phone, '/api/player/state', etag);
+    expect(moved.status).toBe(200);
+    expect(moved.headers.get('etag')).not.toBe(etag);
+    expect((await moved.json()).node.id).toBe('A2');
+  });
+
+  it('caches the intro the same way and leaves errors and POSTs alone', async () => {
+    const phone = device(cached.handler);
+    const intro = await get(phone, '/api/player/intro');
+    expect((await get(phone, '/api/player/intro', intro.headers.get('etag'))).status).toBe(304);
+
+    const unauthorized = await get(phone, '/api/player/state');
+    expect(unauthorized.status).toBe(401);
+    expect(unauthorized.headers.get('etag')).toBeNull();
+    expect(unauthorized.headers.get('x-app-version')).toBe('26-11-09-30-abc1234');
+
+    const posted = await cached.handler(
+      new Request('http://localhost/api/player/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: 'T-1-AAAA' }),
+      }),
+    );
+    expect(posted.headers.get('etag')).toBeNull();
+  });
+});

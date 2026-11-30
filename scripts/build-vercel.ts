@@ -6,10 +6,12 @@
  *   .vercel/output/functions/api.func  one bundled Node function serving /api/*
  *   .vercel/output/config.json      routes: /api/* to the function, everything else to the SPA
  *
+ * Hashed files in /assets are cached for a year; everything else is checked on every load.
+ *
  * Every response carries X-Robots-Tag, so search engines and AI crawlers skip even files that have
  * no <meta name="robots"> of their own (API responses, images, the manifest).
  */
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { build } from 'vite';
@@ -20,9 +22,14 @@ const fn = path.join(output, 'functions/api.func');
 
 rmSync(output, { recursive: true, force: true });
 
+// The web build's version; the API names it in every answer, so an open page notices a new deploy.
+const versionFile = path.join(root, 'apps/web/dist/app-version.txt');
+const appVersion = readFileSync(versionFile, 'utf8').trim();
+
 await build({
   configFile: false,
   logLevel: 'warn',
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   build: {
     ssr: path.join(root, 'packages/api/src/server/vercel.ts'),
     outDir: fn,
@@ -53,6 +60,7 @@ writeFileSync(
 
 mkdirSync(path.join(output, 'static'), { recursive: true });
 cpSync(path.join(root, 'apps/web/dist'), path.join(output, 'static'), { recursive: true });
+rmSync(path.join(output, 'static', path.basename(versionFile)));
 
 writeFileSync(
   path.join(output, 'config.json'),
@@ -66,6 +74,14 @@ writeFileSync(
             'X-Robots-Tag':
               'noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai',
           },
+          continue: true,
+        },
+        // Built files carry a hash of their content in the name: a new version gets new names, so
+        // a phone keeps them for a year without asking again. index.html, which names them, is
+        // checked on every load (Vercel's default), so a new deploy always opens.
+        {
+          src: '^/assets/(.*)$',
+          headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
           continue: true,
         },
         { src: '^/api/(.*)$', dest: '/api' },

@@ -16,6 +16,7 @@ import {
 } from './config.ts';
 import { CurrentStory } from './game.ts';
 import { HandlersLayer } from './handlers.ts';
+import { withHttpCache } from './http-cache.ts';
 import { MemoryStoreLayer, type MemoryData } from './store-memory.ts';
 import { PostgresStoreLayer } from './store-postgres.ts';
 import type { Store } from './store.ts';
@@ -25,13 +26,16 @@ export { emptyMemoryData, MemoryStoreLayer, type MemoryData } from './store-memo
 export { PostgresStoreLayer } from './store-postgres.ts';
 export { toNodeHandler } from './node.ts';
 
-/** Builds the whole API as a Web standard `Request => Response` handler. */
+/**
+ * Builds the whole API as a Web standard `Request => Response` handler, whose GET answers the
+ * browser can check instead of downloading again (see `withHttpCache`).
+ */
 export const makeHandler = (
   config: ServerConfigShape,
   store: Layer.Layer<Store>,
   story: Story = defaultStory,
-) =>
-  HttpRouter.toWebHandler(
+) => {
+  const { handler, dispose } = HttpRouter.toWebHandler(
     HttpApiBuilder.layer(Api).pipe(
       Layer.provide(HandlersLayer),
       Layer.provide(store),
@@ -49,6 +53,8 @@ export const makeHandler = (
         ),
     },
   );
+  return { handler: withHttpCache(handler, config.appVersion), dispose };
+};
 
 /**
  * Handler configured from environment variables; without `DATABASE_URL` it keeps data in memory,

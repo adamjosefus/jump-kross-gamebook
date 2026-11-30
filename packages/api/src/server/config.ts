@@ -8,6 +8,8 @@ export interface ServerConfigShape {
   readonly sessionSecret: string;
   /** Cookies without `Secure`, for plain-http local development. */
   readonly insecureCookies: boolean;
+  /** The build of the app this API belongs to; every answer names it. */
+  readonly appVersion?: string;
 }
 
 export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShape>()(
@@ -56,11 +58,13 @@ export const configFromEnv = (
   }
 
   const read = (name: SecretName) => (isUnset(env, name) ? DEV_FALLBACKS[name] : env[name]!);
+  const appVersion = env['APP_VERSION'];
   return {
     adminPassword: read('ADMIN_PASSWORD'),
     qrSecret: read('QR_SECRET'),
     sessionSecret: read('SESSION_SECRET'),
     insecureCookies: !isDeployed(env),
+    ...(appVersion === undefined || appVersion === '' ? {} : { appVersion }),
   };
 };
 
