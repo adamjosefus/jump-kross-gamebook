@@ -121,8 +121,16 @@ export type RouteEdge = Edge<
     readonly smooth?: boolean;
     /** Only the label is drawn: the line is merged into a parallel edge between the same nodes. */
     readonly lineHidden?: boolean;
-    /** The label is left out, e.g. zoomed out till the pointer comes over the edge or its nodes. */
+    /**
+     * The label fades out, e.g. zoomed out till the pointer comes over the edge or its nodes; it
+     * fades in again when shown.
+     */
     readonly labelHidden?: boolean;
+    /**
+     * How far down the label moves from its place, in the room laid out for labels: it grows with
+     * the label, so labels stacked by it stay apart at any zoom.
+     */
+    readonly labelShift?: number;
     readonly dimmed: boolean;
   },
   'route'
@@ -258,6 +266,111 @@ export const focusLineGap = (
   };
 };
 
+/** The point of the route, a line through `points`, closest to `point`. */
+export const closestOnRoute = (points: readonly XYPosition[], point: XYPosition): XYPosition =>
+  points.slice(1).reduce<{ readonly at: XYPosition; readonly distance: number }>(
+    (best, end, index) => {
+      const start = points[index]!;
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const length = dx * dx + dy * dy;
+      const along =
+        length === 0
+          ? 0
+          : Math.min(
+              1,
+              Math.max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / length),
+            );
+      const at = { x: start.x + along * dx, y: start.y + along * dy };
+      const distance = Math.hypot(point.x - at.x, point.y - at.y);
+      return distance < best.distance ? { at, distance } : best;
+    },
+    { at: points[0] ?? point, distance: Number.POSITIVE_INFINITY },
+  ).at;
+
+/** Whether two boxes overlap. */
+const overlap = (left: Box, right: Box) =>
+  left.x < right.x + right.width &&
+  right.x < left.x + left.width &&
+  left.y < right.y + right.height &&
+  right.y < left.y + left.height;
+
+/** The box `grow` times as large around its middle. */
+const grown = (box: Box, grow: number): Box => ({
+  x: box.x - (box.width * (grow - 1)) / 2,
+  y: box.y - (box.height * (grow - 1)) / 2,
+  width: box.width * grow,
+  height: box.height * grow,
+});
+
+/** How far a label slides along its line at a time, looking for room. */
+const SLIDE_STEP = 6;
+
+/**
+ * The labels' boxes with their middles on their lines, not beside them: at the point of the
+ * route closest to where ELK placed the label, or as near it along the same piece of the line as
+ * there is room, apart from the `obstacles` (the cards) and the labels placed before. With no
+ * room on the piece the label stays where ELK placed it, which ELK kept free. The labels are
+ * drawn `grow` times as large as laid out, and kept apart as such.
+ */
+export const labelsOnLines = (
+  edges: readonly {
+    readonly id: string;
+    readonly points: readonly XYPosition[];
+    readonly label: Box;
+  }[],
+  obstacles: readonly Box[],
+  grow = 1,
+): ReadonlyMap<string, Box> => {
+  const placed: Box[] = [];
+  const free = (box: Box) => {
+    const room = grown(box, grow);
+    return ![...obstacles, ...placed].some((other) => overlap(room, other));
+  };
+
+  return new Map(
+    edges.map(({ id, points, label }) => {
+      const middle = { x: label.x + label.width / 2, y: label.y + label.height / 2 };
+      const near = closestOnRoute(points, middle);
+      // The piece of the line the closest point lies on, to slide along.
+      const piece = points.slice(1).findIndex((end, index) => {
+        const start = points[index]!;
+        return (
+          Math.min(start.x, end.x) <= near.x &&
+          near.x <= Math.max(start.x, end.x) &&
+          Math.min(start.y, end.y) <= near.y &&
+          near.y <= Math.max(start.y, end.y)
+        );
+      });
+      const start = points[piece] ?? near;
+      const end = points[piece + 1] ?? near;
+      const length = Math.hypot(end.x - start.x, end.y - start.y);
+      const along = length === 0 ? 0 : Math.hypot(near.x - start.x, near.y - start.y);
+      const boxAt = (distance: number): Box => {
+        const at = length === 0 ? 0 : distance / length;
+        return {
+          ...label,
+          x: start.x + at * (end.x - start.x) - label.width / 2,
+          y: start.y + at * (end.y - start.y) - label.height / 2,
+        };
+      };
+
+      const steps = Math.ceil(length / SLIDE_STEP);
+      const found = Array.from({ length: 2 * steps + 1 }, (_, index) => {
+        // 0, +1, -1, +2, -2, … steps from the closest point.
+        const step = index % 2 === 0 ? -index / 2 : (index + 1) / 2;
+        return along + step * SLIDE_STEP;
+      })
+        .filter((distance) => distance >= 0 && distance <= length)
+        .map(boxAt)
+        .find(free);
+      const box = found ?? label;
+      placed.push(grown(box, grow));
+      return [id, box] as const;
+    }),
+  );
+};
+
 /** Edge drawn along the route ELK computed, with its label where ELK placed it. */
 export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) => {
   if (data === undefined || data.points.length === 0) {
@@ -295,20 +408,25 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
           style={{ ...style, opacity: data.dimmed ? 0.3 : 1 }}
         />
       )}
-      {label !== undefined && data.labelHidden !== true && (
+      {label !== undefined && (
         <EdgeLabelRenderer>
           <div
             className={cn(
               'pointer-events-none absolute overflow-hidden rounded bg-(--graph-canvas) px-1 text-center text-2xs whitespace-pre text-foreground',
-              data.dimmed && 'opacity-30',
+              'transition-opacity duration-150 ease-out motion-reduce:transition-none',
             )}
+            {...(data.labelHidden === true ? { 'aria-hidden': true } : {})}
             style={{
+              opacity: data.labelHidden === true ? 0 : data.dimmed ? 0.3 : 1,
               lineHeight: `${LABEL_LINE_HEIGHT}px`,
               color: data.color,
               // Moved by `translate` so `scale` keeps it in place: `ScreenLines` sets how the
               // labels follow the zoom (`--edge-label-zoom`), and `--edge-label-scale` makes them
               // larger than the room laid out for them.
-              translate: `${label.x}px ${label.y}px`,
+              translate:
+                data.labelShift === undefined
+                  ? `${label.x}px ${label.y}px`
+                  : `${label.x}px calc(${label.y}px + ${data.labelShift}px * var(--edge-label-zoom, 1) * var(--edge-label-scale, 1))`,
               scale: 'calc(var(--edge-label-zoom, 1) * var(--edge-label-scale, 1))',
               ...(data.labelZIndex === undefined ? {} : { zIndex: data.labelZIndex }),
               width: label.width,

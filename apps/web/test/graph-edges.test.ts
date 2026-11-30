@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bezierPath } from '@/features/story/graph-edges';
+import { bezierPath, closestOnRoute, labelsOnLines } from '@/features/story/graph-edges';
 
 describe('bezierPath', () => {
   it('leaves a card downwards and comes into the next one from above', () => {
@@ -38,5 +38,61 @@ describe('bezierPath', () => {
     expect(bezierPath(route, { x: 60, y: 100 })).toBe(
       'M 0 0 C 0 50 60 50 60 100 C 60 150 0 150 0 200',
     );
+  });
+});
+
+describe('closestOnRoute', () => {
+  const route = [
+    { x: 0, y: 0 },
+    { x: 0, y: 50 },
+    { x: 100, y: 50 },
+    { x: 100, y: 200 },
+  ];
+
+  it('moves a label beside a vertical piece onto it', () => {
+    expect(closestOnRoute(route, { x: -30, y: 20 })).toEqual({ x: 0, y: 20 });
+  });
+
+  it('moves a label beside a horizontal piece onto it', () => {
+    expect(closestOnRoute(route, { x: 60, y: 70 })).toEqual({ x: 60, y: 50 });
+  });
+
+  it('keeps to the route past its end', () => {
+    expect(closestOnRoute(route, { x: 100, y: 260 })).toEqual({ x: 100, y: 200 });
+  });
+});
+
+describe('labelsOnLines', () => {
+  const down = (x: number) => [
+    { x, y: 0 },
+    { x, y: 200 },
+  ];
+  const label = { x: 20, y: 90, width: 40, height: 20 };
+
+  it('puts a label beside its line onto the line', () => {
+    const placed = labelsOnLines([{ id: 'a', points: down(0), label }], []);
+    expect(placed.get('a')).toEqual({ ...label, x: -20, y: 90 });
+  });
+
+  it('slides the next label along its line, apart from the one before', () => {
+    const placed = labelsOnLines(
+      [
+        { id: 'a', points: down(0), label },
+        { id: 'b', points: down(10), label },
+      ],
+      [],
+    );
+    const a = placed.get('a')!;
+    const b = placed.get('b')!;
+    expect(b.x).toBe(-10);
+    expect(b.y >= a.y + a.height || b.y + b.height <= a.y).toBe(true);
+  });
+
+  it('keeps a label where ELK placed it with no room on its line', () => {
+    const placed = labelsOnLines(
+      [{ id: 'a', points: down(0), label }],
+      [{ x: -50, y: -10, width: 100, height: 220 }],
+    );
+    expect(placed.get('a')).toEqual(label);
   });
 });

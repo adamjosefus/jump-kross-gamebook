@@ -35,7 +35,9 @@ import {
 } from '@/components/ui/alert-dialog';
 import {
   ARROW_HEAD,
+  closestOnRoute,
   FinalDot,
+  labelsOnLines,
   RouteEdgeView,
   SCREEN_FOCUS_LINE,
   ScreenLines,
@@ -51,6 +53,7 @@ import {
   initialEdgeId,
   layoutBoxes,
   spacedGaps,
+  type Box,
   type BoxLayout,
 } from '@/features/story/graph-layout';
 import { tagColor, type TagColor } from '@/features/story/tag-colors';
@@ -757,6 +760,15 @@ const isWritable = (target: EventTarget | null) =>
 const onHalo = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[data-card-halo]') !== null;
 
+/**
+ * How much larger the labels are drawn than laid out close up: `--edge-label-scale` at the zoom
+ * of 1, at which they are kept apart.
+ */
+const LABEL_GROW = 1.4;
+
+/** Room between the labels of parallel edges stacked from afar, before they grow with the zoom. */
+const STACK_GAP = 2;
+
 /** What the pointer is over on the canvas, by flow id. */
 interface Hovered {
   readonly kind: 'edge' | 'node';
@@ -1460,9 +1472,86 @@ const Canvas = ({
      */
     const drawnOf = (group: readonly string[]) =>
       group.find((id) => selection.edges.includes(id)) ?? group[Math.floor(group.length / 2)];
-    /** Close up every label shows; from afar those of the edge or card under the pointer. */
+    /**
+     * From afar, the labels of parallel edges stacked on the line drawn for them all, around the
+     * middle of its label, or of its route when it has none; by edge id.
+     */
+    const stacked = new Map<string, { readonly label: Box; readonly shift: number }>();
+    if (far) {
+      for (const group of new Set(parallel.values())) {
+        const drawn = drawnOf(group);
+        const points = drawn === undefined ? [] : (route(drawn)?.points ?? []);
+        const labels = group.flatMap((id) => {
+          const label = route(id)?.label;
+          return label === undefined ? [] : [[id, label] as const];
+        });
+        const first = points[0];
+        const last = points.at(-1);
+        if (group.length < 2 || labels.length === 0 || first === undefined || last === undefined) {
+          continue;
+        }
+
+        const own = drawn === undefined ? undefined : route(drawn)?.label;
+        const near =
+          own === undefined
+            ? { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 }
+            : { x: own.x + own.width / 2, y: own.y + own.height / 2 };
+        // A smooth edge passes through its label's middle, so its labels stay there.
+        const anchor = smoothEdges && own !== undefined ? near : closestOnRoute(points, near);
+        const height = labels.reduce(
+          (sum, [, label]) => sum + label.height + STACK_GAP,
+          -STACK_GAP,
+        );
+        let top = -height / 2;
+        for (const [id, label] of labels) {
+          stacked.set(id, {
+            label: {
+              ...label,
+              x: anchor.x - label.width / 2,
+              y: anchor.y - label.height / 2,
+            },
+            shift: top + label.height / 2,
+          });
+          top += label.height + STACK_GAP;
+        }
+      }
+    }
+
+    /**
+     * The labels on their lines, apart from the cards and each other; a smooth edge passes through
+     * its label where ELK placed it, so its labels stay there.
+     */
+    const onLines = smoothEdges
+      ? new Map<string, Box>()
+      : labelsOnLines(
+          keyed.nodes.flatMap((node) =>
+            node.choices.flatMap((choice, index) => {
+              const id = edgeId(node.id, index);
+              const laid = route(id);
+              return laid?.label === undefined || choice.to === NOWHERE
+                ? []
+                : [{ id, points: laid.points, label: laid.label }];
+            }),
+          ),
+          keyed.nodes.flatMap((node) => {
+            const at = laidOut?.layout.nodes.get(node.id);
+            const height = heights.get(node.id);
+            return at === undefined || height === undefined
+              ? []
+              : [{ ...at, width: widthOf(node), height }];
+          }),
+          LABEL_GROW,
+        );
+
+    /**
+     * Close up every label shows; from afar those of the edge or card under the pointer, of the
+     * selected edges, and of the edges into and out of the selected cards.
+     */
     const labelShown = (source: string, target: string, group: readonly string[]) =>
       !far ||
+      group.some((id) => selection.edges.includes(id)) ||
+      selection.nodes.includes(source) ||
+      selection.nodes.includes(target) ||
       (revealing?.kind === 'node' && (revealing.id === source || revealing.id === target)) ||
       (revealing?.kind === 'edge' && group.includes(revealing.id));
     const plain = (id: string, source: string, target: string): RouteEdge => ({
@@ -1513,7 +1602,8 @@ const Canvas = ({
           }
 
           const id = edgeId(node.id, index);
-          const label = route(id)?.label;
+          const stack = stacked.get(id);
+          const label = stack?.label ?? onLines.get(id) ?? route(id)?.label;
           const group = parallel.get(id) ?? [id];
           const labeled = labelShown(node.id, choice.to, group);
           const edge: RouteEdge = {
@@ -1527,8 +1617,9 @@ const Canvas = ({
               smooth: smoothEdges,
               ...(far && drawnOf(group) !== id ? { lineHidden: true } : {}),
               ...(labeled ? {} : { labelHidden: true }),
-              // Revealed from afar, the label lies over the cards, which it outgrows.
-              ...(far && labeled ? { labelZIndex: RAISED_LABEL_Z_INDEX } : {}),
+              ...(stack === undefined ? {} : { labelShift: stack.shift }),
+              // From afar the label lies over the cards, which it outgrows, as it fades out too.
+              ...(far ? { labelZIndex: RAISED_LABEL_Z_INDEX } : {}),
             },
           };
           return [edge];
@@ -1540,7 +1631,7 @@ const Canvas = ({
         className: cn(END_FADE, node.id === endLeaving && 'opacity-0'),
       })),
     ].map(marked);
-  }, [keyed, laidOut, selection, smoothEdges, endLeaving, far, revealing]);
+  }, [keyed, laidOut, heights, selection, smoothEdges, endLeaving, far, revealing]);
 
   /** What waits for a yes to be removed: the cards and edges selected when it was asked. */
   const [removing, setRemoving] = React.useState<Selection>();
