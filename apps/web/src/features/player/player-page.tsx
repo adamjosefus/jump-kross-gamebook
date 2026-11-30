@@ -79,16 +79,14 @@ const isView = (value: unknown): value is PlayerView =>
   typeof value === 'object' && value !== null && 'revision' in value && 'team' in value;
 
 /** The team's state, or null when the device is not logged in. */
-const fetchState = (signal?: AbortSignal) =>
-  api((client) => client.player.state(), signal === undefined ? {} : { signal }).catch(
-    (error: unknown) => {
-      if (isApiError(error, 'Unauthorized')) {
-        return null;
-      }
+const fetchState = (options?: { readonly signal?: AbortSignal; readonly timeoutMs?: number }) =>
+  api((client) => client.player.state(), options).catch((error: unknown) => {
+    if (isApiError(error, 'Unauthorized')) {
+      return null;
+    }
 
-      throw error;
-    },
-  );
+    throw error;
+  });
 
 /**
  * Phones of an earlier build kept reading times to send in the browser's storage; they are
@@ -113,7 +111,7 @@ export const PlayerPage = () => {
 
   const state = useQuery({
     queryKey: STATE_KEY,
-    queryFn: ({ signal }) => fetchState(signal),
+    queryFn: ({ signal }) => fetchState({ signal }),
     refetchInterval: (query) => statePoll(query.state),
     // A poll that left before a move and arrives after it carries the team's old revision; it must
     // not take the screen back. Being logged out (null) or in is not a move and always applies.
@@ -126,7 +124,8 @@ export const PlayerPage = () => {
 
   // A new deploy reaches a phone that kept the game open when the team moves on, or when the
   // player comes back to the game: moments that do not interrupt reading. The segment is in the
-  // URL, so the reload opens the same place.
+  // URL, so the reload opens the same place. (An answer the page cannot read reloads it at once,
+  // see `api`.)
   const shownRevision = view?.revision;
   React.useEffect(() => {
     if (shownRevision !== undefined) {
@@ -134,15 +133,19 @@ export const PlayerPage = () => {
     }
   }, [shownRevision]);
   React.useEffect(() => {
+    // The build the API runs is known only from an answer given after the phone woke up, so the
+    // check waits for the state asked for on return (joining the refetch already under way).
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        reloadIfOutdated();
+        void queryClient
+          .refetchQueries({ queryKey: STATE_KEY }, { cancelRefetch: false })
+          .finally(reloadIfOutdated);
       }
     };
 
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, []);
+  }, [queryClient]);
 
   // A request already in flight is enough; it is not cancelled for a new one.
   const checkOnPage = () => {
@@ -190,12 +193,12 @@ export const PlayerPage = () => {
   const choose = useMutation({
     mutationFn: ({ index, revision }: { readonly index: number; readonly revision: number }) =>
       sendMove({
-        send: () =>
+        send: (timeoutMs) =>
           api(
             (client) => client.player.choose({ payload: { index, expectedRevision: revision } }),
-            { timeoutMs: MOVE_TIMEOUT_MS },
+            { timeoutMs },
           ),
-        fetchState: () => fetchState(),
+        fetchState: (timeoutMs) => fetchState({ timeoutMs }),
         expectedRevision: revision,
       }),
     networkMode: 'always',
@@ -205,11 +208,11 @@ export const PlayerPage = () => {
   const scan = useMutation({
     mutationFn: ({ code, revision }: { readonly code: string; readonly revision: number }) =>
       sendMove({
-        send: () =>
+        send: (timeoutMs) =>
           api((client) => client.player.scan({ payload: { code, expectedRevision: revision } }), {
-            timeoutMs: MOVE_TIMEOUT_MS,
+            timeoutMs,
           }),
-        fetchState: () => fetchState(),
+        fetchState: (timeoutMs) => fetchState({ timeoutMs }),
         expectedRevision: revision,
       }),
     networkMode: 'always',

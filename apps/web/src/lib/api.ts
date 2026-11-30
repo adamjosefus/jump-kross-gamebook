@@ -3,7 +3,7 @@ import { Cause, Context, Effect, Layer, ManagedRuntime } from 'effect';
 import { FetchHttpClient, HttpClientError } from 'effect/http';
 import { HttpApiClient } from 'effect/http-api';
 
-import { noteServerVersion } from './version';
+import { noteServerVersion, reloadIfOutdated } from './version';
 
 class ApiClient extends Context.Service<ApiClient, HttpApiClient.ForApi<typeof Api>>()(
   'gamebook/ApiClient',
@@ -132,7 +132,14 @@ export const api = <A, E>(
         throw error;
       }
 
-      throw await understandable(error);
+      const understood = await understandable(error);
+      // An answer the page cannot read most likely comes from a newer build of the API; the page
+      // cannot go on with it, so it loads the new build right away.
+      if (isApiError(understood, 'UnexpectedResponse')) {
+        reloadIfOutdated();
+      }
+
+      throw understood;
     });
 
 export const isApiError = (error: unknown, tag?: string): error is ApiError =>

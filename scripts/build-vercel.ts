@@ -86,6 +86,10 @@ writeFileSync(
         },
         { src: '^/api/(.*)$', dest: '/api' },
         { handle: 'filesystem' },
+        // A built file this deploy does not have (one of an older build, asked for by a page
+        // opened before the deploy) is missing, not the app: index.html under the year-long
+        // Cache-Control above would stay in the browser's cache even after a rollback.
+        { src: '^/assets/', status: 404 },
         { src: '^/(.*)$', dest: '/index.html' },
       ],
     },

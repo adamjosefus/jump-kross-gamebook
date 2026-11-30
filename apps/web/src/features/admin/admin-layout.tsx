@@ -74,8 +74,9 @@ const PausedBar = ({ pathname }: { readonly pathname: string }) => {
   );
 };
 
-/** Creator area: everything below it requires the admin cookie. */
 /**
+ * Creator area: everything below it requires the admin cookie.
+ *
  * Only the admin has tooltips; providing them here keeps Radix's tooltip and its positioning out
  * of what phones download for the game.
  */

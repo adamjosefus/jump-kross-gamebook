@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MOVE_DEADLINE_MS, sendMove } from '@/features/player/moves';
+import { MOVE_TIMEOUT_MS } from '@/lib/api';
 
 const offline = { _tag: 'Offline', message: 'bez signálu' } as const;
 const conflict = { _tag: 'RevisionConflict', message: 'už rozhodl' } as const;
@@ -128,5 +129,24 @@ describe('sendMove', () => {
         ...time,
       }),
     ).rejects.toBe(offline);
+  });
+
+  it('gives each try at most the time left before the deadline', async () => {
+    const time = clock();
+    const timeouts: number[] = [];
+    const results = [offline, offline, { revision: 4 }];
+    const send = (timeoutMs: number) => {
+      timeouts.push(timeoutMs);
+      const result = results[timeouts.length - 1];
+      time.pass(MOVE_TIMEOUT_MS);
+      return isView(result) ? Promise.resolve(result) : Promise.reject(result);
+    };
+
+    await expect(
+      sendMove({ send, fetchState: () => Promise.resolve(null), expectedRevision: 3, ...time }),
+    ).rejects.toBe(offline);
+    expect(timeouts[0]).toBe(MOVE_TIMEOUT_MS);
+    expect(timeouts).toHaveLength(2);
+    expect((timeouts[1] ?? 0) + MOVE_TIMEOUT_MS).toBeLessThanOrEqual(MOVE_DEADLINE_MS);
   });
 });
