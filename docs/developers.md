@@ -47,7 +47,18 @@ Schéma (`server/schema.ts`) je idempotentní SQL, které se pustí při prvním
 - `features/player` – obrazovka hráče: postupný text (`story-text`), skener (`qr-scanner`), čekací obrazovka, kapsle „čas stojí“ (`reading-chip`). Pravidla obrazovky hráče jsou v `.claude/rules/player-screen.md` a [Text příběhu na obrazovce hráče](story-text.md).
 - `features/admin` – stránky administrace, výpočty výsledků (`results.ts`) a řazení (`team-sort.ts`).
 - `features/story` – graf příběhu (React Flow, rozložení ELK, rámečky kapitol).
-- Administrace se načítá až na vyžádání, takže telefony stahují jen část pro hráče.
+- Administrace se načítá až na vyžádání, takže telefony stahují jen část pro hráče. Co hráč potřebuje během hry (skener, dialogy), se naopak stahuje hned: na slabém signálu by líné načtení přišlo právě ve chvíli, kdy je potřeba.
+
+### Pomalý a výpadkový internet
+
+Hráči hrají venku na mobilních datech, takže klient počítá se spojením, které vázne nebo vypadává:
+
+- **Timeouty** (`lib/api.ts`): čtení má 20 s, tah a přihlášení 30 s. Bez limitu by se zaseklé spojení tvářilo jako zamrzlá hra.
+- **Opakování** (`lib/retry.ts`): dotaz se po přechodné chybě (bez spojení, bez odpovědi, chyba serveru) zkusí ještě dvakrát, po 1 a 3 s s rozptylem. Odmítnutý požadavek (`InvalidMove`, `NotFound`, …) se neopakuje.
+- **Tahy** (`features/player/moves.ts`): tah se po přechodné chybě pošle až třikrát, nejdéle 60 s. Když tah na serveru prošel, ale odpověď se ztratila, opakování skončí `RevisionConflict`. Klient pak načte stav týmu, a pokud se tým posunul, bere ho jako výsledek tahu. Tah se tak neprovede dvakrát a hráč nedostane chybu za tah, který se povedl.
+- **ETag** (`server/http-cache.ts`): odpověď na GET má ETag a `Cache-Control: private, no-cache`. Prohlížeč se při dalším dotazu ptá, jestli se odpověď změnila, a když ne, dostane jen hlavičky (304). Poll týmu, který stojí, tak přenese pár set bajtů místo celého uzlu.
+- **Cache souborů** (`scripts/build-vercel.ts`): soubory v `/assets` mají v názvu otisk obsahu, telefon si je drží rok. `index.html` se ověřuje při každém otevření, takže po nasazení se vždy otevře nová verze.
+- **Nová verze v otevřené záložce** (`lib/version.ts`): API v každé odpovědi posílá hlavičku `x-app-version`. Když je jiná než verze stránky, stránka se načte znovu, až se tým posune nebo se hráč vrátí do hry z jiné aplikace. Pozice v textu je v URL. Pro stejnou verzi se stránka znovu načte jen jednou.
 
 ## Vývoj
 

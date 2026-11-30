@@ -3,14 +3,24 @@ import { Cause, Context, Effect, Layer, ManagedRuntime } from 'effect';
 import { FetchHttpClient, HttpClientError } from 'effect/http';
 import { HttpApiClient } from 'effect/http-api';
 
+import { noteServerVersion } from './version';
+
 class ApiClient extends Context.Service<ApiClient, HttpApiClient.ForApi<typeof Api>>()(
   'gamebook/ApiClient',
 ) {}
+
+/** Fetch that notes which build of the API answered (see `reloadIfOutdated`). */
+const fetchNotingVersion: typeof fetch = async (input, init) => {
+  const response = await globalThis.fetch(input, init);
+  noteServerVersion(response.headers.get('x-app-version'));
+  return response;
+};
 
 const runtime = ManagedRuntime.make(
   Layer.effect(ApiClient, HttpApiClient.make(Api)).pipe(
     Layer.provide(FetchHttpClient.layer),
     Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: 'same-origin' })),
+    Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchNotingVersion)),
   ),
 );
 
@@ -43,9 +53,12 @@ const TIMED_OUT = 'Server dlouho neodpovídá. Zkontrolujte připojení k intern
 /**
  * How long a request may take. In the field a connection often hangs rather than fails: the
  * packets go nowhere and the socket stays open, so without a limit a button would spin for
- * minutes and the game would look frozen.
+ * minutes and the game would look frozen. On a weak signal a cold function waking the database
+ * can take its time, so the limit leaves room for that; a move, which the player waits for and
+ * which is sent again after a failure, gets more.
  */
-const TIMEOUT = '15 seconds';
+export const READ_TIMEOUT_MS = 20_000;
+export const MOVE_TIMEOUT_MS = 30_000;
 const MISCONFIGURED =
   'Server není nastavený, takže hra teď nejde spustit. Dejte vědět organizátorům.';
 const SERVER_DOWN =
@@ -104,13 +117,13 @@ const understandable = async (error: unknown): Promise<unknown> => {
  */
 export const api = <A, E>(
   call: (client: Client) => Effect.Effect<A, E>,
-  options?: { readonly signal?: AbortSignal },
+  options?: { readonly signal?: AbortSignal; readonly timeoutMs?: number },
 ): Promise<A> =>
   runtime
     .runPromise(
       Effect.gen(function* () {
         return yield* call(yield* ApiClient);
-      }).pipe(Effect.timeout(TIMEOUT)),
+      }).pipe(Effect.timeout(options?.timeoutMs ?? READ_TIMEOUT_MS)),
       options?.signal === undefined ? undefined : { signal: options.signal },
     )
     .catch(async (error: unknown) => {
@@ -127,6 +140,13 @@ export const isApiError = (error: unknown, tag?: string): error is ApiError =>
   error !== null &&
   '_tag' in error &&
   (tag === undefined || error._tag === tag);
+
+/**
+ * A failure that may well pass if the request is sent again: no connection, no answer in time, or
+ * a crashed server. A refused move, an unknown answer or a misconfigured server stay as they are.
+ */
+export const isTransient = (error: unknown): boolean =>
+  isApiError(error, 'Offline') || isApiError(error, 'ServerError');
 
 export const errorMessage = (error: unknown): string =>
   isApiError(error) && typeof error.message === 'string' && error.message !== ''

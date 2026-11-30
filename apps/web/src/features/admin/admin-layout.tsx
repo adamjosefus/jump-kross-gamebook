@@ -6,6 +6,7 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { api, errorMessage, isApiError } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
 
@@ -74,7 +75,17 @@ const PausedBar = ({ pathname }: { readonly pathname: string }) => {
 };
 
 /** Creator area: everything below it requires the admin cookie. */
-export const AdminLayout = () => {
+/**
+ * Only the admin has tooltips; providing them here keeps Radix's tooltip and its positioning out
+ * of what phones download for the game.
+ */
+export const AdminLayout = () => (
+  <TooltipProvider>
+    <AdminPages />
+  </TooltipProvider>
+);
+
+const AdminPages = () => {
   const queryClient = useQueryClient();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { resolved, setPreference } = useTheme();

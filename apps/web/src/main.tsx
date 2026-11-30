@@ -4,7 +4,7 @@ import * as React from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { Toaster } from '@/components/ui/sonner';
-import { TooltipProvider } from '@/components/ui/tooltip';
+import { retryDelay, shouldRetry } from '@/lib/retry';
 import { ThemeProvider } from '@/lib/theme';
 
 import { router } from './router';
@@ -13,7 +13,8 @@ import './index.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: true },
+    // A failure that may pass is tried again soon; a refused request or an unknown answer is not.
+    queries: { retry: shouldRetry, retryDelay, refetchOnWindowFocus: true },
   },
 });
 
@@ -28,10 +29,8 @@ createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <RouterProvider router={router} />
-          <Toaster position='top-center' offset={TOAST_OFFSET} mobileOffset={TOAST_OFFSET} />
-        </TooltipProvider>
+        <RouterProvider router={router} />
+        <Toaster position='top-center' offset={TOAST_OFFSET} mobileOffset={TOAST_OFFSET} />
       </QueryClientProvider>
     </ThemeProvider>
   </React.StrictMode>,

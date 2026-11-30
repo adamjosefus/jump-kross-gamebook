@@ -6,10 +6,12 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import * as React from 'react';
 
 import { ActionButton } from '@/components/action-button';
-import { api, errorMessage, isApiError } from '@/lib/api';
-import { APP_VERSION } from '@/lib/version';
+import { api, errorMessage, isApiError, isTransient, MOVE_TIMEOUT_MS } from '@/lib/api';
+import { retryDelay } from '@/lib/retry';
+import { APP_VERSION, reloadIfOutdated } from '@/lib/version';
 
 import { ConfirmDialog } from './confirm-dialog';
+import { sendMove } from './moves';
 import { NodeSegments } from './node-segments';
 import { PlayerFrame } from './player-frame';
 import { playerToast } from './player-toast';
@@ -76,6 +78,18 @@ const PAGE_CHECK_MS = 3_000;
 const isView = (value: unknown): value is PlayerView =>
   typeof value === 'object' && value !== null && 'revision' in value && 'team' in value;
 
+/** The team's state, or null when the device is not logged in. */
+const fetchState = (signal?: AbortSignal) =>
+  api((client) => client.player.state(), signal === undefined ? {} : { signal }).catch(
+    (error: unknown) => {
+      if (isApiError(error, 'Unauthorized')) {
+        return null;
+      }
+
+      throw error;
+    },
+  );
+
 /**
  * Phones of an earlier build kept reading times to send in the browser's storage; they are
  * measured by chapters on the server now, so that queue is cleared once and never sent.
@@ -99,14 +113,7 @@ export const PlayerPage = () => {
 
   const state = useQuery({
     queryKey: STATE_KEY,
-    queryFn: ({ signal }) =>
-      api((client) => client.player.state(), { signal }).catch((error: unknown) => {
-        if (isApiError(error, 'Unauthorized')) {
-          return null;
-        }
-
-        throw error;
-      }),
+    queryFn: ({ signal }) => fetchState(signal),
     refetchInterval: (query) => statePoll(query.state),
     // A poll that left before a move and arrives after it carries the team's old revision; it must
     // not take the screen back. Being logged out (null) or in is not a move and always applies.
@@ -116,6 +123,26 @@ export const PlayerPage = () => {
         : next,
   });
   const view = state.data;
+
+  // A new deploy reaches a phone that kept the game open when the team moves on, or when the
+  // player comes back to the game: moments that do not interrupt reading. The segment is in the
+  // URL, so the reload opens the same place.
+  const shownRevision = view?.revision;
+  React.useEffect(() => {
+    if (shownRevision !== undefined) {
+      reloadIfOutdated();
+    }
+  }, [shownRevision]);
+  React.useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        reloadIfOutdated();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   // A request already in flight is enough; it is not cancelled for a new one.
   const checkOnPage = () => {
@@ -151,19 +178,41 @@ export const PlayerPage = () => {
     playerToast.success(next.loginMessages.loggedIn);
   };
 
+  // A login sent twice only leaves a spare session, which expires; it is tried once more.
   const login = useMutation({
-    mutationFn: (code: string) => api((client) => client.player.login({ payload: { code } })),
+    mutationFn: (code: string) =>
+      api((client) => client.player.login({ payload: { code } }), { timeoutMs: MOVE_TIMEOUT_MS }),
+    retry: (failures, error) => failures < 1 && isTransient(error),
+    retryDelay,
+    networkMode: 'always',
     onError,
   });
   const choose = useMutation({
     mutationFn: ({ index, revision }: { readonly index: number; readonly revision: number }) =>
-      api((client) => client.player.choose({ payload: { index, expectedRevision: revision } })),
+      sendMove({
+        send: () =>
+          api(
+            (client) => client.player.choose({ payload: { index, expectedRevision: revision } }),
+            { timeoutMs: MOVE_TIMEOUT_MS },
+          ),
+        fetchState: () => fetchState(),
+        expectedRevision: revision,
+      }),
+    networkMode: 'always',
     onSuccess: (next) => void onResult(next),
     onError,
   });
   const scan = useMutation({
     mutationFn: ({ code, revision }: { readonly code: string; readonly revision: number }) =>
-      api((client) => client.player.scan({ payload: { code, expectedRevision: revision } })),
+      sendMove({
+        send: () =>
+          api((client) => client.player.scan({ payload: { code, expectedRevision: revision } }), {
+            timeoutMs: MOVE_TIMEOUT_MS,
+          }),
+        fetchState: () => fetchState(),
+        expectedRevision: revision,
+      }),
+    networkMode: 'always',
     onError,
   });
 
