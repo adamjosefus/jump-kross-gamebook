@@ -132,6 +132,8 @@ export type RouteEdge = Edge<
      */
     readonly labelShift?: number;
     readonly dimmed: boolean;
+    /** How opaque a dimmed edge and its label are; 0.3 by default. */
+    readonly dimOpacity?: number;
   },
   'route'
 >;
@@ -376,6 +378,9 @@ export const labelsOnLines = (
   );
 };
 
+/** How opaque a dimmed edge is, unless it says otherwise. */
+const DIM_OPACITY = 0.3;
+
 /** The labels' text size in pixels, `text-2xs`, before the label is scaled. */
 export const LABEL_FONT_SIZE = 11;
 
@@ -420,7 +425,11 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
         <BaseEdge
           path={path}
           {...(markerEnd === undefined ? {} : { markerEnd })}
-          style={{ ...style, opacity: data.dimmed ? 0.3 : 1 }}
+          style={{
+            ...style,
+            opacity: data.dimmed ? (data.dimOpacity ?? DIM_OPACITY) : 1,
+            transition: 'opacity 150ms ease-out',
+          }}
         />
       )}
       {label !== undefined && (
@@ -434,7 +443,8 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
             )}
             {...(data.labelHidden === true ? { 'aria-hidden': true } : {})}
             style={{
-              opacity: data.labelHidden === true ? 0 : data.dimmed ? 0.3 : 1,
+              opacity:
+                data.labelHidden === true ? 0 : data.dimmed ? (data.dimOpacity ?? DIM_OPACITY) : 1,
               // Moved by `translate` so `scale` keeps it in place: `ScreenLines` sets how the
               // labels follow the zoom (`--edge-label-zoom`), and `--edge-label-scale` makes them
               // larger than the room laid out for them.

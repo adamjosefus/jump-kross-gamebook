@@ -18,7 +18,6 @@ import {
   type FinalConnectionState,
   type Node,
   type NodeProps,
-  type Viewport,
   type XYPosition,
 } from '@xyflow/react';
 import * as React from 'react';
@@ -88,7 +87,6 @@ import {
   type CardEdit,
   type DotKey,
 } from './draft-node-card';
-import { readViewport, writeViewport } from './editor-view';
 import { differenceText } from './numbers';
 
 /** How far the pointer may move on a dot, in pixels, and still make a click, not a drag. */
@@ -96,6 +94,9 @@ const CLICK_DISTANCE = 4;
 
 /** Below this zoom the cards show only their summaries. */
 export const FAR_ZOOM = 0.7;
+
+/** The farthest the canvas zooms out, so `fitView` gets the whole draft in. */
+const MIN_ZOOM = 0.02;
 
 /** The zoom a double-clicked node is brought to, so its text reads well. */
 const CLOSE_ZOOM = 1.1;
@@ -779,6 +780,9 @@ const LABEL_MAX_STYLE: React.CSSProperties & Record<'--edge-label-max-scale', st
   '--edge-label-max-scale': LABEL_MAX_SCALE,
 };
 
+/** How opaque the edges are that have nothing to do with what is selected or pointed at. */
+const INACTIVE_OPACITY = 0.2;
+
 /** Room between the labels of parallel edges stacked from afar, before they grow with the zoom. */
 const STACK_GAP = 2;
 
@@ -989,8 +993,6 @@ export interface DraftCanvasProps {
   readonly spacing?: number;
   /** The arrows as smooth curves along their routes, not with right angles. */
   readonly smoothEdges?: boolean;
-  /** Keeps the zoom and the position in this browser under this name, and starts from them. */
-  readonly rememberView?: string;
   readonly ref?: React.Ref<DraftCanvasHandle>;
   readonly className?: string;
 }
@@ -1009,7 +1011,6 @@ const Canvas = ({
   onOpen,
   spacing = 1,
   smoothEdges = false,
-  rememberView,
   ref,
   className,
 }: DraftCanvasProps) => {
@@ -1113,6 +1114,17 @@ const Canvas = ({
   }>(undefined);
   /** A card to bring to the middle once it is laid out, e.g. one just drawn out. */
   const pending = React.useRef<string>(undefined);
+
+  /**
+   * Whether every layout is fitted in whole: from the start, and again after `fitNext`, till the
+   * author takes the view over, by a click, a drag or the wheel, or a card is brought to the
+   * middle. The cards are measured after the first layout and the graph laid out again, larger,
+   * so fitting only the first would leave the graph cut off.
+   */
+  const fitting = React.useRef(true);
+  const stopFitting = () => {
+    fitting.current = false;
+  };
 
   const keyed = React.useMemo(() => keyedDraft(draft), [draft]);
   /** The cards' widths, by flow id. */
@@ -1281,6 +1293,7 @@ const Canvas = ({
         return;
       }
 
+      fitting.current = false;
       centering.current = { key, until: Date.now() + MOVE_DURATION, zoom: zoom ?? flow.getZoom() };
       void flow.setCenter(
         position.x + (widths.get(key) ?? CARD_WIDTH) / 2,
@@ -1324,24 +1337,6 @@ const Canvas = ({
     void flow.setViewport({ x: x - (to.x - from.x) * zoom, y: y - (to.y - from.y) * zoom, zoom });
   }, [laidOut, selected, center, flow]);
 
-  // The first layout shows the view kept from the last time, or fits the whole draft in; later
-  // ones keep the view where the author is.
-  const shown = laidOut !== undefined;
-  React.useEffect(() => {
-    if (!shown) {
-      return;
-    }
-
-    const kept = rememberView === undefined ? undefined : readViewport(rememberView);
-    if (kept !== undefined) {
-      void flow.setViewport(kept);
-      return;
-    }
-
-    // No closer than the cards' own size: a draft of one node would fill the screen.
-    void flow.fitView({ maxZoom: 1 });
-  }, [shown, flow, rememberView]);
-
   React.useEffect(() => {
     const key = pending.current;
     if (key !== undefined && laidOut?.layout.nodes.has(key) === true) {
@@ -1350,17 +1345,17 @@ const Canvas = ({
     }
   }, [laidOut, center, flow]);
 
-  /** Whether the next layout is to be fitted in whole, as `fitNext` asked. */
-  const fitting = React.useRef(false);
   React.useEffect(() => {
     if (!fitting.current || laidOut === undefined) {
       return undefined;
     }
 
-    fitting.current = false;
     // A frame later, once the cards of the new layout are on the canvas.
     const frame = requestAnimationFrame(() => {
-      void flow.fitView({ maxZoom: 1 });
+      if (fitting.current) {
+        // No closer than the cards' own size: a draft of one node would fill the screen.
+        void flow.fitView({ maxZoom: 1, minZoom: MIN_ZOOM });
+      }
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -1580,6 +1575,20 @@ const Canvas = ({
       markerEnd: ARROW_HEAD,
       data: { points: route(id)?.points ?? [], dimmed: false, smooth: smoothEdges },
     });
+    /**
+     * Something is selected or under the pointer: the edges that have nothing to do with it fade,
+     * those selected or under the pointer, merged into it, or into or out of such a card do not.
+     */
+    const focused =
+      selection.nodes.length > 0 || selection.edges.length > 0 || hovered !== undefined;
+    const activeCard = (id: string) =>
+      selection.nodes.includes(id) || (hovered?.kind === 'node' && hovered.id === id);
+    const activeEdge = (edge: RouteEdge) =>
+      selection.edges.includes(edge.id) ||
+      activeCard(edge.source) ||
+      activeCard(edge.target) ||
+      (hovered?.kind === 'edge' && (parallel.get(edge.id) ?? [edge.id]).includes(hovered.id));
+
     /** The selected edges in the text's color, and every edge into a selected card over its line. */
     const marked = (edge: RouteEdge): RouteEdge => {
       const data = edge.data ?? { points: [], dimmed: false };
@@ -1648,8 +1657,17 @@ const Canvas = ({
         sourceHandle: dotHandle('new'),
         className: cn(END_FADE, node.id === endLeaving && 'opacity-0'),
       })),
-    ].map(marked);
-  }, [keyed, laidOut, heights, selection, smoothEdges, endLeaving, far, revealing]);
+    ]
+      .map(marked)
+      .map((edge) => {
+        if (!focused || activeEdge(edge)) {
+          return edge;
+        }
+
+        const data = edge.data ?? { points: [], dimmed: false };
+        return { ...edge, data: { ...data, dimmed: true, dimOpacity: INACTIVE_OPACITY } };
+      });
+  }, [keyed, laidOut, heights, selection, smoothEdges, endLeaving, far, revealing, hovered]);
 
   /** What waits for a yes to be removed: the cards and edges selected when it was asked. */
   const [removing, setRemoving] = React.useState<Selection>();
@@ -1938,6 +1956,9 @@ const Canvas = ({
       <OverCardContext value={dropTarget !== undefined}>
         <div
           ref={wrapper}
+          // The author takes the view over: it is no longer fitted to each new layout.
+          onPointerDownCapture={stopFitting}
+          onWheelCapture={stopFitting}
           {...(altHeld && onChange !== undefined ? { 'data-alt-link': '' } : {})}
           className={cn(
             // The edges' labels larger than the story graph's, to read the choices easily.
@@ -2044,7 +2065,8 @@ const Canvas = ({
             isValidConnection={(connection) => connection.source !== connection.target}
             connectionDragThreshold={CLICK_DISTANCE}
             colorMode={resolved}
-            minZoom={0.1}
+            // Far enough out for the whole of a wide graph, as many ends side by side, in a small window.
+            minZoom={MIN_ZOOM}
             nodesDraggable={false}
             nodesConnectable={onChange !== undefined}
             zoomOnDoubleClick={false}
@@ -2054,13 +2076,6 @@ const Canvas = ({
             selectionKeyCode={null}
             deleteKeyCode={null}
             proOptions={{ hideAttribution: true }}
-            {...(rememberView === undefined
-              ? {}
-              : {
-                  onMoveEnd: (_event: unknown, viewport: Viewport) => {
-                    writeViewport(rememberView, viewport);
-                  },
-                })}
           >
             <Background />
             <Controls showInteractive={false} />

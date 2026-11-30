@@ -203,17 +203,15 @@ export const externalChange = (local: LocalState, disk: DiskContent): ExternalCh
 const DATABASE = 'story-editor';
 const STORE = 'files';
 const LAST_FILE = 'last';
-/** Each file the editor opened, under a key of its own that stays the same for that file. */
-const KEYS = 'keys';
 
 const database = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 2);
+    // Version 2 added a store of keys for the files, under which the view of each was kept; the
+    // editor keeps no view now, and a database that has the store leaves it unused.
     request.addEventListener('upgradeneeded', () => {
-      for (const name of [STORE, KEYS]) {
-        if (!request.result.objectStoreNames.contains(name)) {
-          request.result.createObjectStore(name);
-        }
+      if (!request.result.objectStoreNames.contains(STORE)) {
+        request.result.createObjectStore(STORE);
       }
     });
     request.addEventListener('success', () => {
@@ -228,12 +226,11 @@ const database = () =>
 const withStore = async <T>(
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore) => IDBRequest<T>,
-  name: string = STORE,
 ): Promise<T> => {
   const opened = await database();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const request = run(opened.transaction(name, mode).objectStore(name));
+      const request = run(opened.transaction(STORE, mode).objectStore(STORE));
       request.addEventListener('success', () => {
         resolve(request.result);
       });
@@ -243,53 +240,6 @@ const withStore = async <T>(
     });
   } finally {
     opened.close();
-  }
-};
-
-/**
- * A key of the file's own, the same each time the file is opened and another for another file of
- * the same name, as the many `story-draft.json`; its name in a browser that keeps nothing.
- */
-export const fileKeyOf = (handle: FileSystemFileHandle): Promise<string> => {
-  // One search a file at a time, so two asking at once, as the strict mode of development does,
-  // do not each store a key of their own.
-  const running = keySearches.get(handle);
-  if (running !== undefined) {
-    return running;
-  }
-
-  const search = findFileKey(handle).finally(() => {
-    keySearches.delete(handle);
-  });
-  keySearches.set(handle, search);
-  return search;
-};
-
-/** The searches for a file's key under way, by the file. */
-const keySearches = new Map<FileSystemFileHandle, Promise<string>>();
-
-const findFileKey = async (handle: FileSystemFileHandle): Promise<string> => {
-  try {
-    const [keys, handles] = await Promise.all([
-      withStore('readonly', (store) => store.getAllKeys(), KEYS),
-      withStore('readonly', (store) => store.getAll(), KEYS),
-    ]);
-    for (const [index, kept] of handles.entries()) {
-      const key = keys[index];
-      if (
-        typeof key === 'string' &&
-        kept instanceof FileSystemFileHandle &&
-        (await kept.isSameEntry(handle))
-      ) {
-        return key;
-      }
-    }
-
-    const key = crypto.randomUUID();
-    await withStore('readwrite', (store) => store.put(handle, key), KEYS);
-    return key;
-  } catch {
-    return handle.name;
   }
 };
 
