@@ -268,6 +268,22 @@ describe('postgres store', () => {
     await run(store.deleteSession(holder));
     await run(store.createSession('lock-c', 7, client));
     expect(await touch('lock-c')).toEqual({ teamId: 7, holdsLock: true });
+    // A login sent again from the same attempt replaces the session of its first try.
+    const retry = { ...client, attempt: crypto.randomUUID() };
+    await run(store.createSession('lock-d', 7, retry));
+    await run(store.createSession('lock-e', 7, retry));
+    expect(await touch('lock-d')).toBeUndefined();
+    expect(await touch('lock-e')).toEqual({ teamId: 7, holdsLock: false });
+
+    // A released device does not take the lock back with another session either.
+    const phone = { ...client, deviceId: 'device-lock' };
+    await run(store.createSession('lock-f', 7, phone));
+    await db.query(`update team set lock_session = 'lock-f', lock_seen_at = now() where id = 7`);
+    await run(store.releaseLock('lock-f'));
+    await run(store.createSession('lock-g', 7, phone));
+    expect(await touch('lock-g')).toEqual({ teamId: 7, holdsLock: false });
+    expect(await touch('lock-e')).toEqual({ teamId: 7, holdsLock: true });
+
     // The later tests count the teams.
     await db.query('delete from team where id = 7');
   });

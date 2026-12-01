@@ -136,6 +136,7 @@ export const WaitingScreen = ({
   aside,
   nextCheck,
   countdown = false,
+  action,
 }: {
   /** Markdown, set like the story's text. */
   readonly message: string;
@@ -147,6 +148,8 @@ export const WaitingScreen = ({
   readonly nextCheck?: NextCheck | undefined;
   /** Shows the time to the next check in words too, where the wait is long (a locked phone). */
   readonly countdown?: boolean;
+  /** A button under the message, for what the player can do meanwhile. */
+  readonly action?: React.ReactNode;
 }) => (
   <PlayerFrame
     lead={
@@ -174,6 +177,7 @@ export const WaitingScreen = ({
           <StoryText content={message} theme='default' instant />
         </div>
         {countdown && nextCheck !== undefined && <CheckCountdown at={nextCheck.at} />}
+        {action}
       </div>
     </div>
   </PlayerFrame>

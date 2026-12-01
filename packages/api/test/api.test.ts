@@ -819,6 +819,34 @@ describe('devices from the admin', () => {
     });
     await other('POST', '/api/player/logout');
     expect(await status(phone)).toBe('playing');
+
+    // A released device does not get round the release by logging in anew.
+    const held: readonly { readonly id: string; readonly holdsLock: boolean }[] = (
+      await admin('GET', '/api/admin/devices')
+    ).body.devices;
+    const phoneId = held.find((entry) => entry.holdsLock)!.id;
+    await admin('POST', `/api/admin/devices/${phoneId}/release-lock`);
+    expect((await phone('POST', '/api/player/login', { code: lisky })).body.status).toBe('locked');
+    const third = device(fresh.handler);
+    expect((await third('POST', '/api/player/login', { code: lisky })).body.status).toBe('playing');
+
+    // A login whose answer got lost, sent again with the same attempt, replaces its first
+    // session instead of waiting for its lock.
+    await tablet('POST', '/api/player/logout');
+    const attempt = crypto.randomUUID();
+    const weak = device(fresh.handler);
+    expect((await weak('POST', '/api/player/login', { code: vlci, attempt })).body.status).toBe(
+      'playing',
+    );
+    weak.jar.clear();
+    expect((await weak('POST', '/api/player/login', { code: vlci, attempt })).body.status).toBe(
+      'playing',
+    );
+    expect(await status(weak)).toBe('playing');
+    const vlciDevices = (await admin('GET', '/api/admin/devices')).body.devices.filter(
+      (entry: { readonly teamId: number }) => entry.teamId === 1,
+    );
+    expect(vlciDevices).toHaveLength(1);
     await fresh.dispose();
   });
 

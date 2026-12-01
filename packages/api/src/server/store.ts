@@ -51,8 +51,8 @@ export interface SessionRow {
 }
 
 /**
- * The holder of a team's lock renews it at most this often, so that its polls stay mostly reads;
- * both stores use it.
+ * The holder of a team's lock renews it at most this often; both stores use it. The holder asks
+ * every 24–36 s, so in practice it renews on each poll; the lease leaves room for lost ones.
  */
 export const LOCK_RENEW_MS = 20_000;
 
@@ -68,6 +68,11 @@ export interface SessionClient {
   readonly userAgent: string | undefined;
   /** An id this server gave the device (see `isDeviceId`); undefined when it has none. */
   readonly deviceId: string | undefined;
+  /**
+   * The id of this login attempt, the same when the client sends the login again after its answer
+   * got lost; undefined from a client that sends none.
+   */
+  readonly attempt?: string | undefined;
 }
 
 /** A device the admin banned; it cannot log in again until it is unbanned. */
@@ -156,6 +161,11 @@ export interface StoreShape {
    */
   readonly resetTiming: (id: number) => Effect.Effect<boolean, StoreError>;
 
+  /**
+   * Creates the session. A session of the same team from the same login attempt (`client.attempt`)
+   * is deleted in the same write: its answer got lost and the client never got its cookie, so it
+   * would only hold the team's lock against the device that made it.
+   */
   readonly createSession: (
     id: string,
     teamId: number,
@@ -176,8 +186,9 @@ export interface StoreShape {
   ) => Effect.Effect<TouchedSession | undefined, StoreError>;
   readonly deleteSession: (id: string) => Effect.Effect<void, StoreError>;
   /**
-   * The session lets go of its team's lock, if it holds it, and cannot take it again for
-   * `lockLeaseMs`: another device of the team takes it, the next one to ask.
+   * The session lets go of its team's lock, if it holds it. Neither it nor another session of the
+   * same device can take it again for `lockLeaseMs` (a device logging in anew would otherwise get
+   * round it): another device of the team takes it, the next one to ask.
    */
   readonly releaseLock: (sessionId: string) => Effect.Effect<void, StoreError>;
   /** Devices seen since `since`, per team. */

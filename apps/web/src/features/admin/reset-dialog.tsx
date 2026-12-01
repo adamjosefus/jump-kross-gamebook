@@ -79,7 +79,8 @@ export const ResetDialog = ({
             {team === undefined
               ? 'Všechny týmy přijdou o celý postup a začnou znovu od startu s výchozím stavem. Hra se vrátí do stavu Nespuštěná a všechny telefony se odhlásí; přihlásí se zase, až hru spustíte.'
               : 'Tým přijde o celý postup a začne znovu od startu s výchozím stavem. Jeho telefony se odhlásí a čas týmu začne běžet znovu od jeho dalšího přihlášení.'}{' '}
-            Projeví se to hned na všech telefonech a nejde to vrátit.
+            Telefony to ukážou při svém dalším dotazu na server (asi do minuty a čtvrt) a nejde to
+            vrátit.
           </DialogDescription>
         </DialogHeader>
         <form

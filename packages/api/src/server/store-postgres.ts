@@ -285,30 +285,38 @@ export const makePostgresStore = (client: SqlClient) => {
         return rows.length > 0;
       }),
 
-    createSession: (id, teamId, { ip, userAgent, deviceId }) =>
-      query(
-        async () =>
-          void (await run(sql`
-            insert into session (id, team_id, ip, user_agent, device_id)
-            values (${id}, ${teamId}, ${ip ?? null}, ${userAgent ?? null}, ${deviceId ?? null})`)),
+    createSession: (id, teamId, { ip, userAgent, deviceId, attempt }) =>
+      query(() =>
+        transaction([
+          sql`
+            insert into session (id, team_id, ip, user_agent, device_id, login_attempt)
+            values (
+              ${id}, ${teamId}, ${ip ?? null}, ${userAgent ?? null}, ${deviceId ?? null},
+              ${attempt ?? null}
+            )`,
+          sql`
+            delete from session
+            where login_attempt = ${attempt ?? null} and team_id = ${teamId} and id <> ${id}`,
+        ]),
       ),
     touchSession: (id, createdAfter, lockLeaseMs) =>
       query(async () => {
         const after = createdAfter.toISOString();
-        // One statement, so the lock costs no extra round trip. The session's last touch is only
-        // written when older than 30 s and the holder's lock only renewed after `LOCK_RENEW_MS`, so
-        // polling stays mostly a read. Two sessions taking a free lock at once: the second update
+        // One statement, so the lock costs no extra round trip. The session's last touch is written
+        // when older than 30 s and the holder's lock renewed after `LOCK_RENEW_MS`, which with the
+        // phones' intervals is on most polls. Two sessions taking a free lock at once: the second update
         // waits for the first and rechecks the team's row, which now has a fresh lock. The check
         // that the holder's session still exists reads the statement's snapshot, though: if the
         // first session was created after the second statement began, both may get the lock for
         // this one answer, and the next request of the first sees it lost. Its moves are refused
         // from then on, so two moves never pass.
         //
-        // A session the organisers took the lock from does not take it back for the lease, so the
-        // team's other device gets it even though it asks less often.
+        // A session the organisers took the lock from, or another session of its device, does not
+        // take it back for the lease, so the team's other device gets it even though it asks less
+        // often.
         const [row] = await run(sql`
           with own as (
-            select team_id from session
+            select team_id, device_id from session
             where id = ${id} and created_at > ${after}::timestamptz
               and not exists (select 1 from device_ban where device_ban.device_id = session.device_id)
           ),
@@ -331,8 +339,14 @@ export const makePostgresStore = (client: SqlClient) => {
                 )
               )
               and not (
-                lock_released_session is not distinct from ${id}
-                and lock_released_at >= now() - ${lockLeaseMs}::int * interval '1 millisecond'
+                (
+                  lock_released_session is not distinct from ${id}
+                  or coalesce(lock_released_device = (select device_id from own), false)
+                )
+                and coalesce(
+                  lock_released_at >= now() - ${lockLeaseMs}::int * interval '1 millisecond',
+                  false
+                )
               )
             returning id
           )
@@ -358,6 +372,7 @@ export const makePostgresStore = (client: SqlClient) => {
               lock_session = null,
               lock_seen_at = null,
               lock_released_session = ${sessionId},
+              lock_released_device = (select device_id from session where id = ${sessionId}),
               lock_released_at = now()
             where lock_session = ${sessionId}`)),
       ),

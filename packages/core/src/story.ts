@@ -1,7 +1,8 @@
 import type { State } from './types.ts';
 
-/** Looks of one segment; the player maps each theme to its own styles. */
 /**
+ * Looks of one segment; the player maps each theme to its own styles.
+ *
  * The order is part of the API's compact wire format (a segment's theme is sent as its index), so a
  * new theme goes at the end: a phone still on the previous build would read a moved one wrongly.
  */
@@ -161,7 +162,7 @@ export const DEFAULT_LOGIN_MESSAGES = {
   unknownTeam: 'Tento tým už ve hře není.',
   switchTitle: 'Přepnout na jiný tým?',
   switchText: (team: Team) =>
-    `Naskenovali jste přihlašovací kód jiného týmu. Když přepnete, bude tento telefon hrát za něj místo za tým ${team.name}.`,
+    `Naskenovali jste přihlašovací kód jiného týmu. Když přepnete, přihlásí se tento telefon za něj místo za tým ${team.name}.`,
   switchConfirm: 'Přepnout tým',
   switchCancel: (team: Team) => `Zůstat v týmu ${team.name}`,
 } as const satisfies Required<LoginMessages>;

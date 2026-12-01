@@ -127,6 +127,7 @@ const PlayerHandlers = HttpApiBuilder.group(
               ip: key === 'unknown' ? undefined : key,
               userAgent: request.headers['user-agent'],
               deviceId,
+              attempt: payload.attempt,
             },
             request.cookies[PlayerSessionCookie.key],
           ),

@@ -476,6 +476,8 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
         ip: clip(client.ip, MAX_IP_LENGTH),
         userAgent: clip(client.userAgent, MAX_USER_AGENT_LENGTH),
         deviceId,
+        // A random UUID like a device id; anything else is not a login attempt this app made.
+        attempt: isDeviceId(client.attempt) ? client.attempt : undefined,
       });
       if (previousSession !== undefined && previousSession !== '') {
         yield* store.deleteSession(previousSession);

@@ -34,7 +34,7 @@ const TEXTS = {
     word: 'ODHLÁSIT',
     button: 'Odhlásit zařízení',
     warnings: [
-      'Telefon se odhlásí při svém dalším dotazu na server (do minuty), i uprostřed hraní, a ukáže úvod hry.',
+      'Telefon se odhlásí při svém dalším dotazu na server (asi do minuty a čtvrt), i uprostřed hraní, a ukáže úvod hry.',
       'Tým o postup nepřijde, ale na tomto telefonu bude muset znovu naskenovat kód týmu.',
       'Kdo má kód týmu, může se tímto telefonem zase přihlásit.',
     ],
@@ -57,7 +57,7 @@ const TEXTS = {
     word: 'ZABLOKOVAT',
     button: 'Zablokovat zařízení',
     warnings: [
-      'Telefon se při svém dalším dotazu na server (do minuty) odhlásí ze všech týmů a už se nepřihlásí k žádnému, dokud ho neodblokujete.',
+      'Telefon se při svém dalším dotazu na server (asi do minuty a čtvrt) odhlásí ze všech týmů a už se nepřihlásí k žádnému, dokud ho neodblokujete.',
       'Tým o postup nepřijde. Hrál-li tento telefon za tým, převezme hru jiný telefon týmu, ten, který se ozve jako první.',
       'Blokuje se prohlížeč v telefonu: kdo smaže data prohlížeče nebo použije anonymní okno či jiný telefon, přihlásí se znovu.',
     ],

@@ -38,7 +38,7 @@ Vytištěné kódy jsou podepsané tajným klíčem aplikace. Dokud se klíč ne
 
 Tlačítko s tužkou u klanu otevře dialog **Zásah do živé hry**:
 
-- **Přesun a úprava stavu:** tým lze přesunout na jiný uzel a změnit mu stav. Změna se hned projeví na všech telefonech týmu a nejde vrátit, proto je potřeba opsat název týmu. Když se tým mezitím posunul, dialog na to upozorní.
+- **Přesun a úprava stavu:** tým lze přesunout na jiný uzel a změnit mu stav. Hrající telefon týmu ji ukáže při svém dalším dotazu na server (asi do 40 sekund) a nejde vrátit, proto je potřeba opsat název týmu. Když se tým mezitím posunul, dialog na to upozorní.
 - **Restartovat hru:** pošle tým na start a vynuluje mu čas i postup.
 - **Vynulovat čas:** vynuluje jen čas, postup zůstane. U týmu v cíli to nejde.
 
@@ -48,7 +48,9 @@ Po restartu i vynulování se telefony týmu odhlásí a čas se rozběhne, až 
 
 Stránka Zařízení ukazuje telefony přihlášené k týmům (aktivní je ten, který se ozval v posledních dvou minutách). Zařízení jde **odhlásit**, **uvolnit mu zámek** (viz níže), nebo **zablokovat**; zablokované se nepřihlásí k žádnému týmu, dokud ho neodblokujete. Přihlášení samo vyprší po dvou dnech.
 
-Za tým hraje vždy jen jeden telefon; má u sebe štítek **odemčený**. Ostatní telefony týmu čekají a jednou za minutu se zeptají, jestli je zámek volný. Zámek se uvolní sám, když se odemčený telefon 2 minuty neozve, nebo když se odhlásí či přepne na jiný tým. Když tým potřebuje hrát na jiném telefonu hned, **uvolněte zámek** tlačítkem se zámkem u odemčeného zařízení (na telefonu v menu se třemi tečkami). Uvolněný telefon si hru 2 minuty nevezme zpátky, převezme ji jiný telefon týmu, ten, který se ozve jako první, asi do minuty a čtvrt. Má-li tým jen jeden telefon, zámek mu neuvolňujte, i on by 2 minuty čekal.
+Za tým hraje vždy jen jeden telefon; má u sebe štítek **hraje**. Ostatní telefony týmu čekají a jednou za minutu se zeptají, jestli je zámek volný. Zámek se uvolní sám, když se hrající telefon 2 minuty neozve, nebo když se odhlásí či přepne na jiný tým. Když tým potřebuje hrát na jiném telefonu hned, **uvolněte zámek** tlačítkem se zámkem u hrajícího zařízení (na telefonu v menu se třemi tečkami). Uvolněný telefon si hru 2 minuty nevezme zpátky, ani když se znovu přihlásí, převezme ji jiný telefon týmu, ten, který se ozve jako první, asi do minuty a čtvrt. Má-li tým jen jeden telefon, zámek mu neuvolňujte, i on by 2 minuty čekal.
+
+Telefon, který se omylem přihlásil k cizímu týmu, který už hraje jinde, ukáže zamčenou obrazovku s tlačítkem **Přihlásit jiný tým**: stačí naskenovat kód svého týmu. Když to nejde, odhlaste ho na stránce Zařízení.
 
 ## Čas a výsledky
 

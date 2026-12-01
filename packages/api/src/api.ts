@@ -269,7 +269,14 @@ export class PlayerGroup extends HttpApiGroup.make('player')
   .add(
     HttpApiEndpoint.get('intro', '/intro', { success: PlayerIntroResponse }),
     HttpApiEndpoint.post('login', '/login', {
-      payload: Schema.Struct({ code: Schema.String }),
+      payload: Schema.Struct({
+        code: Schema.String,
+        /**
+         * A random id the client gives the login and sends again with it after a lost answer, so
+         * the session of the first try does not keep the team's lock; older clients send none.
+         */
+        attempt: Schema.optionalKey(Schema.String),
+      }),
       success: PlayerViewResponse,
       error: [InvalidCode, NotFound, GameNotStarted, GameClosed, DeviceBanned],
     }),

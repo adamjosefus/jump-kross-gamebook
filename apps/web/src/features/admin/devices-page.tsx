@@ -108,9 +108,9 @@ export const DevicesPage = () => {
             <CardDescription>
               Telefony přihlášené kódem týmu, naposledy viděné nahoře. Aktivní je zařízení, které se
               ozvalo v posledních dvou minutách. Přihlášení vyprší po dvou dnech nebo odhlášením. IP
-              adresa je ta, ze které se zařízení přihlásilo. Za tým hraje jen odemčené zařízení;
-              ostatní telefony týmu čekají, než se zámek uvolní. Zařízení můžete odhlásit, uvolnit
-              mu zámek nebo ho zablokovat.
+              adresa je ta, ze které se zařízení přihlásilo. Za tým hraje jen zařízení se štítkem
+              „hraje“; ostatní telefony týmu čekají, než se zámek uvolní. Zařízení můžete odhlásit,
+              uvolnit mu zámek nebo ho zablokovat.
             </CardDescription>
           </div>
           <Select value={selected} onValueChange={setTeam}>
@@ -188,6 +188,7 @@ const deviceActions = (device: Device) => {
       name: 'Odhlásit zařízení',
       title: 'Odhlásit zařízení',
       label: `Odhlásit zařízení ${label}`,
+      reason: '',
       disabled: false,
       destructive: false,
     },
@@ -199,6 +200,7 @@ const deviceActions = (device: Device) => {
         ? 'Uvolnit zámek: hru převezme jiný telefon týmu'
         : 'Zařízení nedrží zámek týmu',
       label: `Uvolnit zámek zařízení ${label}`,
+      reason: 'Za tým teď hraje jiný telefon.',
       disabled: !device.holdsLock,
       destructive: false,
     },
@@ -210,6 +212,7 @@ const deviceActions = (device: Device) => {
         ? 'Zablokovat zařízení'
         : 'Zařízení se přihlásilo před zavedením blokování; jde ho jen odhlásit.',
       label: `Zablokovat zařízení ${label}`,
+      reason: 'Přihlásilo se před zavedením blokování; jde ho jen odhlásit.',
       disabled: !device.bannable,
       destructive: true,
     },
@@ -219,6 +222,8 @@ const deviceActions = (device: Device) => {
     readonly name: string;
     readonly title: string;
     readonly label: string;
+    /** Why the action is off, for a phone, where its title does not show. */
+    readonly reason: string;
     readonly disabled: boolean;
     readonly destructive: boolean;
   }[];
@@ -246,7 +251,7 @@ const DeviceRow = ({
           {deviceLabel(device.userAgent)}
           <span className='font-mono text-xs text-muted-foreground'>{device.id.slice(0, 6)}</span>
           {device.holdsLock && (
-            <Badge title='Tým hraje na tomto zařízení; jeho další telefony čekají.'>odemčený</Badge>
+            <Badge title='Tým hraje na tomto zařízení; jeho další telefony čekají.'>hraje</Badge>
           )}
         </span>
         {/* On a phone the address has no column of its own. */}
@@ -302,16 +307,22 @@ const DeviceRow = ({
                 <IconDotsVertical />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align='end'>
+            <DropdownMenuContent align='end' className='w-max max-w-72'>
               {actions.map((entry) => (
                 <DropdownMenuItem
                   key={entry.action}
                   disabled={entry.disabled}
-                  className={cn('whitespace-nowrap', entry.destructive && 'text-destructive')}
+                  className={cn(entry.destructive && 'text-destructive')}
                   onSelect={() => onAction(entry.action)}
                 >
                   <entry.icon />
-                  {entry.name}
+                  {/* A tap shows no title, so a disabled action says why under its name. */}
+                  <span className='flex flex-col'>
+                    <span className='whitespace-nowrap'>{entry.name}</span>
+                    {entry.disabled && (
+                      <span className='text-xs text-muted-foreground'>{entry.reason}</span>
+                    )}
+                  </span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

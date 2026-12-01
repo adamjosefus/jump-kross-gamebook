@@ -8,9 +8,9 @@ Jak hra probíhá z pohledu týmu: co hráči vidí na telefonu a jak jim poradi
 2. Naskenujte **vstupní kód svého klanu** (karta „Vstup do hry“). Telefon k tomu potřebuje kameru; když ji prohlížeč nemá povolenou, aplikace ukáže, jak ji povolit.
 3. Dokud organizátoři hru nespustí, telefon ukazuje čekací obrazovku a sám se znovu zeptá.
 
-Za tým hraje vždy jen jeden telefon, ten, který se jako první ozval, když nikdo jiný nehrál; obvykle ten, který se přihlásil první. Další telefony téhož týmu jsou zamčené. Ukazují čekací obrazovku se jménem týmu, vysvětlením a odpočtem, jednou za minutu se zeptají serveru a nedá se na nich volit ani skenovat. Když hrající telefon nemá hru otevřenou déle než 2 minuty (zavřený prohlížeč, zhasnutý displej, vybitá baterie), převezme hru zamčený telefon, který se potom ozve jako první, nejpozději asi o minutu později. Proto se vyplatí nechat hrající telefon rozsvícený, jinak hru může převzít jiný telefon týmu, který ji má zrovna otevřenou. Když to nejde, zámek uvolní organizátoři.
+Za tým hraje vždy jen jeden telefon, ten, který se jako první ozval, když nikdo jiný nehrál; obvykle ten, který se přihlásil první. Další telefony téhož týmu jsou zamčené. Ukazují čekací obrazovku se jménem týmu, vysvětlením a odpočtem, jednou za minutu se zeptají serveru a nedá se na nich volit ani skenovat herní kódy. Když hrající telefon nemá hru otevřenou déle než 2 minuty (zavřený prohlížeč, zhasnutý displej, vybitá baterie), převezme hru zamčený telefon, který se potom ozve jako první, nejpozději asi o minutu později. Proto se vyplatí nechat hrající telefon rozsvícený, jinak hru může převzít jiný telefon týmu, který ji má zrovna otevřenou. Když to nejde, zámek uvolní organizátoři.
 
-Když telefon naskenuje vstupní kód jiného týmu, zeptá se, jestli má přepnout.
+Když telefon naskenuje vstupní kód jiného týmu, zeptá se, jestli má přepnout. Hrající telefon to umí na konci každého textu se skenerem, zamčený tlačítkem **Přihlásit jiný tým**. Hodí se to, když se telefon omylem přihlásil k cizímu týmu. Pokud nový tým už hraje na jiném telefonu, bude i po přepnutí čekat.
 
 ## Hraní
 
@@ -26,5 +26,5 @@ Když telefon naskenuje vstupní kód jiného týmu, zeptá se, jestli má přep
 ## Když něco nejde
 
 - **Bez signálu** telefon ukáže ikonu bez připojení a zkusí to znovu, až se signál vrátí.
-- **Pozastavená hra:** telefon asi do půl minuty ukáže čekací obrazovku a sám pokračuje, až organizátoři hru pustí.
+- **Pozastavená hra:** telefon asi do 40 sekund ukáže čekací obrazovku a sám pokračuje, až organizátoři hru pustí.
 - **Odhlášený telefon** (restart týmu, vynulování času) stačí znovu přihlásit vstupním kódem klanu; tým pokračuje tam, kde je.

@@ -1,6 +1,6 @@
 import type { PlayerView } from '@gamebook/api';
 import { parseQr } from '@gamebook/core';
-import { IconLoader2, IconRefresh, IconWifiOff } from '@tabler/icons-react';
+import { IconLoader2, IconQrcode, IconRefresh, IconWifiOff } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import * as React from 'react';
@@ -16,7 +16,7 @@ import { NodeSegments } from './node-segments';
 import { PlayerFrame } from './player-frame';
 import { playerToast } from './player-toast';
 import { jittered, pollSeed } from './poll';
-import { ACCEPTED_MS, type ScanOutcome } from './qr-scanner';
+import { ACCEPTED_MS, ScanScreen, type ScanOutcome } from './qr-scanner';
 import {
   CLOSED_TEXT,
   lockedText,
@@ -121,6 +121,8 @@ export const PlayerPage = () => {
   // Login code of another team scanned mid-game; kept while the dialog animates out.
   const [switchCode, setSwitchCode] = React.useState<string>();
   const [switchOpen, setSwitchOpen] = React.useState(false);
+  // A locked phone may scan another team's login code, when it joined the wrong team by mistake.
+  const [lockedScan, setLockedScan] = React.useState(false);
 
   const state = useQuery({
     queryKey: STATE_KEY,
@@ -192,6 +194,7 @@ export const PlayerPage = () => {
 
   const onLogin = (next: PlayerView) => {
     void onResult(next);
+    setLockedScan(false);
     // A locked phone says why on its screen; the toast names the team it joined all the same.
     if (next.status === 'locked') {
       playerToast.info(next.loginMessages.loggedIn);
@@ -200,10 +203,14 @@ export const PlayerPage = () => {
     }
   };
 
-  // A login sent twice only leaves a spare session, which expires; it is tried once more.
+  // A login is tried once more after a transient failure, with the same attempt id: if the first
+  // one reached the server and only its answer got lost, the server replaces its session, which
+  // would otherwise hold the team's lock against this very phone.
   const login = useMutation({
-    mutationFn: (code: string) =>
-      api((client) => client.player.login({ payload: { code } }), { timeoutMs: MOVE_TIMEOUT_MS }),
+    mutationFn: ({ code, attempt }: { readonly code: string; readonly attempt: string }) =>
+      api((client) => client.player.login({ payload: { code, attempt } }), {
+        timeoutMs: MOVE_TIMEOUT_MS,
+      }),
     retry: (failures, error) => failures < 1 && isTransient(error),
     retryDelay,
     networkMode: 'always',
@@ -257,7 +264,7 @@ export const PlayerPage = () => {
 
   const onCode = (code: string): ScanOutcome | Promise<ScanOutcome> => {
     if (view == null) {
-      return answer(login.mutateAsync(code), onLogin);
+      return answer(login.mutateAsync({ code, attempt: crypto.randomUUID() }), onLogin);
     }
 
     const parsed = parseQr(code);
@@ -278,6 +285,16 @@ export const PlayerPage = () => {
     setSwitchCode(code);
     setSwitchOpen(true);
     return undefined;
+  };
+
+  // A locked phone plays no moves: only another team's login code means something to it.
+  const onLockedCode = (code: string): ScanOutcome | Promise<ScanOutcome> => {
+    if (parseQr(code)?.kind !== 'T') {
+      playerToast.error('Naskenujte přihlašovací kód týmu.');
+      return 'rejected';
+    }
+
+    return onCode(code);
   };
 
   // The slide button is the confirmation, so a choice is sent right away.
@@ -347,6 +364,17 @@ export const PlayerPage = () => {
           aside={aside}
           nextCheck={nextCheck(state, statePoll(state))}
         />
+      ) : view.status === 'locked' && lockedScan ? (
+        <PlayerFrame onBack={() => setLockedScan(false)} aside={aside}>
+          <article className='screen-fade-in flex flex-1 flex-col gap-6'>
+            <ScanScreen
+              title='Přihlásit jiný tým'
+              text='Naskenujte přihlašovací kód svého týmu.'
+              onCode={onLockedCode}
+              busy={busy}
+            />
+          </article>
+        </PlayerFrame>
       ) : view.status === 'locked' ? (
         // Another phone of the team holds the lock; this one asks now and then whether it is free.
         <WaitingScreen
@@ -354,6 +382,15 @@ export const PlayerPage = () => {
           aside={aside}
           nextCheck={nextCheck(state, statePoll(state))}
           countdown
+          action={
+            <ActionButton
+              iconSide='start'
+              icon={<IconQrcode className='size-5' />}
+              onClick={() => setLockedScan(true)}
+            >
+              Přihlásit jiný tým
+            </ActionButton>
+          }
         />
       ) : view.status === 'not-ready' || view.node === undefined ? (
         <WaitingScreen
@@ -387,7 +424,10 @@ export const PlayerPage = () => {
         cancelLabel={view?.loginMessages.switchCancel ?? ''}
         onConfirm={() => {
           if (switchCode !== undefined) {
-            login.mutate(switchCode, { onSuccess: onLogin });
+            login.mutate(
+              { code: switchCode, attempt: crypto.randomUUID() },
+              { onSuccess: onLogin },
+            );
           }
         }}
       >

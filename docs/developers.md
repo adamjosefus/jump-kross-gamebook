@@ -43,9 +43,10 @@ Schéma (`server/schema.ts`) je idempotentní SQL, které se pustí při prvním
 Za tým hraje vždy jen jedna session (jeden přihlášený telefon). Zámek je ve sloupcích `team.lock_session` a `team.lock_seen_at`. Bere se a obnovuje v `touchSession`, kterou projde každý požadavek hráče, v jednom SQL příkazu s dotykem session, takže nepřidává cestu do databáze:
 
 - Session zámek dostane, když ho nikdo nedrží, když ho drží session, která už neexistuje (odhlášení, přepnutí týmu, blokování, restart), nebo když ho držitel neobnovil déle než `LOCK_LEASE_MS` (2 min).
-- Držitel zámek obnovuje nejvýš jednou za `LOCK_RENEW_MS` (20 s), takže poll zůstává většinou čtením.
+- Držitel zámek obnovuje nejvýš jednou za `LOCK_RENEW_MS` (20 s). Ptá se po 24–36 s, takže v praxi zapisuje při každém pollu; dvě minuty `LOCK_LEASE_MS` nechávají rezervu na ztracené polly.
 - Souběh: druhý `update` počká na první a znovu přečte řádek týmu s čerstvým zámkem. Kontrola, že session držitele existuje, ale čte snímek ze začátku příkazu. Když se tedy dva telefony přihlásí do volného týmu v tutéž chvíli, mohou oba v jedné odpovědi dostat zámek. Hned další požadavek jednoho z nich už zamčený je, takže dva tahy neprojdou.
-- Admin endpoint `release-lock` zámek uvolní a uvolněná session si ho na dobu `LOCK_LEASE_MS` nevezme zpátky (`team.lock_released_session`). Jinak by ho skoro vždy chytila znovu, protože se ptá dvakrát častěji než zamčené telefony.
+- Admin endpoint `release-lock` zámek uvolní. Uvolněná session ani jiná session téhož zařízení si ho na dobu `LOCK_LEASE_MS` nevezme zpátky (`team.lock_released_session`, `lock_released_device`). Jinak by ho skoro vždy chytila znovu, protože se ptá dvakrát častěji než zamčené telefony, nebo by stačilo se znovu přihlásit.
+- Přihlášení nese náhodné `attempt` a klient ho při opakování po přechodné chybě posílá stejné. Server pak smaže session prvního pokusu (`session.login_attempt`), jejíž odpověď se ztratila. Jinak by ta session držela zámek proti telefonu, který ji založil.
 
 Session bez zámku dostane pohled se stavem `locked` bez uzlu a tah skončí chybou `DeviceLocked`. Konec hry a pozastavení vidí všechny telefony týmu.
 
