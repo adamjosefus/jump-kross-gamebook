@@ -1,7 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import * as React from 'react';
 
-import { CLOSED_TEXT, type NextCheck, NOT_STARTED_TEXT, WaitingScreen } from './waiting-screen';
+import {
+  CLOSED_TEXT,
+  LOCKED_TEXT,
+  type NextCheck,
+  NOT_STARTED_TEXT,
+  WaitingScreen,
+} from './waiting-screen';
 
 /** How long the story waits between two pretend checks of the server. */
 const STORY_POLL_MS = 15_000;
@@ -41,5 +47,11 @@ export const Closed: StoryObj<typeof meta> = { args: { message: CLOSED_TEXT } };
 /** The pie after the dots fills up until the phone asks the server again, then drains. */
 export const WithNextCheck: StoryObj<typeof meta> = {
   args: { message: CLOSED_TEXT },
+  render: (args) => <Polling {...args} />,
+};
+
+/** The team plays on another phone; this one checks once a minute whether it can take over. */
+export const Locked: StoryObj<typeof meta> = {
+  args: { message: LOCKED_TEXT, countdown: true },
   render: (args) => <Polling {...args} />,
 };

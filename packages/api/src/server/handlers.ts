@@ -13,7 +13,7 @@ import {
   Unauthorized,
 } from '../api.ts';
 import { ServerConfig } from './config.ts';
-import { Game, isDeviceId, PLAYER_SESSION_TTL_MS } from './game.ts';
+import { Game, isDeviceId, LOCK_LEASE_MS, PLAYER_SESSION_TTL_MS } from './game.ts';
 import { Store } from './store.ts';
 import { ADMIN_MAX_AGE, createAdminToken, secretsEqual, verifyAdminToken } from './tokens.ts';
 
@@ -68,14 +68,18 @@ const PlayerAuthLive = Layer.effect(
           return yield* new Unauthorized({ message: 'Nejste přihlášeni.' });
         }
 
-        const teamId = yield* orDie(
-          store.touchSession(sessionId, new Date(Date.now() - PLAYER_SESSION_TTL_MS)),
+        const touched = yield* orDie(
+          store.touchSession(
+            sessionId,
+            new Date(Date.now() - PLAYER_SESSION_TTL_MS),
+            LOCK_LEASE_MS,
+          ),
         );
-        if (teamId === undefined) {
+        if (touched === undefined) {
           return yield* new Unauthorized({ message: 'Přihlášení vypršelo.' });
         }
 
-        return yield* Effect.provideService(httpEffect, CurrentTeam, { sessionId, teamId });
+        return yield* Effect.provideService(httpEffect, CurrentTeam, { sessionId, ...touched });
       }),
     });
   }),
@@ -117,11 +121,15 @@ const PlayerHandlers = HttpApiBuilder.group(
         const sent = request.cookies[DeviceCookie.key];
         const deviceId = isDeviceId(sent) ? sent : crypto.randomUUID();
         const { sessionId, view } = yield* orDie(
-          game.login(payload.code, {
-            ip: key === 'unknown' ? undefined : key,
-            userAgent: request.headers['user-agent'],
-            deviceId,
-          }),
+          game.login(
+            payload.code,
+            {
+              ip: key === 'unknown' ? undefined : key,
+              userAgent: request.headers['user-agent'],
+              deviceId,
+            },
+            request.cookies[PlayerSessionCookie.key],
+          ),
         );
         yield* HttpApiBuilder.securitySetCookie(DeviceCookie, deviceId, {
           ...cookie,
@@ -134,16 +142,18 @@ const PlayerHandlers = HttpApiBuilder.group(
         return view;
       }),
       state: Effect.fn(function* () {
-        const { teamId } = yield* CurrentTeam;
-        return yield* orDie(game.playerView(teamId));
+        const { teamId, holdsLock } = yield* CurrentTeam;
+        return yield* orDie(game.playerView(teamId, holdsLock));
       }),
       choose: Effect.fn(function* ({ payload }) {
-        const { teamId } = yield* CurrentTeam;
-        return yield* orDie(game.choose(teamId, payload.index, payload.expectedRevision));
+        const { teamId, holdsLock } = yield* CurrentTeam;
+        return yield* orDie(
+          game.choose(teamId, holdsLock, payload.index, payload.expectedRevision),
+        );
       }),
       scan: Effect.fn(function* ({ payload }) {
-        const { teamId } = yield* CurrentTeam;
-        return yield* orDie(game.scan(teamId, payload.code, payload.expectedRevision));
+        const { teamId, holdsLock } = yield* CurrentTeam;
+        return yield* orDie(game.scan(teamId, holdsLock, payload.code, payload.expectedRevision));
       }),
       logout: Effect.fn(function* () {
         const { sessionId } = yield* CurrentTeam;
@@ -205,6 +215,7 @@ const AdminHandlers = HttpApiBuilder.group(
       setClosed: ({ payload }) => orDie(game.setClosed(payload.closed)),
       devices: () => orDie(game.devices()),
       logoutDevice: ({ params }) => orDie(game.logoutDevice(params.id)),
+      releaseLock: ({ params }) => orDie(game.releaseLock(params.id)),
       banDevice: ({ params }) => orDie(game.banDevice(params.id)),
       unbanDevice: ({ params }) => orDie(game.unbanDevice(params.id)),
       resetAll: () => orDie(game.resetAll()),

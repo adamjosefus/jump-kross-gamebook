@@ -42,6 +42,7 @@ const DECLARED: ReadonlySet<string> = new Set([
   'GameNotStarted',
   'GameClosed',
   'DeviceBanned',
+  'DeviceLocked',
   'DeviceNotBannable',
   'TeamFinished',
 ]);

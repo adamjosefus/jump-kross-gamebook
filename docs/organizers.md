@@ -12,7 +12,7 @@ Jak připravit a řídit hru v administraci. Administrace je na adrese `/admin` 
 | **Hra**      | Spuštění, pozastavení a smazání hry, seznam týmů a kódů v příběhu.                            |
 | **Živě**     | Graf s týmy na jejich uzlech, panel „Klany“, panel „Poslední akce“, zásahy do hry.            |
 | **Časy**     | Tabulka časů týmů po kapitolách a mezi nimi.                                                  |
-| **Zařízení** | Telefony přihlášené k týmům; odhlášení a blokování zařízení.                                  |
+| **Zařízení** | Telefony přihlášené k týmům; který za tým hraje, uvolnění zámku, odhlášení a blokování.       |
 | **QR kódy**  | Kódy k tisku: vstupní kód každého týmu a herní kódy příběhu.                                  |
 
 Na telefonu se plovoucí panely stránky Živě otevírají jako samostatné podstránky.
@@ -32,7 +32,7 @@ Vytištěné kódy jsou podepsané tajným klíčem aplikace. Dokud se klíč ne
 - **Panel „Klany“** na stránce Živě ukazuje u každého klanu, kde v příběhu je, jeho stav, počet aktivních zařízení a kdy naposledy hrál. Štítek říká, v jaké kapitole tým je (nebo „Mezi kapitolami“) a jak dlouho; pod ním je celkový čas a výsledek. Klany jde řadit podle pořadí, názvu, výsledného a celkového času nebo hodnoty stavu.
 - **Panel „Poslední akce“** ukazuje posledních 50 akcí všech týmů: volby, skeny (s názvem kódu), restarty a zásahy organizátorů.
 - **Graf** ukazuje týmy jako barevná kolečka na uzlech, kde stojí, a kolikrát klany do uzlu dorazily.
-- **Pozastavení:** „Pozastavit“ na stránce Hra zastaví hru všem týmům najednou; telefony ukážou čekací obrazovku. Po pokračování týmy navážou tam, kde skončily. Čas jim během pauzy běží dál.
+- **Pozastavení:** „Pozastavit“ na stránce Hra zastaví hru všem týmům najednou; telefony ukážou čekací obrazovku nejpozději do 30 sekund, než se znovu zeptají serveru. Po pokračování týmy navážou tam, kde skončily. Čas jim během pauzy běží dál.
 
 ### Zásahy do hry
 
@@ -47,6 +47,8 @@ Po restartu i vynulování se telefony týmu odhlásí a čas se rozběhne, až 
 ### Zařízení
 
 Stránka Zařízení ukazuje telefony přihlášené k týmům (aktivní je ten, který se ozval v posledních dvou minutách). Zařízení jde **odhlásit**, nebo **zablokovat**; zablokované se nepřihlásí k žádnému týmu, dokud ho neodblokujete. Přihlášení samo vyprší po dvou dnech.
+
+Za tým hraje vždy jen jeden telefon; má u sebe štítek **odemčený**. Ostatní telefony týmu čekají a jednou za minutu se zeptají, jestli je zámek volný. Zámek se uvolní sám, když se odemčený telefon 2 minuty neozve, nebo když se odhlásí či přepne na jiný tým. Když tým potřebuje hrát na jiném telefonu hned (třeba hrající telefon nejde rozsvítit), **uvolněte zámek** tlačítkem se zámkem u odemčeného zařízení. Hru pak převezme telefon týmu, který se ozve jako první, nejpozději do minuty.
 
 ## Čas a výsledky
 

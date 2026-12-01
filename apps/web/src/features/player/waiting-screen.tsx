@@ -1,4 +1,8 @@
-import { GAME_CLOSED_MESSAGE, GAME_NOT_STARTED_MESSAGE } from '@gamebook/api';
+import {
+  DEVICE_LOCKED_MESSAGE,
+  GAME_CLOSED_MESSAGE,
+  GAME_NOT_STARTED_MESSAGE,
+} from '@gamebook/api';
 import * as React from 'react';
 
 import { cn } from '@/lib/utils';
@@ -15,6 +19,12 @@ export const NOT_STARTED_TEXT = `${GAME_NOT_STARTED_MESSAGE}\n\nAž hra začne, 
  * of the game alike; the team goes on where it stopped once the game runs again.
  */
 export const CLOSED_TEXT = `${GAME_CLOSED_MESSAGE}\n\nAž bude hra pokračovat, sama se načte.`;
+
+/**
+ * The waiting screen of a phone whose team plays on another one: only the phone holding the
+ * team's lock plays, so two phones cannot make different moves at once.
+ */
+export const LOCKED_TEXT = `${DEVICE_LOCKED_MESSAGE}\n\nZa tým může hrát vždy jen jeden telefon, aby se vám tahy nepletly. Tento telefon se odemkne sám, až ten druhý nebude mít hru otevřenou déle než 2\u00a0minuty. Pokud to nejde, požádejte o\u00a0pomoc organizátory.`;
 
 /** When the phone last asked the server and when it asks again, in epoch milliseconds. */
 export type NextCheck = { readonly from: number; readonly at: number };
@@ -92,6 +102,29 @@ const CheckPie = ({ from, at }: NextCheck) => {
   );
 };
 
+/** Whole seconds as `m:ss`, e.g. „0:42“. */
+const minutesAndSeconds = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+/**
+ * The time left until the phone asks the server again, counted down every second. Once it is up
+ * the request is on its way, and the text says so until the answer sets the next check.
+ */
+const CheckCountdown = ({ at }: { readonly at: number }) => {
+  const [now, setNow] = React.useState(Date.now);
+  React.useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.ceil((at - now) / 1000);
+  return (
+    // Not announced: a screen reader would read out every second.
+    <p className='font-sans text-sm text-muted-foreground tabular-nums' aria-live='off'>
+      {left > 0 ? `Další kontrola za ${minutesAndSeconds(left)}` : 'Kontroluji…'}
+    </p>
+  );
+};
+
 /**
  * What a phone shows while the teams cannot play: before the organizers start the game, or while
  * they keep it paused, whether the phone is logged in to a team or not yet. The message is set
@@ -104,6 +137,7 @@ export const WaitingScreen = ({
   corner,
   aside,
   nextCheck,
+  countdown = false,
 }: {
   /** Markdown, set like the story's text. */
   readonly message: string;
@@ -113,6 +147,8 @@ export const WaitingScreen = ({
   readonly aside?: React.ReactNode;
   /** When the page asks the server again; without it, only the dots are shown. */
   readonly nextCheck?: NextCheck | undefined;
+  /** Shows the time to the next check in words too, where the wait is long (a locked phone). */
+  readonly countdown?: boolean;
 }) => (
   <PlayerFrame
     lead={
@@ -137,6 +173,7 @@ export const WaitingScreen = ({
           {nextCheck !== undefined && <CheckPie {...nextCheck} />}
         </div>
         <StoryText content={message} theme='default' instant />
+        {countdown && nextCheck !== undefined && <CheckCountdown at={nextCheck.at} />}
       </div>
     </div>
   </PlayerFrame>
