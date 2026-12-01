@@ -1,5 +1,11 @@
 import type { BannedDevice, Device } from '@gamebook/api';
-import { IconBan, IconLoader2, IconLockOpen, IconLogout } from '@tabler/icons-react';
+import {
+  IconBan,
+  IconDotsVertical,
+  IconLoader2,
+  IconLockOpen,
+  IconLogout,
+} from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 import { toast } from 'sonner';
@@ -17,6 +23,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -33,6 +45,7 @@ import {
 } from '@/components/ui/table';
 import { TeamAvatar } from '@/features/teams/team-avatar';
 import { api, errorMessage } from '@/lib/api';
+import { cn } from '@/lib/utils';
 
 import { DeviceActionDialog, type DeviceAction } from './device-action-dialog';
 import { deviceLabel } from './device-label';
@@ -46,7 +59,8 @@ const ALL_TEAMS = 'all';
 /**
  * Every device logged in to a team: when it logged in, from which address, what it is and when
  * it was last seen. A device stays here until it logs out or its login expires after two days.
- * The admin can log a device out or ban it; banned devices are listed below, to be unbanned.
+ * The admin can log a device out, free the team's lock it holds (only the device holding it plays
+ * for the team) or ban it; banned devices are listed below, to be unbanned.
  */
 export const DevicesPage = () => {
   const overview = useDevices(POLL_MS);
@@ -128,7 +142,7 @@ export const DevicesPage = () => {
                 <TableHead className='hidden md:table-cell'>Přihlášeno</TableHead>
                 <TableHead>Naposledy</TableHead>
                 <TableHead className='hidden md:table-cell'>IP adresa</TableHead>
-                <TableHead className='w-20' />
+                <TableHead className='w-12 md:w-32' />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -164,96 +178,149 @@ export const DevicesPage = () => {
   );
 };
 
+/** The actions on a device, each with the title that says why it may be off. */
+const deviceActions = (device: Device) => {
+  const label = `${deviceLabel(device.userAgent)} týmu ${device.teamName}`;
+  return [
+    {
+      action: 'logout',
+      icon: IconLogout,
+      name: 'Odhlásit zařízení',
+      title: 'Odhlásit zařízení',
+      label: `Odhlásit zařízení ${label}`,
+      disabled: false,
+      destructive: false,
+    },
+    {
+      action: 'release',
+      icon: IconLockOpen,
+      name: 'Uvolnit zámek',
+      title: device.holdsLock
+        ? 'Uvolnit zámek: hru převezme jiný telefon týmu'
+        : 'Zařízení nedrží zámek týmu',
+      label: `Uvolnit zámek zařízení ${label}`,
+      disabled: !device.holdsLock,
+      destructive: false,
+    },
+    {
+      action: 'ban',
+      icon: IconBan,
+      name: 'Zablokovat zařízení',
+      title: device.bannable
+        ? 'Zablokovat zařízení'
+        : 'Zařízení se přihlásilo před zavedením blokování; jde ho jen odhlásit.',
+      label: `Zablokovat zařízení ${label}`,
+      disabled: !device.bannable,
+      destructive: true,
+    },
+  ] as const satisfies readonly {
+    readonly action: DeviceAction;
+    readonly icon: typeof IconLogout;
+    readonly name: string;
+    readonly title: string;
+    readonly label: string;
+    readonly disabled: boolean;
+    readonly destructive: boolean;
+  }[];
+};
+
 const DeviceRow = ({
   device,
   onAction,
 }: {
   readonly device: Device;
   readonly onAction: (action: DeviceAction) => void;
-}) => (
-  <TableRow>
-    <TableCell>
-      <span className='flex items-center gap-2'>
-        <TeamAvatar id={device.teamId} name={device.teamName} />
-        {device.teamName}
-      </span>
-    </TableCell>
-    <TableCell title={device.userAgent}>
-      <span className='flex items-center gap-2'>
-        {deviceLabel(device.userAgent)}
-        <span className='font-mono text-xs text-muted-foreground'>{device.id.slice(0, 6)}</span>
-        {device.holdsLock && (
-          <Badge title='Tým hraje na tomto zařízení; jeho další telefony čekají.'>odemčený</Badge>
-        )}
-      </span>
-      {/* On a phone the address has no column of its own. */}
-      <span className='font-mono text-xs text-muted-foreground md:hidden'>
-        {device.ip ?? 'IP neznámá'}
-      </span>
-    </TableCell>
-    <TableCell className='hidden tabular-nums md:table-cell'>
-      {formatDateTime(device.loggedInAt, { seconds: true })}
-    </TableCell>
-    <TableCell
-      className='tabular-nums'
-      title={formatDateTime(device.lastSeenAt, { seconds: true })}
-    >
-      <span className='flex items-center gap-2'>
-        {device.active ? (
-          <Badge variant='secondary'>aktivní</Badge>
-        ) : (
-          <Badge variant='outline'>neaktivní</Badge>
-        )}
-        {timeAgo(device.lastSeenAt)}
-      </span>
-    </TableCell>
-    <TableCell className='hidden font-mono text-xs md:table-cell'>
-      {device.ip ?? <span className='text-muted-foreground'>neznámá</span>}
-    </TableCell>
-    <TableCell>
-      <span className='flex justify-end'>
-        <Button
-          variant='ghost'
-          size='icon'
-          title='Odhlásit zařízení'
-          aria-label={`Odhlásit zařízení ${deviceLabel(device.userAgent)} týmu ${device.teamName}`}
-          onClick={() => onAction('logout')}
-        >
-          <IconLogout />
-        </Button>
-        <Button
-          variant='ghost'
-          size='icon'
-          title={
-            device.holdsLock
-              ? 'Uvolnit zámek: hru převezme jiný telefon týmu'
-              : 'Zařízení nedrží zámek týmu'
-          }
-          aria-label={`Uvolnit zámek zařízení ${deviceLabel(device.userAgent)} týmu ${device.teamName}`}
-          disabled={!device.holdsLock}
-          onClick={() => onAction('release')}
-        >
-          <IconLockOpen />
-        </Button>
-        <Button
-          variant='ghost'
-          size='icon'
-          className='text-destructive hover:text-destructive'
-          title={
-            device.bannable
-              ? 'Zablokovat zařízení'
-              : 'Zařízení se přihlásilo před zavedením blokování; jde ho jen odhlásit.'
-          }
-          aria-label={`Zablokovat zařízení ${deviceLabel(device.userAgent)} týmu ${device.teamName}`}
-          disabled={!device.bannable}
-          onClick={() => onAction('ban')}
-        >
-          <IconBan />
-        </Button>
-      </span>
-    </TableCell>
-  </TableRow>
-);
+}) => {
+  const actions = deviceActions(device);
+  return (
+    <TableRow>
+      <TableCell title={device.teamName}>
+        <span className='flex items-center gap-2'>
+          <TeamAvatar id={device.teamId} name={device.teamName} />
+          {/* On a phone the avatar stands for the team, so the row fits the screen. */}
+          <span className='sr-only sm:not-sr-only'>{device.teamName}</span>
+        </span>
+      </TableCell>
+      <TableCell title={device.userAgent}>
+        <span className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+          {deviceLabel(device.userAgent)}
+          <span className='font-mono text-xs text-muted-foreground'>{device.id.slice(0, 6)}</span>
+          {device.holdsLock && (
+            <Badge title='Tým hraje na tomto zařízení; jeho další telefony čekají.'>odemčený</Badge>
+          )}
+        </span>
+        {/* On a phone the address has no column of its own. */}
+        <span className='font-mono text-xs text-muted-foreground md:hidden'>
+          {device.ip ?? 'IP neznámá'}
+        </span>
+      </TableCell>
+      <TableCell className='hidden tabular-nums md:table-cell'>
+        {formatDateTime(device.loggedInAt, { seconds: true })}
+      </TableCell>
+      <TableCell
+        className='tabular-nums'
+        title={formatDateTime(device.lastSeenAt, { seconds: true })}
+      >
+        <span className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+          {device.active ? (
+            <Badge variant='secondary'>aktivní</Badge>
+          ) : (
+            <Badge variant='outline'>neaktivní</Badge>
+          )}
+          {timeAgo(device.lastSeenAt)}
+        </span>
+      </TableCell>
+      <TableCell className='hidden font-mono text-xs md:table-cell'>
+        {device.ip ?? <span className='text-muted-foreground'>neznámá</span>}
+      </TableCell>
+      <TableCell>
+        {/* Three buttons do not fit a phone's row; there they are in a menu. */}
+        <span className='hidden justify-end md:flex'>
+          {actions.map((entry) => (
+            <Button
+              key={entry.action}
+              variant='ghost'
+              size='icon'
+              className={entry.destructive ? 'text-destructive hover:text-destructive' : undefined}
+              title={entry.title}
+              aria-label={entry.label}
+              disabled={entry.disabled}
+              onClick={() => onAction(entry.action)}
+            >
+              <entry.icon />
+            </Button>
+          ))}
+        </span>
+        <span className='flex justify-end md:hidden'>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant='ghost'
+                size='icon'
+                aria-label={`Akce zařízení ${deviceLabel(device.userAgent)} týmu ${device.teamName}`}
+              >
+                <IconDotsVertical />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align='end'>
+              {actions.map((entry) => (
+                <DropdownMenuItem
+                  key={entry.action}
+                  disabled={entry.disabled}
+                  className={cn('whitespace-nowrap', entry.destructive && 'text-destructive')}
+                  onSelect={() => onAction(entry.action)}
+                >
+                  <entry.icon />
+                  {entry.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
+      </TableCell>
+    </TableRow>
+  );
+};
 
 /** Banned devices, each with the way back. */
 const BansCard = ({ bans }: { readonly bans: readonly BannedDevice[] }) => {

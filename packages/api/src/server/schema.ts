@@ -27,6 +27,9 @@ alter table team add column if not exists started_at timestamptz;
 -- A lock not renewed for a while, or whose session is gone, is free for the next device.
 alter table team add column if not exists lock_session text;
 alter table team add column if not exists lock_seen_at timestamptz;
+-- The session the organisers took the lock from, and when: it does not take it back for a while.
+alter table team add column if not exists lock_released_session text;
+alter table team add column if not exists lock_released_at timestamptz;
 
 -- The log of the teams' actions used to be the "step_log"; it keeps its rows under the new name.
 alter table if exists step_log rename to action_log;

@@ -34,7 +34,7 @@ const TEXTS = {
     word: 'ODHLÁSIT',
     button: 'Odhlásit zařízení',
     warnings: [
-      'Telefon se okamžitě odhlásí, i uprostřed hraní, a ukáže úvod hry.',
+      'Telefon se odhlásí při svém dalším dotazu na server (do minuty), i uprostřed hraní, a ukáže úvod hry.',
       'Tým o postup nepřijde, ale na tomto telefonu bude muset znovu naskenovat kód týmu.',
       'Kdo má kód týmu, může se tímto telefonem zase přihlásit.',
     ],
@@ -45,9 +45,10 @@ const TEXTS = {
     word: 'UVOLNIT',
     button: 'Uvolnit zámek',
     warnings: [
-      'Za tým hraje vždy jen jeden telefon; tento ho teď drží.',
-      'Hru převezme telefon týmu, který se serveru ozve jako první, třeba i tento.',
-      'Zamčený telefon se ptá jednou za minutu, takže převzetí může chvíli trvat.',
+      'Za tým hraje vždy jen jeden telefon a teď je to tento.',
+      'Tento telefon se zamkne a 2 minuty si hru nevezme zpátky.',
+      'Hru převezme jiný telefon týmu, ten, který se serveru ozve jako první. Čekající telefon se ptá jednou za minutu, takže to může trvat až minutu a čtvrt.',
+      'Má-li tým jen tento telefon, bude 2 minuty čekat i on.',
     ],
     done: 'Zámek je uvolněný.',
   },
@@ -56,8 +57,8 @@ const TEXTS = {
     word: 'ZABLOKOVAT',
     button: 'Zablokovat zařízení',
     warnings: [
-      'Telefon se okamžitě odhlásí ze všech týmů a už se nepřihlásí k žádnému, dokud ho neodblokujete.',
-      'Tým o postup nepřijde; ostatní telefony týmu hrají dál.',
+      'Telefon se při svém dalším dotazu na server (do minuty) odhlásí ze všech týmů a už se nepřihlásí k žádnému, dokud ho neodblokujete.',
+      'Tým o postup nepřijde. Hrál-li tento telefon za tým, převezme hru jiný telefon týmu, ten, který se ozve jako první.',
       'Blokuje se prohlížeč v telefonu: kdo smaže data prohlížeče nebo použije anonymní okno či jiný telefon, přihlásí se znovu.',
     ],
     done: 'Zařízení je zablokované.',
@@ -65,8 +66,9 @@ const TEXTS = {
 } as const;
 
 /**
- * Logs a device out, frees the team's lock it holds or bans it. Each reaches a phone in the middle of the game, so the dialog says
- * what happens, shows which device it is and has the admin type a word to confirm.
+ * Logs a device out, frees the team's lock it holds or bans it. Each reaches a phone in the middle
+ * of the game, so the dialog says what happens, shows which device it is and has the admin type a
+ * word to confirm.
  */
 export const DeviceActionDialog = ({
   device,

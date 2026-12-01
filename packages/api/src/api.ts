@@ -10,6 +10,8 @@ import {
 
 import {
   DevicesWire,
+  NODE_TYPES,
+  PLAYER_STATUSES,
   devicesFromWire,
   devicesToWire,
   OverviewWire,
@@ -41,7 +43,7 @@ const compact = <W extends Schema.Top, O extends Schema.Top>(
 
 export const Value = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
 export const GameState = Schema.Record(Schema.String, Value);
-export const NodeType = Schema.Literals(['intro', 'start', 'passage', 'end']);
+export const NodeType = Schema.Literals(NODE_TYPES);
 export const Theme = Schema.Literals(THEMES);
 
 // ---------------------------------------------------------------------------------------------
@@ -59,7 +61,11 @@ export class InvalidCode extends Schema.TaggedError<InvalidCode>()(
   { httpApiStatus: 400 },
 ) {}
 
-/** Another device of the same team moved first; the client should refetch. */
+/**
+ * The team is no longer at the expected revision: a move sent again after its answer got lost, the
+ * organisers moving the team, or the lock passing to another device in between. The client should
+ * refetch.
+ */
 export class RevisionConflict extends Schema.TaggedError<RevisionConflict>()(
   'RevisionConflict',
   { message: Schema.String },
@@ -177,7 +183,7 @@ export const PlayerView = Schema.Struct({
    * `locked`: the team plays on another device, which holds its lock; this one waits without a
    * node until the lock is free.
    */
-  status: Schema.Literals(['playing', 'finished', 'not-ready', 'closed', 'locked']),
+  status: Schema.Literals(PLAYER_STATUSES),
   /** The story's login texts, written for this team. */
   loginMessages: Schema.Struct({
     loggedIn: Schema.String,

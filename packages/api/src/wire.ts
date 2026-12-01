@@ -28,10 +28,17 @@ import type {
   Timer,
 } from './api.ts';
 
-/** The node types by their index on the wire; the order only ever grows at its end. */
+/**
+ * The node types by their index on the wire; `NodeType` in `api.ts` is made from this list, so the
+ * two cannot differ. The order only ever grows at its end: a phone on the previous build reads the
+ * index.
+ */
 export const NODE_TYPES = ['intro', 'start', 'passage', 'end'] as const;
 
-/** The player's statuses by their index on the wire; the order only ever grows at its end. */
+/**
+ * The player's statuses by their index on the wire; `PlayerView.status` is made from this list. The
+ * order only ever grows at its end.
+ */
 export const PLAYER_STATUSES = ['playing', 'finished', 'not-ready', 'closed', 'locked'] as const;
 
 const Value = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);

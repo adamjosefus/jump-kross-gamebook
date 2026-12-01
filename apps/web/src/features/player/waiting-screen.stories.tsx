@@ -3,28 +3,34 @@ import * as React from 'react';
 
 import {
   CLOSED_TEXT,
-  LOCKED_TEXT,
+  lockedText,
   type NextCheck,
   NOT_STARTED_TEXT,
   WaitingScreen,
 } from './waiting-screen';
 
-/** How long the story waits between two pretend checks of the server. */
-const STORY_POLL_MS = 15_000;
+/** How long the story waits between two pretend checks of the server, as a phone that plays. */
+const STORY_POLL_MS = 30_000;
 
-/** The waiting screen with a pretend poll that starts over every 15 s, a third of it gone. */
-const Polling = (props: React.ComponentProps<typeof WaitingScreen>) => {
+/** The same for a locked phone, which asks once a minute. */
+const LOCKED_POLL_MS = 60_000;
+
+/** The waiting screen with a pretend poll that starts over every `pollMs`, a third of it gone. */
+const Polling = ({
+  pollMs = STORY_POLL_MS,
+  ...props
+}: React.ComponentProps<typeof WaitingScreen> & { readonly pollMs?: number }) => {
   const [check, setCheck] = React.useState<NextCheck>(() => {
     const now = Date.now();
-    return { from: now - STORY_POLL_MS / 3, at: now + (STORY_POLL_MS * 2) / 3 };
+    return { from: now - pollMs / 3, at: now + (pollMs * 2) / 3 };
   });
   React.useEffect(() => {
     const timer = setTimeout(() => {
       const now = Date.now();
-      setCheck({ from: now, at: now + STORY_POLL_MS });
+      setCheck({ from: now, at: now + pollMs });
     }, check.at - Date.now());
     return () => clearTimeout(timer);
-  }, [check]);
+  }, [check, pollMs]);
   return <WaitingScreen {...props} nextCheck={check} />;
 };
 
@@ -52,6 +58,6 @@ export const WithNextCheck: StoryObj<typeof meta> = {
 
 /** The team plays on another phone; this one checks once a minute whether it can take over. */
 export const Locked: StoryObj<typeof meta> = {
-  args: { message: LOCKED_TEXT, countdown: true },
-  render: (args) => <Polling {...args} />,
+  args: { message: lockedText('Klan III'), countdown: true },
+  render: (args) => <Polling {...args} pollMs={LOCKED_POLL_MS} />,
 };

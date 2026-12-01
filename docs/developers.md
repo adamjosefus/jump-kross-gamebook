@@ -27,7 +27,7 @@ Server nedrží žádný stav mimo databázi a neběží v něm časovač: každ
 
 Endpointy jsou definované v `packages/api/src/api.ts` a typově sdílené s klientem.
 
-- **`/api/player`:** `intro`, `login`, `state`, `choose`, `scan`, `logout`. Hráč se drží cookie `gb_session`. Souběh telefonů jednoho týmu řeší `expectedRevision`: tah se provede, jen když tým je pořád na očekávané revizi, jinak `RevisionConflict`.
+- **`/api/player`:** `intro`, `login`, `state`, `choose`, `scan`, `logout`. Hráč se drží cookie `gb_session`. Táhnout může jen telefon, který drží zámek týmu (viz Zámek zařízení). Tah se navíc provede, jen když je tým pořád na očekávané revizi (`expectedRevision`), jinak `RevisionConflict`. To nastane u tahu poslaného znovu po ztracené odpovědi, po zásahu organizátorů nebo po předání zámku.
 - **`/api/admin`:** přihlášení heslem (cookie `gb_admin`), graf příběhu, test, přehled (`overview`), časy po kapitolách (`time-breakdown`), spuštění a pozastavení hry, zařízení a blokování, reset a přesun týmů, kódy k tisku.
 
 Logika je v `server/game.ts`, obsluha požadavků v `server/handlers.ts`. `server/vercel.ts` a `server/node.ts` jsou vstupní body pro Vercel a pro dev server.
@@ -43,9 +43,11 @@ Schéma (`server/schema.ts`) je idempotentní SQL, které se pustí při prvním
 Za tým hraje vždy jen jedna session (jeden přihlášený telefon). Zámek je ve sloupcích `team.lock_session` a `team.lock_seen_at`. Bere se a obnovuje v `touchSession`, kterou projde každý požadavek hráče, v jednom SQL příkazu s dotykem session, takže nepřidává cestu do databáze:
 
 - Session zámek dostane, když ho nikdo nedrží, když ho drží session, která už neexistuje (odhlášení, přepnutí týmu, blokování, restart), nebo když ho držitel neobnovil déle než `LOCK_LEASE_MS` (2 min).
-- Držitel zámek obnovuje nejvýš jednou za 20 s, takže poll zůstává většinou čtením. Dvě sessions, které o volný zámek žádají zároveň: druhý `update` počká na první, najde zámek obsazený a nic nezmění.
+- Držitel zámek obnovuje nejvýš jednou za `LOCK_RENEW_MS` (20 s), takže poll zůstává většinou čtením.
+- Souběh: druhý `update` počká na první a znovu přečte řádek týmu s čerstvým zámkem. Kontrola, že session držitele existuje, ale čte snímek ze začátku příkazu. Když se tedy dva telefony přihlásí do volného týmu v tutéž chvíli, mohou oba v jedné odpovědi dostat zámek. Hned další požadavek jednoho z nich už zamčený je, takže dva tahy neprojdou.
+- Admin endpoint `release-lock` zámek uvolní a uvolněná session si ho na dobu `LOCK_LEASE_MS` nevezme zpátky (`team.lock_released_session`). Jinak by ho skoro vždy chytila znovu, protože se ptá dvakrát častěji než zamčené telefony.
 
-Session bez zámku dostane pohled se stavem `locked` bez uzlu a tah skončí chybou `DeviceLocked`. Konec hry a pozastavení vidí všechny telefony týmu. Admin endpoint `release-lock` zámek uvolní a dostane ho telefon týmu, který se ozve jako první.
+Session bez zámku dostane pohled se stavem `locked` bez uzlu a tah skončí chybou `DeviceLocked`. Konec hry a pozastavení vidí všechny telefony týmu.
 
 ### Čas
 
@@ -67,7 +69,7 @@ Hráči hrají venku na mobilních datech, takže klient počítá se spojením,
 - **Opakování** (`lib/retry.ts`): dotaz se po přechodné chybě (bez spojení, bez odpovědi, chyba serveru) zkusí ještě dvakrát, po 1 a 3 s s rozptylem. Odmítnutý požadavek (`InvalidMove`, `NotFound`, …) se neopakuje.
 - **Tahy** (`features/player/moves.ts`): tah se po přechodné chybě pošle až třikrát. Každý pokus dostane nejvýš čas, který zbývá do 60 s od klepnutí, takže hráč na tah nečeká déle než asi minutu. Když tah na serveru prošel, ale odpověď se ztratila, opakování skončí `RevisionConflict`. Klient pak načte stav týmu, a pokud se tým posunul, bere ho jako výsledek tahu. Tah se tak neprovede dvakrát a hráč nedostane chybu za tah, který se povedl.
 - **Pollování** (`features/player/player-page.tsx`): telefon se ptá po 30 s, zamčený po 60 s, po chybě po 10 s, vždy s rozptylem ±20 %. Víc ne: hra běží na tarifu Vercel Hobby, který počítá volání funkce a čas procesoru.
-- **Úsporné odpovědi** (`packages/api/src/wire.ts`): pollované odpovědi (`intro`, `login`, `state`, `choose`, `scan`, `overview`, `time-breakdown`, `devices`) jdou po drátě jako pole místo objektů, výčty jako indexy a časy jako epoch ms; chybějící hodnota je `null`. `api.ts` skládá každé drátové schéma s objektovým přes `Schema.decodeTo`, takže server i klient pracují dál s objekty. Pořadí v `NODE_TYPES` a `PLAYER_STATUSES` se jen rozšiřuje na konci, telefon se starší verzí by jinak četl špatnou hodnotu. Stav týmu je o pětinu menší, přehled administrace asi o 40 %.
+- **Úsporné odpovědi** (`packages/api/src/wire.ts`): pollované odpovědi (`intro`, `login`, `state`, `choose`, `scan`, `overview`, `time-breakdown`, `devices`) jdou po drátě jako pole místo objektů, výčty jako indexy a časy jako epoch ms; chybějící hodnota je `null`. `api.ts` skládá každé drátové schéma s objektovým přes `Schema.decodeTo`, takže server i klient pracují dál s objekty. Pořadí v `NODE_TYPES`, `PLAYER_STATUSES` (z nich se skládají i schémata v `api.ts`) a `THEMES` v `packages/core` se jen rozšiřuje na konci, telefon se starší verzí by jinak četl špatnou hodnotu. Stav týmu je o pětinu menší, přehled administrace asi o 40 %.
 - **ETag** (`server/http-cache.ts`): odpověď na GET má ETag a `Cache-Control: private, no-cache`. Prohlížeč se při dalším dotazu ptá, jestli se odpověď změnila, a když ne, dostane jen hlavičky (304). Poll týmu, který stojí, tak přenese pár set bajtů místo celého uzlu.
 - **Cache souborů** (`scripts/build-vercel.ts`): soubory v `/assets` mají v názvu otisk obsahu, telefon si je drží rok. `index.html` se ověřuje při každém otevření, takže po nasazení se vždy otevře nová verze.
 - **Nová verze v otevřené záložce** (`lib/version.ts`): API v každé odpovědi posílá hlavičku `x-app-version`. Když je jiná než verze stránky, stránka se načte znovu, až se tým posune nebo se hráč vrátí do hry z jiné aplikace (po odpovědi na dotaz, který se při návratu pošle). Když stránka odpovědi nerozumí, načte se znovu hned. Chybějící soubor v `/assets` (ze starší verze) skončí 404, ne `index.html`. Pozice v textu je v URL. Pro stejnou verzi se stránka znovu načte jen jednou.

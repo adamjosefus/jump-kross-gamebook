@@ -1,4 +1,4 @@
-import { DEVICE_LOCKED_MESSAGE, type PlayerView } from '@gamebook/api';
+import type { PlayerView } from '@gamebook/api';
 import { parseQr } from '@gamebook/core';
 import { IconLoader2, IconRefresh, IconWifiOff } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,7 +19,7 @@ import { jittered, pollSeed } from './poll';
 import { ACCEPTED_MS, type ScanOutcome } from './qr-scanner';
 import {
   CLOSED_TEXT,
-  LOCKED_TEXT,
+  lockedText,
   type NextCheck,
   NOT_STARTED_TEXT,
   WaitingScreen,
@@ -192,8 +192,9 @@ export const PlayerPage = () => {
 
   const onLogin = (next: PlayerView) => {
     void onResult(next);
+    // A locked phone says why on its screen; the toast names the team it joined all the same.
     if (next.status === 'locked') {
-      playerToast.info(DEVICE_LOCKED_MESSAGE);
+      playerToast.info(next.loginMessages.loggedIn);
     } else {
       playerToast.success(next.loginMessages.loggedIn);
     }
@@ -349,7 +350,7 @@ export const PlayerPage = () => {
       ) : view.status === 'locked' ? (
         // Another phone of the team holds the lock; this one asks now and then whether it is free.
         <WaitingScreen
-          message={LOCKED_TEXT}
+          message={lockedText(view.team.name)}
           aside={aside}
           nextCheck={nextCheck(state, statePoll(state))}
           countdown

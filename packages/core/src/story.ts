@@ -1,6 +1,10 @@
 import type { State } from './types.ts';
 
 /** Looks of one segment; the player maps each theme to its own styles. */
+/**
+ * The order is part of the API's compact wire format (a segment's theme is sent as its index), so a
+ * new theme goes at the end: a phone still on the previous build would read a moved one wrongly.
+ */
 export const THEMES = ['default', 'intro', 'green', 'red', 'letter', 'description'] as const;
 export type Theme = (typeof THEMES)[number];
 

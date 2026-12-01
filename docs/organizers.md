@@ -32,7 +32,7 @@ Vytištěné kódy jsou podepsané tajným klíčem aplikace. Dokud se klíč ne
 - **Panel „Klany“** na stránce Živě ukazuje u každého klanu, kde v příběhu je, jeho stav, počet aktivních zařízení a kdy naposledy hrál. Štítek říká, v jaké kapitole tým je (nebo „Mezi kapitolami“) a jak dlouho; pod ním je celkový čas a výsledek. Klany jde řadit podle pořadí, názvu, výsledného a celkového času nebo hodnoty stavu.
 - **Panel „Poslední akce“** ukazuje posledních 50 akcí všech týmů: volby, skeny (s názvem kódu), restarty a zásahy organizátorů.
 - **Graf** ukazuje týmy jako barevná kolečka na uzlech, kde stojí, a kolikrát klany do uzlu dorazily.
-- **Pozastavení:** „Pozastavit“ na stránce Hra zastaví hru všem týmům najednou; telefony ukážou čekací obrazovku nejpozději do 30 sekund, než se znovu zeptají serveru. Po pokračování týmy navážou tam, kde skončily. Čas jim během pauzy běží dál.
+- **Pozastavení:** „Pozastavit“ na stránce Hra zastaví hru všem týmům najednou; telefony ukážou čekací obrazovku, až se znovu zeptají serveru, nejpozději asi do 40 sekund. Po pokračování týmy navážou tam, kde skončily. Čas jim během pauzy běží dál.
 
 ### Zásahy do hry
 
@@ -46,9 +46,9 @@ Po restartu i vynulování se telefony týmu odhlásí a čas se rozběhne, až 
 
 ### Zařízení
 
-Stránka Zařízení ukazuje telefony přihlášené k týmům (aktivní je ten, který se ozval v posledních dvou minutách). Zařízení jde **odhlásit**, nebo **zablokovat**; zablokované se nepřihlásí k žádnému týmu, dokud ho neodblokujete. Přihlášení samo vyprší po dvou dnech.
+Stránka Zařízení ukazuje telefony přihlášené k týmům (aktivní je ten, který se ozval v posledních dvou minutách). Zařízení jde **odhlásit**, **uvolnit mu zámek** (viz níže), nebo **zablokovat**; zablokované se nepřihlásí k žádnému týmu, dokud ho neodblokujete. Přihlášení samo vyprší po dvou dnech.
 
-Za tým hraje vždy jen jeden telefon; má u sebe štítek **odemčený**. Ostatní telefony týmu čekají a jednou za minutu se zeptají, jestli je zámek volný. Zámek se uvolní sám, když se odemčený telefon 2 minuty neozve, nebo když se odhlásí či přepne na jiný tým. Když tým potřebuje hrát na jiném telefonu hned (třeba hrající telefon nejde rozsvítit), **uvolněte zámek** tlačítkem se zámkem u odemčeného zařízení. Hru pak převezme telefon týmu, který se ozve jako první, nejpozději do minuty.
+Za tým hraje vždy jen jeden telefon; má u sebe štítek **odemčený**. Ostatní telefony týmu čekají a jednou za minutu se zeptají, jestli je zámek volný. Zámek se uvolní sám, když se odemčený telefon 2 minuty neozve, nebo když se odhlásí či přepne na jiný tým. Když tým potřebuje hrát na jiném telefonu hned, **uvolněte zámek** tlačítkem se zámkem u odemčeného zařízení (na telefonu v menu se třemi tečkami). Uvolněný telefon si hru 2 minuty nevezme zpátky, převezme ji jiný telefon týmu, ten, který se ozve jako první, asi do minuty a čtvrt. Má-li tým jen jeden telefon, zámek mu neuvolňujte, i on by 2 minuty čekal.
 
 ## Čas a výsledky
 

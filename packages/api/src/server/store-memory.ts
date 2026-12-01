@@ -1,6 +1,7 @@
 import { Effect, Layer } from 'effect';
 
 import {
+  LOCK_RENEW_MS,
   Store,
   type AdminFailures,
   type BanRow,
@@ -22,8 +23,11 @@ interface TeamLock {
   readonly seenAt: Date;
 }
 
-/** The holder renews its lock at most this often, as the Postgres store does. */
-const LOCK_RENEW_MS = 20_000;
+/** The session the organisers took a team's lock from, and when. */
+interface LockRelease {
+  readonly sessionId: string;
+  readonly at: Date;
+}
 
 /** How many times each key occurs. */
 const countBy = <K>(keys: readonly K[]): ReadonlyMap<K, number> =>
@@ -41,6 +45,8 @@ export interface MemoryData {
   readonly sessions: Map<string, StoredSession>;
   /** Each team's lock, by the team's id. */
   readonly locks: Map<number, TeamLock>;
+  /** The last release of each team's lock by the organisers, by the team's id. */
+  readonly releases: Map<number, LockRelease>;
   readonly adminFailures: Map<string, AdminFailures>;
   readonly bans: Map<string, BanRow>;
   log: readonly LogRow[];
@@ -53,6 +59,7 @@ export const emptyMemoryData = (): MemoryData => ({
   teams: new Map(),
   sessions: new Map(),
   locks: new Map(),
+  releases: new Map(),
   adminFailures: new Map(),
   bans: new Map(),
   log: [],
@@ -63,7 +70,7 @@ export const emptyMemoryData = (): MemoryData => ({
 
 /** In-process store for local development without a database and for tests. */
 export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
-  const { teams, sessions, locks, adminFailures, bans } = data;
+  const { teams, sessions, locks, releases, adminFailures, bans } = data;
 
   /** Whether the lock is held by a live session renewed within `leaseMs`. */
   const lockHeld = (lock: TeamLock | undefined, leaseMs: number, now: number) =>
@@ -235,6 +242,16 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
           return { teamId: session.teamId, holdsLock: false };
         }
 
+        // The session the organisers took the lock from does not take it back for the lease.
+        const release = releases.get(session.teamId);
+        if (
+          !own &&
+          release?.sessionId === id &&
+          now.getTime() - release.at.getTime() < lockLeaseMs
+        ) {
+          return { teamId: session.teamId, holdsLock: false };
+        }
+
         if (!own || now.getTime() - (lock?.seenAt.getTime() ?? 0) >= LOCK_RENEW_MS) {
           locks.set(session.teamId, { sessionId: id, seenAt: now });
         }
@@ -247,6 +264,7 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
         for (const [teamId, lock] of locks) {
           if (lock.sessionId === sessionId) {
             locks.delete(teamId);
+            releases.set(teamId, { sessionId, at: new Date() });
           }
         }
       }),

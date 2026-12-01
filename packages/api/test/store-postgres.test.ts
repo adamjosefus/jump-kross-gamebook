@@ -229,7 +229,7 @@ describe('postgres store', () => {
     expect(await run(store.touchSession('tablet', old, LEASE))).toBeUndefined();
   });
 
-  it('gives the lock of a team to one session at a time and frees it after the lease', async () => {
+  it('gives the lock of a team to one session and frees it after the lease', async () => {
     await run(store.ensureTeam(7));
     const client = { ip: undefined, userAgent: undefined, deviceId: undefined };
     await run(store.createSession('lock-a', 7, client));
@@ -237,7 +237,8 @@ describe('postgres store', () => {
     const old = new Date(Date.now() - 60_000);
     const touch = (id: string) => run(store.touchSession(id, old, LEASE));
 
-    // Both ask for the free lock at once; exactly one gets it.
+    // Both ask for the free lock; exactly one gets it. PGlite runs the two one after the other,
+    // so this checks the order, not two instances racing.
     const [first, second] = await Promise.all([touch('lock-a'), touch('lock-b')]);
     expect(
       [first!.holdsLock, second!.holdsLock].toSorted((one, other) => Number(one) - Number(other)),
@@ -259,11 +260,14 @@ describe('postgres store', () => {
     expect(await touch(waiter)).toEqual({ teamId: 7, holdsLock: true });
     expect(await touch(holder)).toEqual({ teamId: 7, holdsLock: false });
 
-    // Released by the organisers, or with its session deleted, the lock is free at once.
+    // Released by the organisers, the lock does not go back to the same session for the lease;
+    // with its session deleted, it is free at once.
     await run(store.releaseLock(waiter));
+    expect(await touch(waiter)).toEqual({ teamId: 7, holdsLock: false });
     expect(await touch(holder)).toEqual({ teamId: 7, holdsLock: true });
     await run(store.deleteSession(holder));
-    expect(await touch(waiter)).toEqual({ teamId: 7, holdsLock: true });
+    await run(store.createSession('lock-c', 7, client));
+    expect(await touch('lock-c')).toEqual({ teamId: 7, holdsLock: true });
     // The later tests count the teams.
     await db.query('delete from team where id = 7');
   });

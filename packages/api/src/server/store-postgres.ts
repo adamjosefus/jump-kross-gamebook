@@ -4,6 +4,7 @@ import { Effect, Layer, Schema } from 'effect';
 
 import { SCHEMA } from './schema.ts';
 import {
+  LOCK_RENEW_MS,
   Store,
   StoreError,
   type AdminFailures,
@@ -295,9 +296,16 @@ export const makePostgresStore = (client: SqlClient) => {
       query(async () => {
         const after = createdAfter.toISOString();
         // One statement, so the lock costs no extra round trip. The session's last touch is only
-        // written when older than 30 s and the holder's lock only renewed after 20 s, so polling
-        // stays mostly a read. Two sessions taking a free lock at once: the second update waits
-        // for the first, then finds the lock taken and changes nothing.
+        // written when older than 30 s and the holder's lock only renewed after `LOCK_RENEW_MS`, so
+        // polling stays mostly a read. Two sessions taking a free lock at once: the second update
+        // waits for the first and rechecks the team's row, which now has a fresh lock. The check
+        // that the holder's session still exists reads the statement's snapshot, though: if the
+        // first session was created after the second statement began, both may get the lock for
+        // this one answer, and the next request of the first sees it lost. Its moves are refused
+        // from then on, so two moves never pass.
+        //
+        // A session the organisers took the lock from does not take it back for the lease, so the
+        // team's other device gets it even though it asks less often.
         const [row] = await run(sql`
           with own as (
             select team_id from session
@@ -317,7 +325,14 @@ export const makePostgresStore = (client: SqlClient) => {
                 or lock_seen_at is null
                 or lock_seen_at < now() - ${lockLeaseMs}::int * interval '1 millisecond'
                 or not exists (select 1 from session holder where holder.id = team.lock_session)
-                or (lock_session = ${id} and lock_seen_at < now() - interval '20 seconds')
+                or (
+                  lock_session = ${id}
+                  and lock_seen_at < now() - ${LOCK_RENEW_MS}::int * interval '1 millisecond'
+                )
+              )
+              and not (
+                lock_released_session is not distinct from ${id}
+                and lock_released_at >= now() - ${lockLeaseMs}::int * interval '1 millisecond'
               )
             returning id
           )
@@ -339,7 +354,11 @@ export const makePostgresStore = (client: SqlClient) => {
       query(
         async () =>
           void (await run(sql`
-            update team set lock_session = null, lock_seen_at = null
+            update team set
+              lock_session = null,
+              lock_seen_at = null,
+              lock_released_session = ${sessionId},
+              lock_released_at = now()
             where lock_session = ${sessionId}`)),
       ),
     activeDevices: (since) =>

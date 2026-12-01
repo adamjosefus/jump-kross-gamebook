@@ -50,6 +50,12 @@ export interface SessionRow {
   readonly holdsLock: boolean;
 }
 
+/**
+ * The holder of a team's lock renews it at most this often, so that its polls stay mostly reads;
+ * both stores use it.
+ */
+export const LOCK_RENEW_MS = 20_000;
+
 /** A session's team and whether it holds the team's lock, as every request of a player needs them. */
 export interface TouchedSession {
   readonly teamId: number;
@@ -169,7 +175,10 @@ export interface StoreShape {
     lockLeaseMs: number,
   ) => Effect.Effect<TouchedSession | undefined, StoreError>;
   readonly deleteSession: (id: string) => Effect.Effect<void, StoreError>;
-  /** The session lets go of its team's lock, if it holds it; the next device to ask takes it. */
+  /**
+   * The session lets go of its team's lock, if it holds it, and cannot take it again for
+   * `lockLeaseMs`: another device of the team takes it, the next one to ask.
+   */
   readonly releaseLock: (sessionId: string) => Effect.Effect<void, StoreError>;
   /** Devices seen since `since`, per team. */
   readonly activeDevices: (since: Date) => Effect.Effect<ReadonlyMap<number, number>, StoreError>;

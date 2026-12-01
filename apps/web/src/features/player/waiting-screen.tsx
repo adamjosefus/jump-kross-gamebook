@@ -1,8 +1,4 @@
-import {
-  DEVICE_LOCKED_MESSAGE,
-  GAME_CLOSED_MESSAGE,
-  GAME_NOT_STARTED_MESSAGE,
-} from '@gamebook/api';
+import { GAME_CLOSED_MESSAGE, GAME_NOT_STARTED_MESSAGE } from '@gamebook/api';
 import * as React from 'react';
 
 import { cn } from '@/lib/utils';
@@ -22,9 +18,11 @@ export const CLOSED_TEXT = `${GAME_CLOSED_MESSAGE}\n\nAž bude hra pokračovat, 
 
 /**
  * The waiting screen of a phone whose team plays on another one: only the phone holding the
- * team's lock plays, so two phones cannot make different moves at once.
+ * team's lock plays, so two phones cannot make different moves at once. It names the team, so a
+ * player who scanned another team's card by mistake sees it.
  */
-export const LOCKED_TEXT = `${DEVICE_LOCKED_MESSAGE}\n\nZa tým může hrát vždy jen jeden telefon, aby se vám tahy nepletly. Tento telefon se odemkne sám, až ten druhý nebude mít hru otevřenou déle než 2\u00a0minuty. Pokud to nejde, požádejte o\u00a0pomoc organizátory.`;
+export const lockedText = (teamName: string) =>
+  `Tým ${teamName} už hraje na jiném telefonu.\n\nZa tým může hrát vždy jen jeden telefon, aby se vám tahy nepletly. Když ten druhý nebude mít hru otevřenou déle než 2\u00a0minuty, převezme ji telefon týmu, který se potom ozve jako první, třeba tento. Pokud to nejde, požádejte o\u00a0pomoc organizátory.`;
 
 /** When the phone last asked the server and when it asks again, in epoch milliseconds. */
 export type NextCheck = { readonly from: number; readonly at: number };
@@ -118,8 +116,8 @@ const CheckCountdown = ({ at }: { readonly at: number }) => {
   }, []);
   const left = Math.ceil((at - now) / 1000);
   return (
-    // Not announced: a screen reader would read out every second.
-    <p className='font-sans text-sm text-muted-foreground tabular-nums' aria-live='off'>
+    // Kept out of the screen's live region: a screen reader would read it out every second.
+    <p className='font-sans text-sm text-muted-foreground tabular-nums'>
       {left > 0 ? `Další kontrola za ${minutesAndSeconds(left)}` : 'Kontroluji…'}
     </p>
   );
@@ -160,19 +158,21 @@ export const WaitingScreen = ({
     }
     aside={aside}
   >
-    <div className={cn('flex-1', OPTICAL_CENTER)} role='status'>
+    <div className={cn('flex-1', OPTICAL_CENTER)}>
       <div className='flex flex-col gap-6'>
-        <div className='flex items-center gap-2.5' aria-hidden='true'>
-          {DOT_DELAYS.map((delay) => (
-            <span
-              key={delay}
-              className={cn(CIRCLE, 'waiting-dot rounded-full bg-muted-foreground')}
-              style={{ animationDelay: delay }}
-            />
-          ))}
-          {nextCheck !== undefined && <CheckPie {...nextCheck} />}
+        <div className='flex flex-col gap-6' role='status'>
+          <div className='flex items-center gap-2.5' aria-hidden='true'>
+            {DOT_DELAYS.map((delay) => (
+              <span
+                key={delay}
+                className={cn(CIRCLE, 'waiting-dot rounded-full bg-muted-foreground')}
+                style={{ animationDelay: delay }}
+              />
+            ))}
+            {nextCheck !== undefined && <CheckPie {...nextCheck} />}
+          </div>
+          <StoryText content={message} theme='default' instant />
         </div>
-        <StoryText content={message} theme='default' instant />
         {countdown && nextCheck !== undefined && <CheckCountdown at={nextCheck.at} />}
       </div>
     </div>

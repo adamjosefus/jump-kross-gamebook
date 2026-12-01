@@ -809,8 +809,16 @@ describe('devices from the admin', () => {
     }[] = (await admin('GET', '/api/admin/devices')).body.devices;
     const holder = listed.find((entry) => entry.teamId === 2 && entry.holdsLock)!;
     expect((await admin('POST', `/api/admin/devices/${holder.id}/release-lock`)).status).toBe(204);
-    expect(await status(other)).toBe('playing');
+    // The phone asks more often, but does not take back the lock it was released from.
     expect(await status(phone)).toBe('locked');
+    expect(await status(other)).toBe('playing');
+    // Once the lease has passed, the released phone may take a free lock again.
+    data.releases.set(2, {
+      ...data.releases.get(2)!,
+      at: new Date(Date.now() - LOCK_LEASE_MS - 1000),
+    });
+    await other('POST', '/api/player/logout');
+    expect(await status(phone)).toBe('playing');
     await fresh.dispose();
   });
 
