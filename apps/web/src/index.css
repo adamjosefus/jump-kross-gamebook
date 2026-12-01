@@ -339,6 +339,31 @@ html:has(.player-page) {
   opacity: 0.2;
   animation: waiting-dot 1.4s ease-in-out infinite;
 }
+/**
+ * The speed test's position dot (TrackView): rings that grow out of the blue dot and fade, as in
+ * map apps. Scaled around their own center, which in SVG needs the fill box.
+ */
+@keyframes here-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  to {
+    transform: scale(4);
+    opacity: 0;
+  }
+}
+.here-pulse {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: here-pulse 2.4s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .here-pulse {
+    animation: none;
+  }
+}
 @keyframes waiting-pie {
   to {
     transform: rotate(360deg);

@@ -5,13 +5,26 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import { compass } from './compass';
+import type { Fix } from './location';
 import { formatMbps, OUTCOME_LABEL, type Sample } from './model';
-import { fit, POOR_ACCURACY_M, project, scaleBar, SPEED_BANDS, speedColor } from './track';
+import {
+  fit,
+  POOR_ACCURACY_M,
+  project,
+  projectHere,
+  scaleBar,
+  SPEED_BANDS,
+  speedColor,
+} from './track';
 
 // Room at the edges for the scale bar and the north arrow.
 const VIEWPORT = { width: 360, height: 360, padding: 30 } as const;
 const FAILED = '#dc2626';
 const LINE_WIDTH = 5;
+/** The blue of the position dot in map apps. */
+const HERE = '#2563eb';
+/** Two rings, half a period apart, so one is always on its way out. */
+const PULSE_DELAYS = [0, 1.2] as const;
 /** Dots along a stretch without signal: a round cap every `DOT_GAP` units. */
 const DOT_GAP = 7;
 
@@ -19,7 +32,9 @@ const DOT_GAP = 7;
  * The walk drawn as a line, like a robot vacuum's map, with no map underneath. A stretch between
  * two downloaded samples fades from the color of one speed to the other; a stretch that reaches a
  * failed download has no color and is only dotted, the way a dead spot looks. Each sample is a
- * small hole in the line, a failed one a red dot, and the newest one is ringed.
+ * small hole in the line, a failed one a red dot. Where the phone is now is a blue dot with
+ * pulsing rings, as in map apps, in a pale circle of the fix's accuracy; without it (the
+ * measurement stopped), the newest sample is ringed.
  *
  * The whole walk always fills the width: as it grows, the drawing zooms out. With the phone's
  * compass, the drawing turns so that the way the phone faces is up, as the street in front of
@@ -27,9 +42,12 @@ const DOT_GAP = 7;
  */
 export const TrackView = ({
   samples,
+  here,
   className,
 }: {
   readonly samples: readonly Sample[];
+  /** Where the phone is now, while measuring. */
+  readonly here?: Fix | undefined;
   readonly className?: string | undefined;
 }) => {
   // Safe in `url(#…)`, whatever characters React puts in its ids.
@@ -38,7 +56,14 @@ export const TrackView = ({
   const [followCompass, setFollowCompass] = React.useState(true);
   const rotation = followCompass ? (heading ?? 0) : 0;
   const projected = React.useMemo(() => project(samples), [samples]);
-  const fitted = React.useMemo(() => fit(projected, VIEWPORT, rotation), [projected, rotation]);
+  const herePlaced = React.useMemo(
+    () => (here === undefined ? undefined : projectHere(samples, here)),
+    [samples, here],
+  );
+  const fitted = React.useMemo(
+    () => fit(projected, VIEWPORT, rotation, herePlaced),
+    [projected, rotation, herePlaced],
+  );
   const bar = scaleBar(fitted.scale, 100);
   const last = fitted.points.at(-1);
   const segments = fitted.points.slice(1).flatMap((point, index) => {
@@ -65,7 +90,7 @@ export const TrackView = ({
           role='img'
           aria-label={`Stopa měření, ${samples.length} bodů`}
         >
-          {fitted.points.length === 0 ? (
+          {fitted.points.length === 0 && fitted.here === undefined ? (
             <text
               x={VIEWPORT.width / 2}
               y={VIEWPORT.height / 2}
@@ -142,15 +167,38 @@ export const TrackView = ({
                   </circle>
                 );
               })}
-              {last !== undefined && (
-                <circle
-                  cx={last.x}
-                  cy={last.y}
-                  r={10}
-                  fill='none'
-                  strokeWidth={2}
-                  className='stroke-foreground'
-                />
+              {fitted.here !== undefined && here !== undefined ? (
+                <g transform={`translate(${fitted.here.x} ${fitted.here.y})`}>
+                  <circle
+                    r={Math.min(here.accuracyM * fitted.scale, VIEWPORT.width / 2)}
+                    fill={HERE}
+                    fillOpacity={0.12}
+                    stroke={HERE}
+                    strokeOpacity={0.3}
+                    strokeWidth={1}
+                  />
+                  {PULSE_DELAYS.map((delay) => (
+                    <circle
+                      key={delay}
+                      r={7}
+                      fill={HERE}
+                      className='here-pulse'
+                      style={{ animationDelay: `${delay}s` }}
+                    />
+                  ))}
+                  <circle r={6.5} fill={HERE} strokeWidth={2.5} className='stroke-background' />
+                </g>
+              ) : (
+                last !== undefined && (
+                  <circle
+                    cx={last.x}
+                    cy={last.y}
+                    r={10}
+                    fill='none'
+                    strokeWidth={2}
+                    className='stroke-foreground'
+                  />
+                )
               )}
               <g transform='translate(12 16)'>
                 <line

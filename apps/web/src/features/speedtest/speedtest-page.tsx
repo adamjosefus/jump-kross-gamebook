@@ -90,7 +90,7 @@ export const SpeedtestPage = () => {
           />
           <ScreenStatus />
           {speedtest.storageFailed && <StorageWarning />}
-          <TrackView samples={speedtest.samples} />
+          <TrackView samples={speedtest.samples} here={speedtest.fix} />
           <Button variant='destructive' size='lg' onClick={() => setConfirm('stop')}>
             <IconPlayerStop />
             Ukončit měření

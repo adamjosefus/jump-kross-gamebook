@@ -9,29 +9,44 @@ export interface TrackPoint {
 
 const EARTH_RADIUS_M = 6_371_000;
 
+interface LatLon {
+  readonly lat: number;
+  readonly lon: number;
+}
+
+/** Meters east (`x`) and south (`y`) of `origin`. */
+const toPlane = (origin: LatLon, position: LatLon) => {
+  const radians = Math.PI / 180;
+  return {
+    x: (position.lon - origin.lon) * radians * EARTH_RADIUS_M * Math.cos(origin.lat * radians),
+    y: (origin.lat - position.lat) * radians * EARTH_RADIUS_M,
+  };
+};
+
+const originOf = (samples: readonly Sample[]) =>
+  samples.find((sample) => sample.position !== null)?.position ?? undefined;
+
 /**
  * Places the samples that have a position on a flat plane around the first of them. An
  * equirectangular projection is exact enough for the few kilometers one walks: the error grows
  * with the square of the distance and stays under a meter there. North is up, so `y` grows south.
  */
 export const project = (samples: readonly Sample[]): readonly TrackPoint[] => {
-  const located = samples.filter((sample) => sample.position !== null);
-  const origin = located[0]?.position;
-  if (origin === undefined || origin === null) {
+  const origin = originOf(samples);
+  if (origin === undefined) {
     return [];
   }
 
-  const radians = Math.PI / 180;
-  const cosLat = Math.cos(origin.lat * radians);
-  return located.map((sample) => {
-    const position = sample.position ?? origin;
-    return {
-      x: (position.lon - origin.lon) * radians * EARTH_RADIUS_M * cosLat,
-      y: (origin.lat - position.lat) * radians * EARTH_RADIUS_M,
-      sample,
-    };
-  });
+  return samples.flatMap((sample) =>
+    sample.position === null ? [] : [{ ...toPlane(origin, sample.position), sample }],
+  );
 };
+
+/** Where the phone is now, on the same plane as `project` puts the samples. */
+export const projectHere = (
+  samples: readonly Sample[],
+  here: LatLon,
+): { readonly x: number; readonly y: number } => toPlane(originOf(samples) ?? here, here);
 
 export interface Viewport {
   readonly width: number;
@@ -41,6 +56,8 @@ export interface Viewport {
 
 export interface Fitted {
   readonly points: readonly { readonly x: number; readonly y: number; readonly sample: Sample }[];
+  /** Where the phone is now, when it was given. */
+  readonly here: { readonly x: number; readonly y: number } | undefined;
   /** Pixels per meter. */
   readonly scale: number;
   /** Where north points on the drawing, as a unit vector in screen coordinates. */
@@ -55,48 +72,49 @@ export interface Fitted {
  * box: however the drawing turns, it never leaves the viewport and the zoom does not change, and as
  * the walk grows the drawing zooms out by itself to keep all of it across the full width. A walk
  * that fits in `minRadiusM` is drawn at the scale of that radius, so the first steps do not fill
- * the whole screen.
+ * the whole screen. Where the phone is now (`here`) counts as part of the walk.
  */
 export const fit = (
   points: readonly TrackPoint[],
   viewport: Viewport,
   headingDeg = 0,
+  here?: { readonly x: number; readonly y: number },
   minRadiusM = 20,
 ): Fitted => {
   const radians = (headingDeg * Math.PI) / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
   const north = { x: -sin, y: -cos };
-  if (points.length === 0) {
-    return { points: [], scale: 1, north };
+  const all = here === undefined ? points : [...points, here];
+  if (all.length === 0) {
+    return { points: [], here: undefined, scale: 1, north };
   }
 
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
+  const xs = all.map((point) => point.x);
+  const ys = all.map((point) => point.y);
   const centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
   const centerY = (Math.min(...ys) + Math.max(...ys)) / 2;
   const radius = Math.max(
     minRadiusM,
-    ...points.map((point) => Math.hypot(point.x - centerX, point.y - centerY)),
+    ...all.map((point) => Math.hypot(point.x - centerX, point.y - centerY)),
   );
   const scale =
     Math.min(viewport.width / 2 - viewport.padding, viewport.height / 2 - viewport.padding) /
     radius;
+  const place = (point: { readonly x: number; readonly y: number }) => {
+    // East and north of the center, turned so the heading points up.
+    const east = point.x - centerX;
+    const northward = centerY - point.y;
+    const right = east * cos - northward * sin;
+    const up = east * sin + northward * cos;
+    return { x: viewport.width / 2 + right * scale, y: viewport.height / 2 - up * scale };
+  };
+
   return {
     scale,
     north,
-    points: points.map((point) => {
-      // East and north of the center, turned so the heading points up.
-      const east = point.x - centerX;
-      const northward = centerY - point.y;
-      const right = east * cos - northward * sin;
-      const up = east * sin + northward * cos;
-      return {
-        x: viewport.width / 2 + right * scale,
-        y: viewport.height / 2 - up * scale,
-        sample: point.sample,
-      };
-    }),
+    here: here === undefined ? undefined : place(here),
+    points: points.map((point) => ({ ...place(point), sample: point.sample })),
   };
 };
 

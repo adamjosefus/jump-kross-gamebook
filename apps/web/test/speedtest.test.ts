@@ -10,7 +10,7 @@ import {
   toCsv,
   toJson,
 } from '@/features/speedtest/model';
-import { fit, project, scaleBar, speedColor } from '@/features/speedtest/track';
+import { fit, project, projectHere, scaleBar, speedColor } from '@/features/speedtest/track';
 
 const sample = (index: number, overrides: Partial<Sample> = {}): Sample => ({
   id: `s${index}`,
@@ -178,6 +178,17 @@ describe('track', () => {
     expect(fitted.points[1]?.y ?? 0).toBeLessThan(fitted.points[0]?.y ?? 0);
     expect(fitted.north.x).toBeCloseTo(-1);
     expect(fitted.north.y).toBeCloseTo(0);
+  });
+
+  it('keeps where the phone is now in view, on the same plane as the samples', () => {
+    const samples = [sample(0, { position: { lat: 50, lon: 14, accuracyM: 5, ageMs: 0 } })];
+    const here = projectHere(samples, { lat: 50.001, lon: 14 });
+    expect(here.x).toBeCloseTo(0);
+    expect(here.y).toBeCloseTo(-111.2, 0);
+    const fitted = fit(project(samples), { width: 100, height: 100, padding: 10 }, 0, here);
+    expect(fitted.here?.y).toBeCloseTo(10);
+    expect(fitted.points[0]?.y).toBeCloseTo(90);
+    expect(projectHere([], { lat: 50, lon: 14 })).toEqual({ x: 0, y: 0 });
   });
 
   it('picks a round length for the scale bar', () => {
