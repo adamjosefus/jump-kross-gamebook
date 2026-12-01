@@ -84,6 +84,12 @@ writeFileSync(
           headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
           continue: true,
         },
+        // The speed test's file is downloaded again and again to time it; no cache may answer.
+        {
+          src: '^/speedtest/sample\\.bin$',
+          headers: { 'Cache-Control': 'no-store' },
+          continue: true,
+        },
         { src: '^/api/(.*)$', dest: '/api' },
         { handle: 'filesystem' },
         // A built file this deploy does not have (one of an older build, asked for by a page

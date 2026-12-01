@@ -115,6 +115,19 @@ const print = createRoute({
   component: lazyRouteComponent(() => import('@/features/admin/print-page'), 'PrintPage'),
 });
 
+/**
+ * The mobile internet speed test: public, no login, and like the rest of the site not indexed
+ * (robots.txt, the meta tag in index.html and X-Robots-Tag). Loaded on demand.
+ */
+const speedtest = createRoute({
+  getParentRoute: () => root,
+  path: '/speedtest',
+  component: lazyRouteComponent(
+    () => import('@/features/speedtest/speedtest-page'),
+    'SpeedtestPage',
+  ),
+});
+
 /** A crash of the page, in the player's language, with the one way out that always works. */
 const Crashed = ({ error }: { readonly error: unknown }) => {
   console.error(error);
@@ -132,6 +145,7 @@ const Crashed = ({ error }: { readonly error: unknown }) => {
 export const router = createRouter({
   routeTree: root.addChildren([
     player,
+    speedtest,
     admin.addChildren([
       adminIndex,
       story,

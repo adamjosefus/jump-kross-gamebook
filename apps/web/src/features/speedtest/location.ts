@@ -1,0 +1,90 @@
+import { Context, Data, Effect, Layer, type Scope } from 'effect';
+
+export interface Fix {
+  readonly lat: number;
+  readonly lon: number;
+  readonly accuracyM: number;
+  /** When the device took the fix (epoch ms). */
+  readonly at: number;
+}
+
+/** The person refused the location, or the browser cannot give one at all. */
+export class LocationDenied extends Data.TaggedError('LocationDenied')<{
+  readonly reason: 'denied' | 'unsupported';
+}> {}
+
+/** The newest fix of a running watch, and a way to hear about the next ones. */
+export interface Watch {
+  readonly latest: () => Fix | undefined;
+}
+
+/**
+ * Follows the phone's position while the scope is open. It is asked for only from the action that
+ * starts a measurement, so the browser's permission prompt appears after the tap on the button and
+ * never on its own when the page opens. It waits for the first answer: a refusal fails, any other
+ * trouble (no fix yet, a timeout) lets the measurement start without a position.
+ */
+export class Location extends Context.Service<
+  Location,
+  {
+    readonly watch: (
+      onFix: (fix: Fix) => void,
+    ) => Effect.Effect<Watch, LocationDenied, Scope.Scope>;
+  }
+>()('speedtest/Location') {}
+
+const toFix = (position: GeolocationPosition): Fix => ({
+  lat: position.coords.latitude,
+  lon: position.coords.longitude,
+  accuracyM: position.coords.accuracy,
+  at: position.timestamp,
+});
+
+export const BrowserLocation = Layer.succeed(Location, {
+  watch: (onFix) =>
+    Effect.gen(function* () {
+      let latest: Fix | undefined;
+      const record = (position: GeolocationPosition) => {
+        latest = toFix(position);
+        onFix(latest);
+      };
+
+      if (!('geolocation' in navigator)) {
+        return yield* new LocationDenied({ reason: 'unsupported' });
+      }
+
+      yield* Effect.acquireRelease(
+        Effect.callback<number, LocationDenied>((resume) => {
+          let settled = false;
+          const id = navigator.geolocation.watchPosition(
+            (position) => {
+              record(position);
+              if (!settled) {
+                settled = true;
+                resume(Effect.succeed(id));
+              }
+            },
+            (error) => {
+              if (settled) {
+                return;
+              }
+
+              settled = true;
+              if (error.code === error.PERMISSION_DENIED) {
+                navigator.geolocation.clearWatch(id);
+                resume(Effect.fail(new LocationDenied({ reason: 'denied' })));
+              } else {
+                resume(Effect.succeed(id));
+              }
+            },
+            { enableHighAccuracy: true, maximumAge: 0, timeout: 30_000 },
+          );
+          // Interrupted while waiting for the first answer: the watch goes with it.
+          return Effect.sync(() => navigator.geolocation.clearWatch(id));
+        }),
+        (id) => Effect.sync(() => navigator.geolocation.clearWatch(id)),
+      );
+
+      return { latest: () => latest } satisfies Watch;
+    }),
+});

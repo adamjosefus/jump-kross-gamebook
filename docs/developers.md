@@ -49,6 +49,8 @@ Schéma (`server/schema.ts`) je idempotentní SQL, které se pustí při prvním
 - `features/story` – graf příběhu (React Flow, rozložení ELK, rámečky kapitol).
 - Administrace se načítá až na vyžádání, takže telefony stahují jen část pro hráče. Co hráč potřebuje během hry (skener, dialogy), se naopak stahuje hned: na slabém signálu by líné načtení přišlo právě ve chvíli, kdy je potřeba.
 
+- `features/speedtest` – veřejná stránka `/speedtest`, která měří rychlost mobilního internetu podle polohy. Každých 5 s stáhne `public/speedtest/sample.bin` (256 kB náhodných bajtů, `Cache-Control: no-store`, v URL pokaždé jiný parametr), změřený čas spojí s GPS a uloží do localStorage v telefonu. Na server nic neposílá. Data jdou stáhnout jako CSV nebo GeoJSON, zkopírovat nebo poslat e-mailem. O polohu se stránka ptá až po klepnutí na „Spustit měření“.
+
 ### Pomalý a výpadkový internet
 
 Hráči hrají venku na mobilních datech, takže klient počítá se spojením, které vázne nebo vypadává:
