@@ -1,16 +1,34 @@
 import { describe, expect, it } from 'vitest';
 
+import { freshFix, MAX_FIX_AGE_MS } from '@/features/speedtest/location';
 import {
   CSV_HEADER,
   exportFileName,
   mailtoHref,
   megabitsPerSecond,
+  MIN_TRANSFER_MS,
   type Sample,
   summary,
   toCsv,
   toJson,
+  transferMbps,
 } from '@/features/speedtest/model';
-import { fit, project, projectHere, scaleBar, speedColor } from '@/features/speedtest/track';
+import {
+  DEFAULT_DRAW_MS,
+  drawDurationMs,
+  fit,
+  following,
+  MAX_STEP_M,
+  MAX_VIEW_RADIUS_M,
+  MIN_VIEW_RADIUS_M,
+  project,
+  projectHere,
+  scaleBar,
+  segments,
+  speedColor,
+  ZOOM_RADII_M,
+  zoomLimits,
+} from '@/features/speedtest/track';
 
 const sample = (index: number, overrides: Partial<Sample> = {}): Sample => ({
   id: `s${index}`,
@@ -39,9 +57,34 @@ const failed = (index: number): Sample => {
 };
 
 describe('megabitsPerSecond', () => {
-  it('counts bits per microsecond-thousand', () => {
+  it('counts megabits per second', () => {
     expect(megabitsPerSecond(262_144, 1000)).toBeCloseTo(2.097, 3);
     expect(megabitsPerSecond(1_000_000, 0)).toBe(0);
+    expect(megabitsPerSecond(1_000_000, -5)).toBe(0);
+  });
+});
+
+describe('transferMbps', () => {
+  it('times the body only, without the wait for the headers', () => {
+    // 50 Mb/s LTE with an 80 ms round trip: 256 kB of body take about 42 ms.
+    const bodyMs = (262_144 * 8) / 50_000;
+    expect(transferMbps(262_144, 80, 80 + bodyMs)).toBeCloseTo(50, 5);
+    // Timed from the request, the same download would read as about 17 Mb/s.
+    expect(megabitsPerSecond(262_144, 80 + bodyMs)).toBeLessThan(18);
+  });
+
+  it('stays finite when the body arrives with the headers', () => {
+    expect(transferMbps(262_144, 80, 80)).toBe(megabitsPerSecond(262_144, MIN_TRANSFER_MS));
+    expect(transferMbps(262_144, 80, 70)).toBe(megabitsPerSecond(262_144, MIN_TRANSFER_MS));
+  });
+});
+
+describe('freshFix', () => {
+  it('drops a fix the watch has not renewed for too long', () => {
+    const fix = { lat: 50, lon: 14, accuracyM: 5, at: 1_000_000 };
+    expect(freshFix(fix, fix.at + MAX_FIX_AGE_MS)).toBe(fix);
+    expect(freshFix(fix, fix.at + MAX_FIX_AGE_MS + 1)).toBeUndefined();
+    expect(freshFix(undefined, fix.at)).toBeUndefined();
   });
 });
 
@@ -189,6 +232,63 @@ describe('track', () => {
     expect(fitted.here?.y).toBeCloseTo(10);
     expect(fitted.points[0]?.y).toBeCloseTo(90);
     expect(projectHere([], { lat: 50, lon: 14 })).toEqual({ x: 0, y: 0 });
+  });
+
+  it('follows the phone: its spot in the middle, zoomed in steps', () => {
+    const viewport = { width: 100, height: 100, padding: 10 };
+    const points = [
+      { x: 0, y: 0, sample: sample(0) },
+      { x: 50, y: 0, sample: sample(1) },
+    ];
+    const near = following(points, viewport, { x: 50, y: 0 });
+    // 50 m to the first sample: the 60 m step, 40 px from the middle to the padding.
+    expect(near?.scale).toBeCloseTo(40 / 60);
+    expect((near?.here?.x ?? 0) + (near?.offset.x ?? 0)).toBeCloseTo(50);
+    expect(near?.points[0]?.x).toBeCloseTo(0);
+    // A small step keeps the zoom, so only the offset changes.
+    const moved = following(points, viewport, { x: 55, y: 0 });
+    expect(moved?.scale).toBe(near?.scale);
+    expect(moved?.points[1]?.x).toBe(near?.points[1]?.x);
+    // Far away: the widest step, the start out of view.
+    const far = following(points, viewport, { x: 1000, y: 0 });
+    expect(far?.scale).toBeCloseTo(40 / ZOOM_RADII_M[5]);
+    expect((far?.points[0]?.x ?? 0) + (far?.offset.x ?? 0)).toBeLessThan(0);
+    // Without a fix, the newest sample is the middle; with nothing, there is no view.
+    const newest = following(points, viewport);
+    expect((newest?.points[1]?.x ?? 0) + (newest?.offset.x ?? 0)).toBeCloseTo(50);
+    expect(following([], viewport)).toBeUndefined();
+  });
+
+  it('limits the pinch between a close and a far view', () => {
+    const limits = zoomLimits({ width: 100, height: 200, padding: 10 });
+    expect(limits.max).toBeCloseTo(40 / MIN_VIEW_RADIUS_M);
+    expect(limits.min).toBeCloseTo(40 / MAX_VIEW_RADIUS_M);
+  });
+
+  it('breaks the line where the fix jumps too far', () => {
+    const at = (x: number, index: number, outcome: Sample['outcome'] = 'ok') => ({
+      x: x * 2,
+      y: 0,
+      sample: sample(index, { outcome }),
+    });
+    const drawn = segments(
+      [at(0, 0), at(20, 1), at(20 + MAX_STEP_M + 1, 2), at(30 + MAX_STEP_M, 3, 'timeout')],
+      2,
+    );
+    expect(drawn.map((segment) => [segment.from.sample.id, segment.to.sample.id])).toEqual([
+      ['s0', 's1'],
+      ['s2', 's3'],
+    ]);
+    expect(drawn.map((segment) => segment.signal)).toEqual([true, false]);
+  });
+
+  it('draws a new stretch over the average time between samples', () => {
+    expect(drawDurationMs([])).toBe(DEFAULT_DRAW_MS);
+    expect(drawDurationMs([sample(0)])).toBe(DEFAULT_DRAW_MS);
+    // \`sample\` starts one every 5 s.
+    expect(drawDurationMs([sample(0), sample(1), sample(2)])).toBe(5000);
+    // A long pause is clamped.
+    expect(drawDurationMs([sample(0), sample(100)])).toBe(10_000);
   });
 
   it('picks a round length for the scale bar', () => {

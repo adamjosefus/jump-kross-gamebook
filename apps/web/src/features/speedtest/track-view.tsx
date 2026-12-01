@@ -1,4 +1,4 @@
-import { IconCompass, IconNavigationNorth } from '@tabler/icons-react';
+import { IconZoomReset } from '@tabler/icons-react';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -8,264 +8,746 @@ import { compass } from './compass';
 import type { Fix } from './location';
 import { formatMbps, OUTCOME_LABEL, type Sample } from './model';
 import {
+  drawDurationMs,
+  type Fitted,
   fit,
+  following,
+  followScale,
+  zoomLimits,
   POOR_ACCURACY_M,
   project,
   projectHere,
   scaleBar,
+  segments,
   SPEED_BANDS,
   speedColor,
 } from './track';
 
-// Room at the edges for the scale bar and the north arrow.
-const VIEWPORT = { width: 360, height: 360, padding: 30 } as const;
-const FAILED = '#dc2626';
-const LINE_WIDTH = 5;
+const LINE_WIDTH = 7;
+/** Diameter of a dead-spot dot: the same for a failed sample and for the dots between them. */
+const DEAD_DOT = 5;
+/** Dots along a stretch without signal: about one every `DOT_GAP` pixels. */
+const DOT_GAP = 10;
 /** The blue of the position dot in map apps. */
 const HERE = '#2563eb';
-/** Two rings, half a period apart, so one is always on its way out. */
-const PULSE_DELAYS = [0, 1.2] as const;
-/** Dots along a stretch without signal: a round cap every `DOT_GAP` units. */
-const DOT_GAP = 7;
+/** Grid dots are about this far apart on screen; the step in meters is a round number. */
+const GRID_PX = 48;
+const FALLBACK_SIZE = { width: 360, height: 360 } as const;
+
+const useSize = (ref: React.RefObject<HTMLElement | null>) => {
+  const [size, setSize] = React.useState<{ readonly width: number; readonly height: number }>(
+    FALLBACK_SIZE,
+  );
+  React.useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null) {
+      return undefined;
+    }
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry !== undefined && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+        setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return size;
+};
+
+const panel =
+  'rounded-2xl bg-background/60 shadow-lg ring-1 ring-foreground/10 backdrop-blur-md backdrop-saturate-150';
 
 /**
- * The walk drawn as a line, like a robot vacuum's map, with no map underneath. A stretch between
- * two downloaded samples fades from the color of one speed to the other; a stretch that reaches a
- * failed download has no color and is only dotted, the way a dead spot looks. Each sample is a
- * small hole in the line, a failed one a red dot. Where the phone is now is a blue dot with
- * pulsing rings, as in map apps, in a pale circle of the fix's accuracy; without it (the
- * measurement stopped), the newest sample is ringed.
+ * The walk drawn as a line, like a robot vacuum's map, on a grid of thin lines instead of a map. A
+ * stretch between two downloaded samples fades from the color of one speed to the other; a
+ * stretch that reaches a failed download is a row of plain grey dots, the way a dead spot looks. A
+ * step longer than `MAX_STEP_M` is not drawn, so the line breaks where the fix jumped. Where the
+ * phone is now is a blue dot, as in map apps, in a pale outlined circle of the fix's accuracy;
+ * without it (the measurement stopped), the newest sample is ringed.
  *
- * The whole walk always fills the width: as it grows, the drawing zooms out. With the phone's
- * compass, the drawing turns so that the way the phone faces is up, as the street in front of
- * the person; a button switches to north up.
+ * `fill` is the view while measuring: the drawing fills its parent, is centered on the person
+ * and, with the phone's compass, turns so that the way the phone faces is up. `top` and `bottom`
+ * float over it; the bottom panel also holds the compass button, the scale sits above it. Without `fill`,
+ * a square shows the whole walk with north up.
  */
 export const TrackView = ({
   samples,
   here,
+  fill = false,
+  top,
+  bottom,
+  headingDeg,
   className,
 }: {
   readonly samples: readonly Sample[];
   /** Where the phone is now, while measuring. */
   readonly here?: Fix | undefined;
+  readonly fill?: boolean;
+  readonly top?: React.ReactNode;
+  readonly bottom?: React.ReactNode;
+  /** Overrides the phone's compass (Storybook). */
+  readonly headingDeg?: number | undefined;
   readonly className?: string | undefined;
 }) => {
   // Safe in `url(#…)`, whatever characters React puts in its ids.
   const id = React.useId().replaceAll(/[^\w-]/g, '');
-  const heading = React.useSyncExternalStore(compass.subscribe, compass.getHeading);
+  const box = React.useRef<HTMLDivElement>(null);
+  const size = useSize(box);
+  const compassHeading = React.useSyncExternalStore(compass.subscribe, compass.getHeading);
+  const heading = headingDeg ?? compassHeading;
   const [followCompass, setFollowCompass] = React.useState(true);
-  const rotation = followCompass ? (heading ?? 0) : 0;
+  const rotation = fill && followCompass ? (heading ?? 0) : 0;
+  const viewport = React.useMemo(
+    () => ({ width: size.width, height: size.height, padding: fill ? 24 : 30 }),
+    [size.width, size.height, fill],
+  );
   const projected = React.useMemo(() => project(samples), [samples]);
   const herePlaced = React.useMemo(
     () => (here === undefined ? undefined : projectHere(samples, here)),
     [samples, here],
   );
-  const fitted = React.useMemo(
-    () => fit(projected, VIEWPORT, rotation, herePlaced),
-    [projected, rotation, herePlaced],
+  // Placed once with north up; the compass turns only the group around them (`rotate` below),
+  // and following the person only shifts it (`offset`), so neither moves a point or rebuilds a
+  // segment, gradient or dot.
+  // The zoom eases to each new step, so the drawing grows or shrinks instead of jumping. A pinch
+  // multiplies it, within `zoomLimits`; the eased part does not lag behind the fingers.
+  const autoZoom = useEased(followScale(projected, viewport, herePlaced));
+  const limits = zoomLimits(viewport);
+  const [pinch, setPinch] = React.useState(1);
+  const zoom = Math.min(limits.max, Math.max(limits.min, autoZoom * pinch));
+  const pinchBounds = React.useRef({ min: 0, max: Number.POSITIVE_INFINITY });
+  React.useEffect(() => {
+    pinchBounds.current = { min: limits.min / autoZoom, max: limits.max / autoZoom };
+  }, [limits.min, limits.max, autoZoom]);
+  const onZoom = React.useCallback((factor: number) => {
+    setPinch((current) =>
+      Math.min(pinchBounds.current.max, Math.max(pinchBounds.current.min, current * factor)),
+    );
+  }, []);
+  usePinch(box, fill, onZoom);
+  // Following, the points depend only on the zoom: a new position moves the camera, not them,
+  // so the walk is not rebuilt while the camera glides.
+  const fitted = React.useMemo(() => {
+    const placed = fill ? following(projected, viewport, undefined, zoom) : undefined;
+    return placed ?? fit(projected, viewport, 0, fill ? undefined : herePlaced);
+  }, [fill, projected, viewport, zoom, herePlaced]);
+  // Where the middle of the screen is, in meters: it glides after the person, frame by frame,
+  // together with the zoom, so the two never pull against each other.
+  const camera = useCamera(
+    fill ? (herePlaced ?? projected.at(-1)) : undefined,
+    here?.at ?? (samples.length === 0 ? undefined : Date.parse(samples.at(-1)?.startedAt ?? '')),
   );
-  const bar = scaleBar(fitted.scale, 100);
-  const last = fitted.points.at(-1);
-  const segments = fitted.points.slice(1).flatMap((point, index) => {
-    const previous = fitted.points[index];
-    return previous === undefined
-      ? []
-      : [
-          {
-            from: previous,
-            to: point,
-            key: `${id}-${index}`,
-            signal: previous.sample.outcome === 'ok' && point.sample.outcome === 'ok',
-          },
-        ];
-  });
-  const arrow = { x: VIEWPORT.width - 26, y: 30 };
+  const middle = { x: size.width / 2, y: size.height / 2 };
+  const offset =
+    camera === undefined
+      ? { x: 0, y: 0 }
+      : { x: middle.x - camera.x * fitted.scale, y: middle.y - camera.y * fitted.scale };
+  const bar = scaleBar(fitted.scale, 80);
+  const empty = fitted.points.length === 0 && fitted.here === undefined && here === undefined;
+
+  const drawing = (
+    <svg
+      width={size.width}
+      height={size.height}
+      viewBox={`0 0 ${size.width} ${size.height}`}
+      className='absolute inset-0 size-full'
+      role='img'
+      aria-label={`Stopa měření, ${samples.length} bodů`}
+    >
+      <g transform={`rotate(${-rotation} ${middle.x} ${middle.y})`}>
+        <g transform={`translate(${offset.x} ${offset.y})`}>
+          <Grid
+            fitted={fitted}
+            center={{ x: middle.x - offset.x, y: middle.y - offset.y }}
+            reach={Math.hypot(size.width, size.height)}
+            id={id}
+          />
+          {!empty && (
+            <Walk
+              fitted={fitted}
+              accuracyM={fill ? undefined : here?.accuracyM}
+              ringLast={here === undefined}
+              id={id}
+            />
+          )}
+        </g>
+        {/* Following, the person stays in the middle while the drawing glides under them. */}
+        {fill && here !== undefined && (
+          <HereDot x={middle.x} y={middle.y} radius={here.accuracyM * fitted.scale} />
+        )}
+      </g>
+      {empty && (
+        <text
+          x={middle.x}
+          y={middle.y}
+          textAnchor='middle'
+          className='fill-muted-foreground text-sm'
+        >
+          Stopa se začne kreslit s prvním měřením.
+        </text>
+      )}
+    </svg>
+  );
+
+  if (!fill) {
+    return (
+      <figure className={cn('flex flex-col gap-2', className)}>
+        <div
+          ref={box}
+          className='relative aspect-square w-full overflow-hidden rounded-xl bg-muted/40 ring-1 ring-foreground/10'
+        >
+          {drawing}
+          {!empty && <ScaleBar meters={bar.meters} px={bar.px} className='absolute top-3 left-3' />}
+        </div>
+        <figcaption>
+          <Legend />
+        </figcaption>
+      </figure>
+    );
+  }
 
   return (
-    <figure className={cn('flex flex-col gap-2', className)}>
-      <div className='relative'>
-        <svg
-          viewBox={`0 0 ${VIEWPORT.width} ${VIEWPORT.height}`}
-          className='aspect-square w-full rounded-xl bg-muted/40 ring-1 ring-foreground/10'
-          role='img'
-          aria-label={`Stopa měření, ${samples.length} bodů`}
-        >
-          {fitted.points.length === 0 && fitted.here === undefined ? (
-            <text
-              x={VIEWPORT.width / 2}
-              y={VIEWPORT.height / 2}
-              textAnchor='middle'
-              className='fill-muted-foreground text-sm'
-            >
-              Stopa se začne kreslit s prvním měřením.
-            </text>
-          ) : (
-            <>
-              <defs>
-                {segments
-                  .filter((segment) => segment.signal)
-                  .map((segment) => (
-                    <linearGradient
-                      key={segment.key}
-                      id={segment.key}
-                      gradientUnits='userSpaceOnUse'
-                      x1={segment.from.x}
-                      y1={segment.from.y}
-                      x2={segment.to.x}
-                      y2={segment.to.y}
-                    >
-                      <stop offset='0' stopColor={speedColor(segment.from.sample.mbps ?? 0)} />
-                      <stop offset='1' stopColor={speedColor(segment.to.sample.mbps ?? 0)} />
-                    </linearGradient>
-                  ))}
-              </defs>
-              {segments.map((segment) =>
-                segment.signal ? (
-                  <line
-                    key={segment.key}
-                    x1={segment.from.x}
-                    y1={segment.from.y}
-                    x2={segment.to.x}
-                    y2={segment.to.y}
-                    stroke={`url(#${segment.key})`}
-                    strokeWidth={LINE_WIDTH}
-                    strokeLinecap='round'
-                  />
-                ) : (
-                  <line
-                    key={segment.key}
-                    x1={segment.from.x}
-                    y1={segment.from.y}
-                    x2={segment.to.x}
-                    y2={segment.to.y}
-                    stroke={FAILED}
-                    strokeWidth={LINE_WIDTH - 2}
-                    strokeLinecap='round'
-                    strokeDasharray={`0 ${DOT_GAP}`}
-                  />
-                ),
-              )}
-              {fitted.points.map((point) => {
-                const faint = (point.sample.position?.accuracyM ?? 0) > POOR_ACCURACY_M;
-                const ok = point.sample.outcome === 'ok';
-                return (
-                  <circle
-                    key={point.sample.id}
-                    cx={point.x}
-                    cy={point.y}
-                    r={ok ? 1.6 : 2.6}
-                    // A hole in the line where it was measured; a red dot where nothing came.
-                    className={ok ? 'fill-background' : undefined}
-                    fill={ok ? undefined : FAILED}
-                    opacity={faint ? 0.4 : 1}
-                  >
-                    <title>
-                      {`${new Date(point.sample.startedAt).toLocaleTimeString('cs-CZ')} – ${
-                        ok ? formatMbps(point.sample.mbps) : OUTCOME_LABEL[point.sample.outcome]
-                      }`}
-                    </title>
-                  </circle>
-                );
-              })}
-              {fitted.here !== undefined && here !== undefined ? (
-                <g transform={`translate(${fitted.here.x} ${fitted.here.y})`}>
-                  <circle
-                    r={Math.min(here.accuracyM * fitted.scale, VIEWPORT.width / 2)}
-                    fill={HERE}
-                    fillOpacity={0.12}
-                    stroke={HERE}
-                    strokeOpacity={0.3}
-                    strokeWidth={1}
-                  />
-                  {PULSE_DELAYS.map((delay) => (
-                    <circle
-                      key={delay}
-                      r={7}
-                      fill={HERE}
-                      className='here-pulse'
-                      style={{ animationDelay: `${delay}s` }}
-                    />
-                  ))}
-                  <circle r={6.5} fill={HERE} strokeWidth={2.5} className='stroke-background' />
-                </g>
-              ) : (
-                last !== undefined && (
-                  <circle
-                    cx={last.x}
-                    cy={last.y}
-                    r={10}
-                    fill='none'
-                    strokeWidth={2}
-                    className='stroke-foreground'
-                  />
-                )
-              )}
-              <g transform='translate(12 16)'>
-                <line
-                  x1={0}
-                  y1={0}
-                  x2={bar.px}
-                  y2={0}
-                  strokeWidth={2}
-                  className='stroke-foreground'
-                />
-                <line x1={0} y1={-4} x2={0} y2={4} strokeWidth={2} className='stroke-foreground' />
-                <line
-                  x1={bar.px}
-                  y1={-4}
-                  x2={bar.px}
-                  y2={4}
-                  strokeWidth={2}
-                  className='stroke-foreground'
-                />
-                <text x={bar.px + 6} y={4} className='fill-foreground text-xs'>
-                  {bar.meters >= 1000 ? `${bar.meters / 1000} km` : `${bar.meters} m`}
-                </text>
-              </g>
-            </>
+    <div
+      ref={box}
+      // The page must not zoom or scroll under a pinch; the drawing zooms instead.
+      className={cn('relative size-full touch-none overflow-hidden bg-muted/40', className)}
+    >
+      {drawing}
+      <div className='pointer-events-none absolute inset-x-0 top-0 flex justify-center p-3 pt-[calc(var(--safe-area-inset-top)+0.75rem)]'>
+        <div
+          className={cn(
+            panel,
+            'pointer-events-auto flex w-full max-w-sm flex-col gap-1.5 px-3 py-2',
           )}
-          {/* North: an arrow turned with the drawing, with S (sever) beyond its tip. */}
-          <path
-            d='M0 -11 L5 5 L0 2 L-5 5 Z'
-            transform={`translate(${arrow.x} ${arrow.y}) rotate(${-rotation})`}
-            className='fill-foreground'
-          />
-          <text
-            x={arrow.x + fitted.north.x * 19}
-            y={arrow.y + fitted.north.y * 19 + 3.5}
-            textAnchor='middle'
-            className='fill-muted-foreground text-[10px] font-semibold'
-          >
-            S
-          </text>
-        </svg>
-        {heading !== undefined && (
-          <Button
-            variant='secondary'
-            size='sm'
-            className='absolute right-2 bottom-2'
-            onClick={() => setFollowCompass((follow) => !follow)}
-          >
-            {followCompass ? <IconNavigationNorth /> : <IconCompass />}
-            {followCompass ? 'Sever nahoře' : 'Podle kompasu'}
-          </Button>
-        )}
+        >
+          {top}
+          <Legend className='text-[11px]' />
+        </div>
       </div>
-      <figcaption className='flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground'>
-        {SPEED_BANDS.map((band) => (
-          <span key={band.label} className='inline-flex items-center gap-1'>
-            <span className='size-2.5 rounded-full' style={{ backgroundColor: band.color }} />
-            {band.label}
-          </span>
-        ))}
-        <span>Mb/s</span>
-        <span className='inline-flex items-center gap-1'>
-          <span className='font-bold tracking-widest' style={{ color: FAILED }}>
-            ···
-          </span>
-          nestaženo
-        </span>
-      </figcaption>
-    </figure>
+      <div className='pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-3 pb-[calc(var(--safe-area-inset-bottom)+0.75rem)]'>
+        <div className='flex w-full max-w-sm flex-col items-start gap-2'>
+          {!empty && (
+            <ScaleBar
+              meters={bar.meters}
+              px={bar.px}
+              className='ml-1 rounded-md bg-background/60 px-1.5 py-0.5 backdrop-blur-md'
+            />
+          )}
+          <div className={cn(panel, 'pointer-events-auto flex w-full items-center gap-3 p-2')}>
+            <CompassButton
+              rotation={rotation}
+              available={heading !== undefined}
+              compassOn={followCompass}
+              onToggle={() => setFollowCompass((current) => !current)}
+            />
+            {pinch !== 1 && (
+              <Button
+                variant='secondary'
+                className='h-11 rounded-full px-3'
+                onClick={() => easePinchBack(pinch, setPinch)}
+              >
+                <IconZoomReset />
+                Celá trasa
+              </Button>
+            )}
+            <div className='ml-auto flex items-center gap-2'>{bottom}</div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
+
+/**
+ * The camera: `target` (meters on the plane), reached by a straight glide that lasts as long as
+ * the time between the previous position and this one (`at`, epoch ms). It moves at the pace the
+ * positions come in and arrives about when the next one does; a new one mid-way turns it from
+ * where it is. Animated frame by frame, not by a CSS transition, so it moves in step with the
+ * eased zoom. With reduced motion it jumps.
+ */
+const useCamera = (
+  target: { readonly x: number; readonly y: number } | undefined,
+  at: number | undefined,
+): { readonly x: number; readonly y: number } | undefined => {
+  const [camera, setCamera] = React.useState(target);
+  const shown = React.useRef(camera);
+  const previousAt = React.useRef(at);
+  React.useEffect(() => {
+    shown.current = camera;
+  }, [camera]);
+  React.useEffect(() => {
+    if (target === undefined) {
+      return undefined;
+    }
+
+    const from = shown.current ?? target;
+    const since =
+      at === undefined || previousAt.current === undefined ? undefined : at - previousAt.current;
+    previousAt.current = at;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration =
+      reduced || (from.x === target.x && from.y === target.y)
+        ? 0
+        : since === undefined || since <= 0
+          ? 1000
+          : Math.min(5000, Math.max(200, since));
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const progress = duration === 0 ? 1 : Math.min(1, (now - start) / duration);
+      setCamera({
+        x: from.x + (target.x - from.x) * progress,
+        y: from.y + (target.y - from.y) * progress,
+      });
+      if (progress < 1) {
+        frame = requestAnimationFrame(step);
+      }
+    };
+
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target, at]);
+  return camera ?? target;
+};
+
+/**
+ * Calls `onZoom` with the factor a two-finger pinch on `ref` spread or squeezed by since the last
+ * move (above 1 zooms in). A wheel or a trackpad pinch (a wheel with Ctrl) zooms too, for a
+ * computer.
+ */
+const usePinch = (
+  ref: React.RefObject<HTMLElement | null>,
+  enabled: boolean,
+  onZoom: (factor: number) => void,
+) => {
+  React.useEffect(() => {
+    const element = ref.current;
+    if (element === null || !enabled) {
+      return undefined;
+    }
+
+    const pointers = new Map<number, { readonly x: number; readonly y: number }>();
+    const spread = () => {
+      const [first, second] = [...pointers.values()];
+      return first === undefined || second === undefined
+        ? undefined
+        : Math.hypot(first.x - second.x, first.y - second.y);
+    };
+
+    let last: number | undefined;
+    const down = (event: PointerEvent) => {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      last = spread();
+    };
+
+    const move = (event: PointerEvent) => {
+      if (!pointers.has(event.pointerId)) {
+        return;
+      }
+
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const now = spread();
+      if (now !== undefined && last !== undefined && last > 0) {
+        onZoom(now / last);
+      }
+
+      last = now;
+    };
+
+    const up = (event: PointerEvent) => {
+      pointers.delete(event.pointerId);
+      last = spread();
+    };
+
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      onZoom(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002)));
+    };
+
+    element.addEventListener('pointerdown', down);
+    element.addEventListener('pointermove', move);
+    element.addEventListener('pointerup', up);
+    element.addEventListener('pointercancel', up);
+    element.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      element.removeEventListener('pointerdown', down);
+      element.removeEventListener('pointermove', move);
+      element.removeEventListener('pointerup', up);
+      element.removeEventListener('pointercancel', up);
+      element.removeEventListener('wheel', wheel);
+    };
+  }, [ref, enabled, onZoom]);
+};
+
+/** How long a change of zoom takes. */
+const ZOOM_MS = 700;
+
+/** The same ease as the zoom steps: from equal ratios over `ZOOM_MS`, ending slowly. */
+const easeZoom = (from: number, to: number, progress: number) =>
+  from * (to / from) ** (1 - (1 - progress) ** 3);
+
+/** Eases a pinched zoom back to the automatic one (a factor of 1). */
+const easePinchBack = (from: number, set: (value: number) => void) => {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start = performance.now();
+  const step = (now: number) => {
+    const progress = reduced ? 1 : Math.min(1, (now - start) / ZOOM_MS);
+    // Exactly 1 at the end, so the reset button goes away.
+    set(progress < 1 ? easeZoom(from, 1, progress) : 1);
+    if (progress < 1) {
+      requestAnimationFrame(step);
+    }
+  };
+
+  requestAnimationFrame(step);
+};
+
+/**
+ * `target`, eased: when it changes, the value moves there over `ZOOM_MS` with an ease-out, in
+ * equal ratios rather than equal steps, so zooming 4× feels as even as zooming 2×. With reduced
+ * motion it jumps.
+ */
+const useEased = (target: number): number => {
+  const [value, setValue] = React.useState(target);
+  const latest = React.useRef(target);
+  React.useEffect(() => {
+    latest.current = value;
+  }, [value]);
+  React.useEffect(() => {
+    const from = latest.current;
+    if (from === target) {
+      return undefined;
+    }
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const progress = reduced ? 1 : Math.min(1, (now - start) / ZOOM_MS);
+      setValue(easeZoom(from, target, progress));
+      if (progress < 1) {
+        frame = requestAnimationFrame(step);
+      }
+    };
+
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+  return value;
+};
+
+/** Where the phone is: a blue dot, as in map apps, in a pale outlined circle of its accuracy. */
+const HereDot = ({
+  x,
+  y,
+  radius,
+}: {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+}) => (
+  <g transform={`translate(${x} ${y})`}>
+    <circle
+      r={Math.min(radius, 400)}
+      fill={HERE}
+      fillOpacity={0.12}
+      stroke={HERE}
+      strokeOpacity={0.3}
+      strokeWidth={1}
+    />
+    <circle r={6.5} fill={HERE} strokeWidth={2.5} className='stroke-background' />
+  </g>
+);
+
+/** A needle that always points north; a tap switches between the compass and north up. */
+const CompassButton = ({
+  rotation,
+  available,
+  compassOn,
+  onToggle,
+}: {
+  readonly rotation: number;
+  readonly available: boolean;
+  readonly compassOn: boolean;
+  readonly onToggle: () => void;
+}) => (
+  <Button
+    variant='secondary'
+    size='icon'
+    className='size-11 shrink-0 rounded-full'
+    disabled={!available}
+    onClick={onToggle}
+    aria-label={compassOn ? 'Otočit severem nahoru' : 'Otáčet podle kompasu'}
+    title={
+      available
+        ? compassOn
+          ? 'Stopa se otáčí podle kompasu'
+          : 'Sever je nahoře'
+        : 'Telefon nemá kompas'
+    }
+  >
+    <svg
+      viewBox='-12 -12 24 24'
+      className='size-7'
+      style={{ transform: `rotate(${-rotation}deg)` }}
+    >
+      <path d='M0 -10 L4 0 L-4 0 Z' fill='#dc2626' />
+      <path
+        d='M0 10 L4 0 L-4 0 Z'
+        className={compassOn ? 'fill-foreground' : 'fill-muted-foreground'}
+      />
+    </svg>
+  </Button>
+);
+
+const ScaleBar = ({
+  meters,
+  px,
+  className,
+}: {
+  readonly meters: number;
+  readonly px: number;
+  readonly className?: string;
+}) => (
+  <div
+    className={cn('flex items-center gap-1.5 text-xs whitespace-nowrap text-foreground', className)}
+  >
+    <span
+      className='h-1.5 border-x-2 border-b-2 border-foreground'
+      style={{ width: `${px}px` }}
+      aria-hidden
+    />
+    {meters >= 1000 ? `${meters / 1000} km` : `${meters} m`}
+  </div>
+);
+
+const Legend = ({ className }: { readonly className?: string }) => (
+  <div
+    className={cn(
+      'flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground',
+      className,
+    )}
+  >
+    {SPEED_BANDS.map((band) => (
+      <span key={band.label} className='inline-flex items-center gap-1'>
+        <span className='size-2 rounded-full' style={{ backgroundColor: band.color }} />
+        {band.label}
+      </span>
+    ))}
+    <span>Mb/s</span>
+    <span className='inline-flex items-center gap-1'>
+      <span className='inline-flex gap-0.5' aria-hidden>
+        {[0, 1, 2].map((dot) => (
+          <span key={dot} className='size-1.5 rounded-full bg-muted-foreground' />
+        ))}
+      </span>
+      bez signálu
+    </span>
+  </div>
+);
+
+/**
+ * Thin lines on a grid of round meters, tied to the ground: they move and turn with the walk, so
+ * the eye has something to hold on to where there is no line yet.
+ */
+const Grid = ({
+  fitted,
+  center,
+  reach,
+  id,
+}: {
+  readonly fitted: Fitted;
+  /** The middle of the viewport, in the drawing's coordinates. */
+  readonly center: { readonly x: number; readonly y: number };
+  /** Half the side of the square to cover: the viewport's diagonal covers it at any angle. */
+  readonly reach: number;
+  readonly id: string;
+}) => {
+  const step = scaleBar(fitted.scale, GRID_PX).px;
+  return (
+    <>
+      <defs>
+        <pattern
+          id={`${id}-grid`}
+          patternUnits='userSpaceOnUse'
+          width={step}
+          height={step}
+          x={fitted.origin.x}
+          y={fitted.origin.y}
+        >
+          {/* Half a pixel in, so the 1px line is not cut in half by the tile's edge. */}
+          <path
+            d={`M ${step} 0.5 H 0.5 V ${step}`}
+            fill='none'
+            strokeWidth={1}
+            className='stroke-foreground/10'
+          />
+        </pattern>
+      </defs>
+      <rect
+        x={center.x - reach}
+        y={center.y - reach}
+        width={reach * 2}
+        height={reach * 2}
+        fill={`url(#${id}-grid)`}
+      />
+    </>
+  );
+};
+
+/** Evenly spaced dots strictly between the two ends of a dead stretch; the ends are samples. */
+const deadDots = (
+  from: { readonly x: number; readonly y: number },
+  to: { readonly x: number; readonly y: number },
+) => {
+  const count = Math.max(1, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / DOT_GAP));
+  return Array.from({ length: count - 1 }, (_, index) => {
+    const share = (index + 1) / count;
+    return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, share };
+  });
+};
+
+/**
+ * The walk itself: the segments, the samples and where the phone is, placed with north up. Kept
+ * apart and memoized so that turning the drawing by the compass does not render it again: after
+ * an hour of measuring it is thousands of SVG elements.
+ *
+ * What was already there when the drawing appeared is drawn at once. A stretch that comes later
+ * draws itself from the previous sample to the new one over about the time between samples
+ * (`drawDurationMs`), so the line grows at walking pace instead of jumping; a dead stretch
+ * fills dot by dot. The samples themselves pop in.
+ */
+const Walk = React.memo(function Walk({
+  fitted,
+  accuracyM,
+  ringLast,
+  id,
+}: {
+  readonly fitted: Fitted;
+  /** The accuracy of where the phone is now; undefined when it is not known. */
+  readonly accuracyM: number | undefined;
+  /** Rings the newest sample, when there is no position to show. */
+  readonly ringLast: boolean;
+  readonly id: string;
+}) {
+  // Every sample seen, with the draw time of those that came after the drawing appeared (those
+  // already there have none and are drawn at once). The time is fixed when the sample comes: a
+  // later change of the average must not restart or rewind a stretch that is already drawn.
+  const [born, setBorn] = React.useState<ReadonlyMap<string, number | undefined>>(
+    () => new Map(fitted.points.map((point) => [point.sample.id, undefined])),
+  );
+  const unseen = fitted.points.filter((point) => !born.has(point.sample.id));
+  if (unseen.length > 0) {
+    // Derived state: React renders again at once, before anything is shown.
+    const duration = drawDurationMs(fitted.points.map((point) => point.sample));
+    setBorn(new Map([...born, ...unseen.map((point) => [point.sample.id, duration] as const)]));
+  }
+
+  const last = fitted.points.at(-1);
+  const drawn = segments(fitted.points, fitted.scale).map((segment) => ({
+    ...segment,
+    key: `${id}-${segment.from.sample.id}`,
+    drawMs: born.get(segment.to.sample.id),
+  }));
+
+  return (
+    <>
+      <defs>
+        {drawn
+          .filter((segment) => segment.signal)
+          .map((segment) => (
+            // In user space, so the gradient turns with the group around it.
+            <linearGradient
+              key={segment.key}
+              id={segment.key}
+              gradientUnits='userSpaceOnUse'
+              x1={segment.from.x}
+              y1={segment.from.y}
+              x2={segment.to.x}
+              y2={segment.to.y}
+            >
+              <stop offset='0' stopColor={speedColor(segment.from.sample.mbps ?? 0)} />
+              <stop offset='1' stopColor={speedColor(segment.to.sample.mbps ?? 0)} />
+            </linearGradient>
+          ))}
+      </defs>
+      {drawn.map((segment) =>
+        segment.signal ? (
+          <line
+            key={segment.key}
+            x1={segment.from.x}
+            y1={segment.from.y}
+            x2={segment.to.x}
+            y2={segment.to.y}
+            stroke={`url(#${segment.key})`}
+            strokeWidth={LINE_WIDTH}
+            strokeLinecap='round'
+            {...(segment.drawMs === undefined
+              ? {}
+              : {
+                  pathLength: 1,
+                  className: 'track-draw',
+                  style: { animationDuration: `${segment.drawMs}ms` },
+                })}
+          />
+        ) : (
+          <g key={segment.key} className='fill-muted-foreground'>
+            {deadDots(segment.from, segment.to).map((dot) => (
+              <circle
+                key={dot.share}
+                cx={dot.x}
+                cy={dot.y}
+                r={DEAD_DOT / 2}
+                {...(segment.drawMs === undefined
+                  ? {}
+                  : {
+                      className: 'pop-in',
+                      style: { animationDelay: `${dot.share * segment.drawMs}ms` },
+                    })}
+              />
+            ))}
+          </g>
+        ),
+      )}
+      {fitted.points.map((point) => {
+        const faint = (point.sample.position?.accuracyM ?? 0) > POOR_ACCURACY_M;
+        const ok = point.sample.outcome === 'ok';
+        const fresh = born.get(point.sample.id) !== undefined;
+        return (
+          <circle
+            key={point.sample.id}
+            cx={point.x}
+            cy={point.y}
+            // A hole in the line where it was measured; a grey dot, like the ones between, where
+            // nothing came.
+            r={ok ? 2 : DEAD_DOT / 2}
+            className={cn(ok ? 'fill-background' : 'fill-muted-foreground', fresh && 'pop-in')}
+            opacity={faint ? 0.4 : 1}
+          >
+            <title>
+              {`${new Date(point.sample.startedAt).toLocaleTimeString('cs-CZ')} – ${
+                ok ? formatMbps(point.sample.mbps) : OUTCOME_LABEL[point.sample.outcome]
+              }`}
+            </title>
+          </circle>
+        );
+      })}
+      {fitted.here !== undefined && accuracyM !== undefined ? (
+        <HereDot x={fitted.here.x} y={fitted.here.y} radius={accuracyM * fitted.scale} />
+      ) : (
+        ringLast &&
+        last !== undefined && (
+          <circle
+            cx={last.x}
+            cy={last.y}
+            r={10}
+            fill='none'
+            strokeWidth={2}
+            className='stroke-foreground'
+          />
+        )
+      )}
+    </>
+  );
+});
