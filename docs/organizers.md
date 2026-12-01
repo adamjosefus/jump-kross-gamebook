@@ -12,7 +12,7 @@ Jak připravit a řídit hru v administraci. Administrace je na adrese `/admin` 
 | **Hra**      | Spuštění, pozastavení a smazání hry, seznam týmů a kódů v příběhu.                            |
 | **Živě**     | Graf s týmy na jejich uzlech, panel „Klany“, panel „Poslední akce“, zásahy do hry.            |
 | **Časy**     | Tabulka časů týmů po kapitolách a mezi nimi.                                                  |
-| **Zařízení** | Telefony přihlášené k týmům; odhlášení a blokování zařízení.                                  |
+| **Zařízení** | Telefony přihlášené k týmům; který za tým hraje, uvolnění zámku, odhlášení a blokování.       |
 | **QR kódy**  | Kódy k tisku: vstupní kód každého týmu a herní kódy příběhu.                                  |
 
 Na telefonu se plovoucí panely stránky Živě otevírají jako samostatné podstránky.
@@ -32,13 +32,13 @@ Vytištěné kódy jsou podepsané tajným klíčem aplikace. Dokud se klíč ne
 - **Panel „Klany“** na stránce Živě ukazuje u každého klanu, kde v příběhu je, jeho stav, počet aktivních zařízení a kdy naposledy hrál. Štítek říká, v jaké kapitole tým je (nebo „Mezi kapitolami“) a jak dlouho; pod ním je celkový čas a výsledek. Klany jde řadit podle pořadí, názvu, výsledného a celkového času nebo hodnoty stavu.
 - **Panel „Poslední akce“** ukazuje posledních 50 akcí všech týmů: volby, skeny (s názvem kódu), restarty a zásahy organizátorů.
 - **Graf** ukazuje týmy jako barevná kolečka na uzlech, kde stojí, a kolikrát klany do uzlu dorazily.
-- **Pozastavení:** „Pozastavit“ na stránce Hra zastaví hru všem týmům najednou; telefony ukážou čekací obrazovku. Po pokračování týmy navážou tam, kde skončily. Čas jim během pauzy běží dál.
+- **Pozastavení:** „Pozastavit“ na stránce Hra zastaví hru všem týmům najednou; telefony ukážou čekací obrazovku, až se znovu zeptají serveru, nejpozději asi do 40 sekund. Po pokračování týmy navážou tam, kde skončily. Čas jim během pauzy běží dál.
 
 ### Zásahy do hry
 
 Tlačítko s tužkou u klanu otevře dialog **Zásah do živé hry**:
 
-- **Přesun a úprava stavu:** tým lze přesunout na jiný uzel a změnit mu stav. Změna se hned projeví na všech telefonech týmu a nejde vrátit, proto je potřeba opsat název týmu. Když se tým mezitím posunul, dialog na to upozorní.
+- **Přesun a úprava stavu:** tým lze přesunout na jiný uzel a změnit mu stav. Hrající telefon týmu ji ukáže při svém dalším dotazu na server (asi do 40 sekund) a nejde vrátit, proto je potřeba opsat název týmu. Když se tým mezitím posunul, dialog na to upozorní.
 - **Restartovat hru:** pošle tým na start a vynuluje mu čas i postup.
 - **Vynulovat čas:** vynuluje jen čas, postup zůstane. U týmu v cíli to nejde.
 
@@ -46,7 +46,11 @@ Po restartu i vynulování se telefony týmu odhlásí a čas se rozběhne, až 
 
 ### Zařízení
 
-Stránka Zařízení ukazuje telefony přihlášené k týmům (aktivní je ten, který se ozval v posledních dvou minutách). Zařízení jde **odhlásit**, nebo **zablokovat**; zablokované se nepřihlásí k žádnému týmu, dokud ho neodblokujete. Přihlášení samo vyprší po dvou dnech.
+Stránka Zařízení ukazuje telefony přihlášené k týmům (aktivní je ten, který se ozval v posledních dvou minutách). Zařízení jde **odhlásit**, **uvolnit mu zámek** (viz níže), nebo **zablokovat**; zablokované se nepřihlásí k žádnému týmu, dokud ho neodblokujete. Přihlášení samo vyprší po dvou dnech.
+
+Za tým hraje vždy jen jeden telefon; má u sebe štítek **hraje**. Ostatní telefony týmu čekají a jednou za minutu se zeptají, jestli je zámek volný. Zámek se uvolní sám, když se hrající telefon 2 minuty neozve, nebo když se odhlásí či přepne na jiný tým. Když tým potřebuje hrát na jiném telefonu hned, **uvolněte zámek** tlačítkem se zámkem u hrajícího zařízení (na telefonu v menu se třemi tečkami). Uvolněný telefon si hru 2 minuty nevezme zpátky, ani když se znovu přihlásí, převezme ji jiný telefon týmu, ten, který se ozve jako první, asi do minuty a čtvrt. Má-li tým jen jeden telefon, zámek mu neuvolňujte: 2 minuty by čekal, dokud by znovu nenaskenoval kód týmu.
+
+Telefon, který se omylem přihlásil k cizímu týmu, který už hraje jinde, ukáže zamčenou obrazovku s tlačítkem **Přihlásit jiný tým**: stačí naskenovat kód svého týmu. Když to nejde, odhlaste ho na stránce Zařízení.
 
 ## Čas a výsledky
 

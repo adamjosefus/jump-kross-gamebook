@@ -30,8 +30,8 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
  *
  * A move that reached the server while its answer got lost is not made twice: the server takes a
  * move only at the revision it was made at, so the retry is refused as a conflict. The team's
- * state then tells whether it moved on; if it did, that is the move's result. Another device of
- * the team moving at the same moment looks the same, and its result is just as right to show.
+ * state then tells whether it moved on; if it did, that is the move's result. The organisers moving
+ * the team at the same moment looks the same, and the team's new place is just as right to show.
  */
 export const sendMove = async <T extends { readonly revision: number }>({
   send,

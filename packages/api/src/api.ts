@@ -1,5 +1,5 @@
 import { THEMES } from '@gamebook/core';
-import { Context, Schema } from 'effect';
+import { Context, Schema, SchemaTransformation } from 'effect';
 import {
   HttpApi,
   HttpApiEndpoint,
@@ -8,12 +8,42 @@ import {
   HttpApiSecurity,
 } from 'effect/http-api';
 
+import {
+  DevicesWire,
+  NODE_TYPES,
+  PLAYER_STATUSES,
+  devicesFromWire,
+  devicesToWire,
+  OverviewWire,
+  overviewFromWire,
+  overviewToWire,
+  PlayerIntroWire,
+  playerIntroFromWire,
+  playerIntroToWire,
+  PlayerViewWire,
+  playerViewFromWire,
+  playerViewToWire,
+  TimeBreakdownWire,
+  timeBreakdownFromWire,
+  timeBreakdownToWire,
+} from './wire.ts';
+
+/**
+ * An answer sent in its compact form (see `wire.ts`) and read as the object the code works with.
+ */
+const compact = <W extends Schema.Top, O extends Schema.Top>(
+  wire: W,
+  object: O,
+  decode: (value: W['Type']) => O['Encoded'],
+  encode: (value: O['Encoded']) => W['Type'],
+) => wire.pipe(Schema.decodeTo(object, SchemaTransformation.transform({ decode, encode })));
+
 // ---------------------------------------------------------------------------------------------
 // Shared values
 
 export const Value = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
 export const GameState = Schema.Record(Schema.String, Value);
-export const NodeType = Schema.Literals(['intro', 'start', 'passage', 'end']);
+export const NodeType = Schema.Literals(NODE_TYPES);
 export const Theme = Schema.Literals(THEMES);
 
 // ---------------------------------------------------------------------------------------------
@@ -31,7 +61,11 @@ export class InvalidCode extends Schema.TaggedError<InvalidCode>()(
   { httpApiStatus: 400 },
 ) {}
 
-/** Another device of the same team moved first; the client should refetch. */
+/**
+ * The team is no longer at the expected revision: a move sent again after its answer got lost, the
+ * organisers moving the team, or the lock passing to another device in between. The client should
+ * refetch.
+ */
 export class RevisionConflict extends Schema.TaggedError<RevisionConflict>()(
   'RevisionConflict',
   { message: Schema.String },
@@ -106,6 +140,16 @@ export class NotFound extends Schema.TaggedError<NotFound>()(
   { httpApiStatus: 404 },
 ) {}
 
+/** What a player reads on a device of a team that plays on another one, in the refused move too. */
+export const DEVICE_LOCKED_MESSAGE = 'Tento telefon teď za váš tým nehraje.';
+
+/** Another device of the team holds its lock: only that one plays, this one waits. */
+export class DeviceLocked extends Schema.TaggedError<DeviceLocked>()(
+  'DeviceLocked',
+  { message: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
 /** What a player reads before the organisers start the game, on the screen and in the refused login. */
 export const GAME_NOT_STARTED_MESSAGE = 'Hra ještě nezačala. Počkejte na pokyn organizátorů.';
 
@@ -134,8 +178,12 @@ export const PlayerView = Schema.Struct({
   team: Schema.Struct({ id: Schema.Number, name: Schema.String }),
   /** Increments with every move; sent back as `expectedRevision`. */
   revision: Schema.Number,
-  /** `closed`: the admin closed the game; the view then has no node until it opens again. */
-  status: Schema.Literals(['playing', 'finished', 'not-ready', 'closed']),
+  /**
+   * `closed`: the admin closed the game; the view then has no node until it opens again.
+   * `locked`: the team plays on another device, which holds its lock; this one waits without a
+   * node until the lock is free.
+   */
+  status: Schema.Literals(PLAYER_STATUSES),
   /** The story's login texts, written for this team. */
   loginMessages: Schema.Struct({
     loggedIn: Schema.String,
@@ -174,7 +222,12 @@ export const DeviceCookie = HttpApiSecurity.apiKey({ key: 'gb_device', in: 'cook
 
 export class CurrentTeam extends Context.Service<
   CurrentTeam,
-  { readonly sessionId: string; readonly teamId: number }
+  {
+    readonly sessionId: string;
+    readonly teamId: number;
+    /** The session holds the team's lock: the team plays on this device. */
+    readonly holdsLock: boolean;
+  }
 >()('gamebook/CurrentTeam') {}
 
 export class PlayerAuth extends HttpApiMiddleware.Service<PlayerAuth, { provides: CurrentTeam }>()(
@@ -196,28 +249,52 @@ export const PlayerIntro = Schema.Struct({
 });
 export type PlayerIntro = typeof PlayerIntro.Type;
 
+/** The player's view of the team, compact on the wire: every phone polls it. */
+const PlayerViewResponse = compact(
+  PlayerViewWire,
+  PlayerView,
+  playerViewFromWire,
+  playerViewToWire,
+);
+
+/** The intro, compact on the wire: phones poll it while they wait for the start. */
+const PlayerIntroResponse = compact(
+  PlayerIntroWire,
+  PlayerIntro,
+  playerIntroFromWire,
+  playerIntroToWire,
+);
+
 export class PlayerGroup extends HttpApiGroup.make('player')
   .add(
-    HttpApiEndpoint.get('intro', '/intro', { success: PlayerIntro }),
+    HttpApiEndpoint.get('intro', '/intro', { success: PlayerIntroResponse }),
     HttpApiEndpoint.post('login', '/login', {
-      payload: Schema.Struct({ code: Schema.String }),
-      success: PlayerView,
+      payload: Schema.Struct({
+        code: Schema.String,
+        /**
+         * A random id the client gives the login and sends again with it after a lost answer, so
+         * the session of the first try does not keep the team's lock; older clients send none.
+         */
+        attempt: Schema.optionalKey(Schema.String),
+      }),
+      success: PlayerViewResponse,
       error: [InvalidCode, NotFound, GameNotStarted, GameClosed, DeviceBanned],
     }),
   )
   .add(
-    HttpApiEndpoint.get('state', '/state', { success: PlayerView, error: NotFound }).middleware(
-      PlayerAuth,
-    ),
+    HttpApiEndpoint.get('state', '/state', {
+      success: PlayerViewResponse,
+      error: NotFound,
+    }).middleware(PlayerAuth),
     HttpApiEndpoint.post('choose', '/choose', {
       payload: Schema.Struct({ index: Schema.Number, expectedRevision: Schema.Number }),
-      success: PlayerView,
-      error: [RevisionConflict, InvalidMove, NotFound, GameClosed],
+      success: PlayerViewResponse,
+      error: [RevisionConflict, InvalidMove, NotFound, GameClosed, DeviceLocked],
     }).middleware(PlayerAuth),
     HttpApiEndpoint.post('scan', '/scan', {
       payload: Schema.Struct({ code: Schema.String, expectedRevision: Schema.Number }),
-      success: PlayerView,
-      error: [InvalidCode, RevisionConflict, InvalidMove, NotFound, GameClosed],
+      success: PlayerViewResponse,
+      error: [InvalidCode, RevisionConflict, InvalidMove, NotFound, GameClosed, DeviceLocked],
     }).middleware(PlayerAuth),
     HttpApiEndpoint.post('logout', '/logout', {}).middleware(PlayerAuth),
   )
@@ -395,6 +472,8 @@ export const Device = Schema.Struct({
   userAgent: Schema.optionalKey(Schema.String),
   /** False for a device logged in before devices had their own cookie: it can only be logged out. */
   bannable: Schema.Boolean,
+  /** The device holds its team's lock: the team plays on it, its other devices wait. */
+  holdsLock: Schema.Boolean,
 });
 export type Device = typeof Device.Type;
 
@@ -494,6 +573,18 @@ export class AdminAuth extends HttpApiMiddleware.Service<AdminAuth>()('gamebook/
 
 const teamParams = { id: Schema.Number } as const;
 
+/** The live view of the game, compact on the wire: the admin's dashboard polls it. */
+const OverviewResponse = compact(OverviewWire, Overview, overviewFromWire, overviewToWire);
+
+const TimeBreakdownResponse = compact(
+  TimeBreakdownWire,
+  TimeBreakdown,
+  timeBreakdownFromWire,
+  timeBreakdownToWire,
+);
+
+const DevicesResponse = compact(DevicesWire, Devices, devicesFromWire, devicesToWire);
+
 export class AdminGroup extends HttpApiGroup.make('admin')
   .add(
     HttpApiEndpoint.post('login', '/login', {
@@ -510,17 +601,19 @@ export class AdminGroup extends HttpApiGroup.make('admin')
       success: PlaytestView,
       error: [InvalidCode, InvalidMove, InvalidState, NotFound],
     }).middleware(AdminAuth),
-    HttpApiEndpoint.get('overview', '/overview', { success: Overview }).middleware(AdminAuth),
-    HttpApiEndpoint.get('timeBreakdown', '/time-breakdown', { success: TimeBreakdown }).middleware(
+    HttpApiEndpoint.get('overview', '/overview', { success: OverviewResponse }).middleware(
       AdminAuth,
     ),
+    HttpApiEndpoint.get('timeBreakdown', '/time-breakdown', {
+      success: TimeBreakdownResponse,
+    }).middleware(AdminAuth),
     /** Lets the teams log in; the clock of each starts with its first login. */
     HttpApiEndpoint.post('startGame', '/game/start', { success: GameInfo }).middleware(AdminAuth),
     HttpApiEndpoint.post('setClosed', '/game/closed', {
       payload: Schema.Struct({ closed: Schema.Boolean }),
       success: GameInfo,
     }).middleware(AdminAuth),
-    HttpApiEndpoint.get('devices', '/devices', { success: Devices }).middleware(AdminAuth),
+    HttpApiEndpoint.get('devices', '/devices', { success: DevicesResponse }).middleware(AdminAuth),
     /** Ends the device's session; it can log in again with a team code. */
     HttpApiEndpoint.post('logoutDevice', '/devices/:id/logout', {
       params: { id: Schema.String },
@@ -530,6 +623,11 @@ export class AdminGroup extends HttpApiGroup.make('admin')
     HttpApiEndpoint.post('banDevice', '/devices/:id/ban', {
       params: { id: Schema.String },
       error: [NotFound, DeviceNotBannable],
+    }).middleware(AdminAuth),
+    /** Frees the team's lock the device holds; the team's next device to ask takes it. */
+    HttpApiEndpoint.post('releaseLock', '/devices/:id/release-lock', {
+      params: { id: Schema.String },
+      error: NotFound,
     }).middleware(AdminAuth),
     HttpApiEndpoint.post('unbanDevice', '/bans/:id/remove', {
       params: { id: Schema.String },

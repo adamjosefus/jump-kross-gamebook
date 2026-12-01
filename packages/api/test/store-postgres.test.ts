@@ -4,6 +4,7 @@ import { Effect, Layer } from 'effect';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { SAMPLE } from '../../core/test/fixtures.ts';
+import { LOCK_LEASE_MS } from '../src/server/game.ts';
 import { makeHandler, type ServerConfigShape } from '../src/server/index.ts';
 import {
   makePostgresStore,
@@ -12,6 +13,7 @@ import {
   type SqlClient,
 } from '../src/server/store-postgres.ts';
 import { Store } from '../src/server/store.ts';
+import { COMPACT } from './compact.ts';
 
 /**
  * The store's SQL on a real Postgres, embedded: the same statements the Neon driver sends, run by
@@ -26,6 +28,8 @@ const pgliteClient = (db: PGlite): SqlClient => ({
       }
     }),
 });
+
+const LEASE = LOCK_LEASE_MS;
 
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
@@ -153,7 +157,7 @@ describe('postgres store', () => {
     await run(store.clearTiming(1));
     expect((await run(store.getTeam(1)))!.startedAt).toBeUndefined();
     const old = new Date(Date.now() - 60_000);
-    expect(await run(store.touchSession('forgotten', old))).toBeUndefined();
+    expect(await run(store.touchSession('forgotten', old, LEASE))).toBeUndefined();
   });
 
   it('resolves sessions created after the limit and counts the devices', async () => {
@@ -175,11 +179,13 @@ describe('postgres store', () => {
       store.createSession('other', 2, { ip: undefined, userAgent: undefined, deviceId: undefined }),
     );
     const old = new Date(Date.now() - 60_000);
-    expect(await run(store.touchSession('phone', old))).toBe(1);
-    expect(await run(store.touchSession('other', old))).toBe(2);
-    expect(await run(store.touchSession('nobody', old))).toBeUndefined();
+    expect(await run(store.touchSession('phone', old, LEASE))).toMatchObject({ teamId: 1 });
+    expect(await run(store.touchSession('other', old, LEASE))).toMatchObject({ teamId: 2 });
+    expect(await run(store.touchSession('nobody', old, LEASE))).toBeUndefined();
     // A session created before the limit has expired.
-    expect(await run(store.touchSession('phone', new Date(Date.now() + 60_000)))).toBeUndefined();
+    expect(
+      await run(store.touchSession('phone', new Date(Date.now() + 60_000), LEASE)),
+    ).toBeUndefined();
 
     expect(await run(store.activeDevices(old))).toEqual(
       new Map([
@@ -196,10 +202,10 @@ describe('postgres store', () => {
     await db.query(
       `update session set last_seen_at = now() - interval '10 seconds' where id = 'other'`,
     );
-    const listed = await run(store.listSessions(old));
+    const listed = await run(store.listSessions(old, LEASE));
     expect(listed.map(({ id }) => id)).toEqual(['tablet', 'other', 'phone']);
 
-    const sessions = await run(store.listSessions(old));
+    const sessions = await run(store.listSessions(old, LEASE));
     expect(sessions.map(({ id }) => id).toSorted()).toEqual(['other', 'phone', 'tablet']);
     expect(sessions.find(({ id }) => id === 'phone')).toMatchObject({
       teamId: 1,
@@ -211,7 +217,7 @@ describe('postgres store', () => {
       ip: undefined,
       userAgent: undefined,
     });
-    expect(await run(store.listSessions(new Date(Date.now() + 60_000)))).toEqual([]);
+    expect(await run(store.listSessions(new Date(Date.now() + 60_000), LEASE))).toEqual([]);
 
     await run(store.deleteSession('tablet'));
     expect(await run(store.activeDevices(old))).toEqual(
@@ -220,7 +226,66 @@ describe('postgres store', () => {
         [2, 1],
       ]),
     );
-    expect(await run(store.touchSession('tablet', old))).toBeUndefined();
+    expect(await run(store.touchSession('tablet', old, LEASE))).toBeUndefined();
+  });
+
+  it('gives the lock of a team to one session and frees it after the lease', async () => {
+    await run(store.ensureTeam(7));
+    const client = { ip: undefined, userAgent: undefined, deviceId: undefined };
+    await run(store.createSession('lock-a', 7, client));
+    await run(store.createSession('lock-b', 7, client));
+    const old = new Date(Date.now() - 60_000);
+    const touch = (id: string) => run(store.touchSession(id, old, LEASE));
+
+    // Both ask for the free lock; exactly one gets it. PGlite runs the two one after the other,
+    // so this checks the order, not two instances racing.
+    const [first, second] = await Promise.all([touch('lock-a'), touch('lock-b')]);
+    expect(
+      [first!.holdsLock, second!.holdsLock].toSorted((one, other) => Number(one) - Number(other)),
+    ).toEqual([false, true]);
+    const holder = first!.holdsLock ? 'lock-a' : 'lock-b';
+    const waiter = holder === 'lock-a' ? 'lock-b' : 'lock-a';
+    expect(await touch(holder)).toEqual({ teamId: 7, holdsLock: true });
+    expect(await touch(waiter)).toEqual({ teamId: 7, holdsLock: false });
+    const listed = await run(store.listSessions(old, LEASE));
+    expect(listed.find(({ id }) => id === holder)?.holdsLock).toBe(true);
+    expect(listed.find(({ id }) => id === waiter)?.holdsLock).toBe(false);
+
+    // Not renewed for the lease, the lock goes to the next session to ask.
+    await db.query(
+      `update team set lock_seen_at = now() - interval '${LEASE + 1000} milliseconds' where id = 7`,
+    );
+    const expired = await run(store.listSessions(old, LEASE));
+    expect(expired.some(({ teamId, holdsLock }) => teamId === 7 && holdsLock)).toBe(false);
+    expect(await touch(waiter)).toEqual({ teamId: 7, holdsLock: true });
+    expect(await touch(holder)).toEqual({ teamId: 7, holdsLock: false });
+
+    // Released by the organisers, the lock does not go back to the same session for the lease;
+    // with its session deleted, it is free at once.
+    await run(store.releaseLock(waiter));
+    expect(await touch(waiter)).toEqual({ teamId: 7, holdsLock: false });
+    expect(await touch(holder)).toEqual({ teamId: 7, holdsLock: true });
+    await run(store.deleteSession(holder));
+    await run(store.createSession('lock-c', 7, client));
+    expect(await touch('lock-c')).toEqual({ teamId: 7, holdsLock: true });
+    // A login sent again from the same attempt replaces the session of its first try.
+    const retry = { ...client, attempt: crypto.randomUUID() };
+    await run(store.createSession('lock-d', 7, retry));
+    await run(store.createSession('lock-e', 7, retry));
+    expect(await touch('lock-d')).toBeUndefined();
+    expect(await touch('lock-e')).toEqual({ teamId: 7, holdsLock: false });
+
+    // A released device does not take the lock back with another session either.
+    const phone = { ...client, deviceId: 'device-lock' };
+    await run(store.createSession('lock-f', 7, phone));
+    await db.query(`update team set lock_session = 'lock-f', lock_seen_at = now() where id = 7`);
+    await run(store.releaseLock('lock-f'));
+    await run(store.createSession('lock-g', 7, phone));
+    expect(await touch('lock-g')).toEqual({ teamId: 7, holdsLock: false });
+    expect(await touch('lock-e')).toEqual({ teamId: 7, holdsLock: true });
+
+    // The later tests count the teams.
+    await db.query('delete from team where id = 7');
   });
 
   it('turns a failed statement into a StoreError and runs the migration again after it', async () => {
@@ -289,12 +354,12 @@ describe('postgres store', () => {
       { deviceId: 'device-ban', teamId: 1, ip: '198.51.100.4', userAgent: 'Android' },
     ]);
     const old = new Date(Date.now() - 60_000);
-    expect(await run(store.touchSession('banned-1', old))).toBeUndefined();
-    expect(await run(store.touchSession('banned-2', old))).toBeUndefined();
-    expect(await run(store.touchSession('kept', old))).toBe(2);
+    expect(await run(store.touchSession('banned-1', old, LEASE))).toBeUndefined();
+    expect(await run(store.touchSession('banned-2', old, LEASE))).toBeUndefined();
+    expect(await run(store.touchSession('kept', old, LEASE))).toMatchObject({ teamId: 2 });
     // A session created while the ban was being written is refused all the same.
     await run(store.createSession('late', 1, device));
-    expect(await run(store.touchSession('late', old))).toBeUndefined();
+    expect(await run(store.touchSession('late', old, LEASE))).toBeUndefined();
 
     await run(store.unbanDevice('device-ban'));
     expect(await run(store.isBanned('device-ban'))).toBe(false);
@@ -361,7 +426,9 @@ describe('postgres store', () => {
     ]);
     expect(rows.map(({ revision }) => revision)).toEqual([rows[0]!.revision, 1, 1]);
     // The devices are logged out and the game waits for the organisers to start it again.
-    expect(await run(store.touchSession('again', new Date(Date.now() - 60_000)))).toBeUndefined();
+    expect(
+      await run(store.touchSession('again', new Date(Date.now() - 60_000), LEASE)),
+    ).toBeUndefined();
     expect(await run(store.gameStartedAt())).toBeUndefined();
     const log = await run(store.recentLog(3));
     expect(log.map(({ teamId, action, toNode }) => [teamId, action, toNode])).toEqual([
@@ -410,7 +477,9 @@ describe('postgres store', () => {
       revision: moved!.revision,
       startedAt: undefined,
     });
-    expect(await run(store.touchSession('reset-phone', new Date(now - 60_000)))).toBeUndefined();
+    expect(
+      await run(store.touchSession('reset-phone', new Date(now - 60_000), LEASE)),
+    ).toBeUndefined();
     expect((await run(store.recentLog(1)))[0]).toMatchObject({
       teamId: 2,
       action: 'reset-time',
@@ -489,7 +558,11 @@ describe('the api on postgres', () => {
       }
 
       const text = await response.text();
-      return { status: response.status, body: text === '' ? undefined : JSON.parse(text) };
+      const raw: unknown = text === '' ? undefined : JSON.parse(text);
+      const fromWire = response.status === 200 ? COMPACT[path] : undefined;
+      // oxlint-disable-next-line typescript/no-explicit-any -- the tests read answers loosely.
+      const decoded: any = fromWire === undefined ? raw : fromWire(raw);
+      return { status: response.status, body: decoded };
     };
 
     // The organisers start the game first; the admin logs out again so the player's cookie jar

@@ -20,7 +20,9 @@ import type { State } from '@gamebook/core';
 import { Context, Effect, Layer } from 'effect';
 
 import {
+  DEVICE_LOCKED_MESSAGE,
   DeviceBanned,
+  DeviceLocked,
   DeviceNotBannable,
   GAME_CLOSED_MESSAGE,
   GameClosed,
@@ -46,6 +48,7 @@ import {
 } from '../api.ts';
 import { ServerConfig } from './config.ts';
 import {
+  LOCK_LEASE_MS,
   Store,
   type BanRow,
   type GameSettingsRow,
@@ -81,6 +84,8 @@ const DEVICE_WINDOW_MS = 2 * 60 * 1000;
  * cookie expires then and the server refuses the session too, even when the cookie was kept.
  */
 export const PLAYER_SESSION_TTL_MS = 2 * 24 * 60 * 60 * 1000;
+
+export { LOCK_LEASE_MS } from './store.ts';
 
 const gameClosed = () => new GameClosed({ message: GAME_CLOSED_MESSAGE });
 
@@ -278,12 +283,31 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
       return { ...rest, status: 'closed' };
     };
 
-    const playerView = Effect.fn('Game.playerView')(function* (teamId: number) {
+    /**
+     * A device whose team plays on another one sees the team without its node until the lock is
+     * free. The ending is for every device of the team: there is nothing left to play.
+     */
+    const lockedView = (team: TeamRow): PlayerView => {
+      const open = view(team);
+      if (open.status === 'finished') {
+        return open;
+      }
+
+      const { node: _node, ...rest } = open;
+      return { ...rest, status: 'locked' };
+    };
+
+    /** The team as the device sees it; `holdsLock` says whether the team plays on this device. */
+    const playerView = Effect.fn('Game.playerView')(function* (teamId: number, holdsLock: boolean) {
       const [team, settings] = yield* Effect.all([loadTeam(teamId), gameSettings()], {
         concurrency: 'unbounded',
       });
-      return settings.closed ? closedView(team) : view(team);
+      return settings.closed ? closedView(team) : holdsLock ? view(team) : lockedView(team);
     });
+
+    /** Fails when the team plays on another device. */
+    const requireLock = (holdsLock: boolean) =>
+      holdsLock ? Effect.void : Effect.fail(new DeviceLocked({ message: DEVICE_LOCKED_MESSAGE }));
 
     const commit = Effect.fn('Game.commit')(function* (
       team: TeamRow,
@@ -343,9 +367,11 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
 
     const choose = Effect.fn('Game.choose')(function* (
       teamId: number,
+      holdsLock: boolean,
       index: number,
       expectedRevision: number,
     ) {
+      yield* requireLock(holdsLock);
       const { team, position } = yield* prepareMove(teamId, expectedRevision);
       return yield* commit(
         team,
@@ -394,9 +420,11 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
 
     const scan = Effect.fn('Game.scan')(function* (
       teamId: number,
+      holdsLock: boolean,
       code: string,
       expectedRevision: number,
     ) {
+      yield* requireLock(holdsLock);
       const qrCode = yield* qrCodeOf(code);
       const { team, position } = yield* prepareMove(teamId, expectedRevision);
       return yield* commit(
@@ -410,8 +438,16 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
      * Any device joins a team by its code and continues where the team is. Only once the
      * organisers started the game, and while it is not closed: the team's clock runs from its
      * first login after the start.
+     *
+     * The device's previous session, when it sends one, lets go of the lock it may hold: a device
+     * plays for one team. The new session takes the team's lock unless
+     * another device of the team holds it; then this one waits until it is free.
      */
-    const login = Effect.fn('Game.login')(function* (code: string, client: SessionClient) {
+    const login = Effect.fn('Game.login')(function* (
+      code: string,
+      client: SessionClient,
+      previousSession?: string,
+    ) {
       const { id } = yield* teamOf(code);
       if ((yield* store.gameStartedAt()) === undefined) {
         return yield* new GameNotStarted({ message: GAME_NOT_STARTED_MESSAGE });
@@ -436,8 +472,21 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
         ip: clip(client.ip, MAX_IP_LENGTH),
         userAgent: clip(client.userAgent, MAX_USER_AGENT_LENGTH),
         deviceId,
+        // A random UUID like a device id; anything else is not a login attempt this app made.
+        attempt: isDeviceId(client.attempt) ? client.attempt : undefined,
       });
-      return { sessionId, view: yield* playerView(team.id) };
+      // The session the device came with stays: if this login's answer gets lost, the phone is
+      // still logged in where it was. It only lets go of the lock it may hold there.
+      if (previousSession !== undefined && previousSession !== '') {
+        yield* store.dropLock(previousSession);
+      }
+
+      const touched = yield* store.touchSession(
+        sessionId,
+        new Date(Date.now() - PLAYER_SESSION_TTL_MS),
+        LOCK_LEASE_MS,
+      );
+      return { sessionId, view: yield* playerView(team.id, touched?.holdsLock ?? false) };
     });
 
     // -------------------------------------------------------------------------------------------
@@ -516,6 +565,7 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
       ...(session.ip === undefined ? {} : { ip: session.ip }),
       ...(session.userAgent === undefined ? {} : { userAgent: session.userAgent }),
       bannable: session.deviceId !== undefined,
+      holdsLock: session.holdsLock,
     });
 
     const banOf = async (ban: BanRow): Promise<BannedDevice> => ({
@@ -529,7 +579,10 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
 
     /** The live session the admin's device list names by `id`. */
     const sessionOf = Effect.fn('Game.sessionOf')(function* (id: string) {
-      const sessions = yield* store.listSessions(new Date(Date.now() - PLAYER_SESSION_TTL_MS));
+      const sessions = yield* store.listSessions(
+        new Date(Date.now() - PLAYER_SESSION_TTL_MS),
+        LOCK_LEASE_MS,
+      );
       const ids = yield* Effect.promise(() =>
         Promise.all(sessions.map((session) => publicId('session', session.id))),
       );
@@ -545,6 +598,12 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
     const logoutDevice = Effect.fn('Game.logoutDevice')(function* (id: string) {
       const session = yield* sessionOf(id);
       yield* store.deleteSession(session.id);
+    });
+
+    /** Frees the team's lock the device holds; the team's next device to ask takes it. */
+    const releaseLock = Effect.fn('Game.releaseLock')(function* (id: string) {
+      const session = yield* sessionOf(id);
+      yield* store.releaseLock(session.id);
     });
 
     /** Logs the device out of every team and refuses its logins until it is unbanned. */
@@ -583,7 +642,10 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
       const now = Date.now();
       const [sessions, bans] = yield* Effect.all(
         // Only sessions that still work; an expired one is a device that has to log in again.
-        [store.listSessions(new Date(now - PLAYER_SESSION_TTL_MS)), store.listBans()],
+        [
+          store.listSessions(new Date(now - PLAYER_SESSION_TTL_MS), LOCK_LEASE_MS),
+          store.listBans(),
+        ],
         { concurrency: 'unbounded' },
       );
       const [devices, banned] = yield* Effect.promise(() =>
@@ -925,6 +987,7 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
       setClosed,
       devices: deviceList,
       logoutDevice,
+      releaseLock,
       banDevice,
       unbanDevice,
       codes,

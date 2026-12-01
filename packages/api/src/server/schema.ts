@@ -23,6 +23,14 @@ alter table team drop column if exists name;
 alter table team drop column if exists start_node;
 alter table team alter column id drop default;
 alter table team add column if not exists started_at timestamptz;
+-- The team's lock: the session of the one device the team plays on, and when it was last renewed.
+-- A lock not renewed for a while, or whose session is gone, is free for the next device.
+alter table team add column if not exists lock_session text;
+alter table team add column if not exists lock_seen_at timestamptz;
+-- The session the organisers took the lock from, and when: it does not take it back for a while.
+alter table team add column if not exists lock_released_session text;
+alter table team add column if not exists lock_released_at timestamptz;
+alter table team add column if not exists lock_released_device text;
 
 -- The log of the teams' actions used to be the "step_log"; it keeps its rows under the new name.
 alter table if exists step_log rename to action_log;
@@ -56,6 +64,8 @@ alter table session add column if not exists ip text;
 alter table session add column if not exists user_agent text;
 alter table session add column if not exists device_id text;
 create index if not exists session_device on session (device_id);
+-- The login attempt a session came from: a login sent again after its answer got lost replaces it.
+alter table session add column if not exists login_attempt text;
 
 -- Phones used to report how long a text was on ("reading", later "story_interval"); the times are
 -- measured by chapters now, from the action log alone.

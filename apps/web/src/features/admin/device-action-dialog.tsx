@@ -1,5 +1,11 @@
 import type { Device } from '@gamebook/api';
-import { IconAlertTriangle, IconBan, IconLoader2, IconLogout } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconBan,
+  IconLoader2,
+  IconLockOpen,
+  IconLogout,
+} from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 import { toast } from 'sonner';
@@ -20,7 +26,7 @@ import { deviceLabel } from './device-label';
 import { formatDateTime } from './format';
 import { adminKeys } from './queries';
 
-export type DeviceAction = 'logout' | 'ban';
+export type DeviceAction = 'logout' | 'release' | 'ban';
 
 const TEXTS = {
   logout: {
@@ -28,28 +34,41 @@ const TEXTS = {
     word: 'ODHLÁSIT',
     button: 'Odhlásit zařízení',
     warnings: [
-      'Telefon se okamžitě odhlásí, i uprostřed hraní, a ukáže úvod hry.',
-      'Tým o postup nepřijde, ale na tomto telefonu bude muset znovu naskenovat kód týmu.',
+      'Telefon se odhlásí při svém dalším dotazu na server (asi do minuty a\u00a0čtvrt), i\u00a0uprostřed hraní, a\u00a0ukáže úvod hry.',
+      'Tým o\u00a0postup nepřijde, ale na tomto telefonu bude muset znovu naskenovat kód týmu.',
       'Kdo má kód týmu, může se tímto telefonem zase přihlásit.',
     ],
     done: 'Zařízení je odhlášené.',
+  },
+  release: {
+    title: 'Uvolnit zámek',
+    word: 'UVOLNIT',
+    button: 'Uvolnit zámek',
+    warnings: [
+      'Za tým hraje vždy jen jeden telefon a\u00a0teď je to tento.',
+      'Tento telefon se zamkne a\u00a02\u00a0minuty si hru nevezme zpátky.',
+      'Hru převezme jiný telefon týmu, ten, který se serveru ozve jako první. Čekající telefon se ptá jednou za minutu, takže to může trvat až minutu a\u00a0čtvrt.',
+      'Má-li tým jen tento telefon, bude 2\u00a0minuty čekat i\u00a0on.',
+    ],
+    done: 'Zámek je uvolněný.',
   },
   ban: {
     title: 'Zablokovat zařízení',
     word: 'ZABLOKOVAT',
     button: 'Zablokovat zařízení',
     warnings: [
-      'Telefon se okamžitě odhlásí ze všech týmů a už se nepřihlásí k žádnému, dokud ho neodblokujete.',
-      'Tým o postup nepřijde; ostatní telefony týmu hrají dál.',
-      'Blokuje se prohlížeč v telefonu: kdo smaže data prohlížeče nebo použije anonymní okno či jiný telefon, přihlásí se znovu.',
+      'Telefon se při svém dalším dotazu na server (asi do minuty a\u00a0čtvrt) odhlásí ze všech týmů a\u00a0už se nepřihlásí k\u00a0žádnému, dokud ho neodblokujete.',
+      'Tým o\u00a0postup nepřijde. Hrál-li tento telefon za tým, převezme hru jiný telefon týmu, ten, který se ozve jako první.',
+      'Blokuje se prohlížeč v\u00a0telefonu: kdo smaže data prohlížeče nebo použije anonymní okno či jiný telefon, přihlásí se znovu.',
     ],
     done: 'Zařízení je zablokované.',
   },
 } as const;
 
 /**
- * Logs a device out or bans it. Both reach a phone in the middle of the game, so the dialog says
- * what happens, shows which device it is and has the admin type a word to confirm.
+ * Logs a device out, frees the team's lock it holds or bans it. Each reaches a phone in the middle
+ * of the game, so the dialog says what happens, shows which device it is and has the admin type a
+ * word to confirm.
  */
 export const DeviceActionDialog = ({
   device,
@@ -69,7 +88,9 @@ export const DeviceActionDialog = ({
     mutationFn: () =>
       action === 'logout'
         ? api((client) => client.admin.logoutDevice({ params: { id: device.id } }))
-        : api((client) => client.admin.banDevice({ params: { id: device.id } })),
+        : action === 'release'
+          ? api((client) => client.admin.releaseLock({ params: { id: device.id } }))
+          : api((client) => client.admin.banDevice({ params: { id: device.id } })),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.devices });
       toast.success(texts.done);
@@ -146,6 +167,8 @@ export const DeviceActionDialog = ({
                 <IconLoader2 className='animate-spin' />
               ) : action === 'logout' ? (
                 <IconLogout />
+              ) : action === 'release' ? (
+                <IconLockOpen />
               ) : (
                 <IconBan />
               )}

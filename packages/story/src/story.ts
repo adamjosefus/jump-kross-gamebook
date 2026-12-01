@@ -93,7 +93,7 @@ export const story = defineStory<State>()({
         unknownTeam: 'Tento tým už ve hře není.',
         switchTitle: 'Přepnout na jiný tým?',
         switchText: (team) => {
-          return `Naskenovali jste přihlašovací kód jiného týmu. Když přepnete, bude tento telefon hrát za něj místo za tým ${team.name}.`;
+          return `Naskenovali jste přihlašovací kód jiného týmu. Když přepnete, přihlásí se tento telefon za něj místo za tým ${team.name}.`;
         },
         switchConfirm: 'Přepnout tým',
         switchCancel: (team) => {

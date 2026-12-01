@@ -29,8 +29,8 @@ const Demo = ({ armMs }: { readonly armMs: number }) => {
         cancelLabel='Zůstat v týmu Lišky'
         onConfirm={() => setAnswer('Přepnout')}
       >
-        Naskenovali jste přihlašovací kód jiného týmu. Když přepnete, bude tento telefon hrát za něj
-        místo za tým Lišky.
+        Naskenovali jste přihlašovací kód jiného týmu. Když přepnete, přihlásí se tento telefon za
+        něj místo za tým Lišky.
       </ConfirmDialog>
     </div>
   );

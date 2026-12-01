@@ -58,7 +58,7 @@ export const Rules: Story = {
    - Namiřte na něj fotoaparát.
    - Bez kamery se hrát nedá.
 
-> Stejný kód může naskenovat každý telefon v týmu.
-Všechny pak ukazují totéž.`,
+> Za tým hraje vždy jen jeden telefon.
+Ostatní telefony týmu počkají.`,
   },
 };

@@ -1,6 +1,7 @@
 import { Effect, Layer } from 'effect';
 
 import {
+  LOCK_RENEW_MS,
   Store,
   type AdminFailures,
   type BanRow,
@@ -12,6 +13,26 @@ import {
   type TeamMove,
   type TeamRow,
 } from './store.ts';
+
+/** A session as kept; whether it holds its team's lock is worked out from `locks`. */
+type StoredSession = Omit<SessionRow, 'holdsLock'> & {
+  /** The login attempt the session came from, see `SessionClient.attempt`. */
+  readonly attempt?: string | undefined;
+};
+
+/** A team's lock: the session holding it and when it was last renewed. */
+interface TeamLock {
+  readonly sessionId: string;
+  readonly seenAt: Date;
+}
+
+/** The session the organisers took a team's lock from, and when. */
+interface LockRelease {
+  readonly sessionId: string;
+  /** The session's device, which does not take the lock back either. */
+  readonly deviceId: string | undefined;
+  readonly at: Date;
+}
 
 /** How many times each key occurs. */
 const countBy = <K>(keys: readonly K[]): ReadonlyMap<K, number> =>
@@ -26,7 +47,11 @@ const countBy = <K>(keys: readonly K[]): ReadonlyMap<K, number> =>
  */
 export interface MemoryData {
   readonly teams: Map<number, TeamRow>;
-  readonly sessions: Map<string, SessionRow>;
+  readonly sessions: Map<string, StoredSession>;
+  /** Each team's lock, by the team's id. */
+  readonly locks: Map<number, TeamLock>;
+  /** The last release of each team's lock by the organisers, by the team's id. */
+  readonly releases: Map<number, LockRelease>;
   readonly adminFailures: Map<string, AdminFailures>;
   readonly bans: Map<string, BanRow>;
   log: readonly LogRow[];
@@ -38,6 +63,8 @@ export interface MemoryData {
 export const emptyMemoryData = (): MemoryData => ({
   teams: new Map(),
   sessions: new Map(),
+  locks: new Map(),
+  releases: new Map(),
   adminFailures: new Map(),
   bans: new Map(),
   log: [],
@@ -48,7 +75,16 @@ export const emptyMemoryData = (): MemoryData => ({
 
 /** In-process store for local development without a database and for tests. */
 export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
-  const { teams, sessions, adminFailures, bans } = data;
+  const { teams, sessions, locks, releases, adminFailures, bans } = data;
+
+  /** Whether the lock is held by a live session renewed within `leaseMs`. */
+  const lockHeld = (lock: TeamLock | undefined, leaseMs: number, now: number) =>
+    lock !== undefined && sessions.has(lock.sessionId) && now - lock.seenAt.getTime() < leaseMs;
+
+  const holdsLock = (session: StoredSession, leaseMs: number, now: number) => {
+    const lock = locks.get(session.teamId);
+    return lock?.sessionId === session.id && lockHeld(lock, leaseMs, now);
+  };
 
   const ensure = (id: number): TeamRow => {
     const existing = teams.get(id);
@@ -126,6 +162,11 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
           }
         }
 
+        for (const id of ids) {
+          locks.delete(id);
+          releases.delete(id);
+        }
+
         data.gameStartedAt = undefined;
         data.pauses = data.pauses.filter(({ endedAt }) => endedAt === undefined);
         return reset;
@@ -153,6 +194,9 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
             sessions.delete(sessionId);
           }
         }
+
+        locks.delete(id);
+        releases.delete(id);
       }),
     resetTiming: (id) =>
       Effect.sync(() => {
@@ -185,9 +229,20 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
     createSession: (id, teamId, client) =>
       Effect.sync(() => {
         const now = new Date();
+        // A session from the same login attempt lost its answer; this one replaces it.
+        for (const [otherId, other] of sessions) {
+          if (
+            client.attempt !== undefined &&
+            other.attempt === client.attempt &&
+            other.teamId === teamId
+          ) {
+            sessions.delete(otherId);
+          }
+        }
+
         sessions.set(id, { id, teamId, createdAt: now, lastSeenAt: now, ...client });
       }),
-    touchSession: (id, createdAfter) =>
+    touchSession: (id, createdAfter, lockLeaseMs) =>
       Effect.sync(() => {
         const session = sessions.get(id);
         if (session === undefined || !teams.has(session.teamId)) {
@@ -203,10 +258,59 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
           return undefined;
         }
 
-        sessions.set(id, { ...session, lastSeenAt: new Date() });
-        return session.teamId;
+        const now = new Date();
+        sessions.set(id, { ...session, lastSeenAt: now });
+        const lock = locks.get(session.teamId);
+        const own = lock?.sessionId === id && lockHeld(lock, lockLeaseMs, now.getTime());
+        if (!own && lockHeld(lock, lockLeaseMs, now.getTime())) {
+          return { teamId: session.teamId, holdsLock: false };
+        }
+
+        // The session the organisers took the lock from does not take it back for the lease.
+        const release = releases.get(session.teamId);
+        if (
+          !own &&
+          release !== undefined &&
+          (release.sessionId === id ||
+            (release.deviceId !== undefined && release.deviceId === session.deviceId)) &&
+          now.getTime() - release.at.getTime() < lockLeaseMs
+        ) {
+          return { teamId: session.teamId, holdsLock: false };
+        }
+
+        if (!own || now.getTime() - (lock?.seenAt.getTime() ?? 0) >= LOCK_RENEW_MS) {
+          locks.set(session.teamId, { sessionId: id, seenAt: now });
+        }
+
+        return { teamId: session.teamId, holdsLock: true };
       }),
     deleteSession: (id) => Effect.sync(() => void sessions.delete(id)),
+    releaseLock: (sessionId) =>
+      Effect.sync(() => {
+        for (const [teamId, lock] of locks) {
+          if (lock.sessionId === sessionId) {
+            locks.delete(teamId);
+            const deviceId = sessions.get(sessionId)?.deviceId;
+            // The device is kept out only when the team has another one to take over.
+            const others = [...sessions.values()].some(
+              (other) => other.teamId === teamId && other.deviceId !== deviceId,
+            );
+            releases.set(teamId, {
+              sessionId,
+              deviceId: others ? deviceId : undefined,
+              at: new Date(),
+            });
+          }
+        }
+      }),
+    dropLock: (sessionId) =>
+      Effect.sync(() => {
+        for (const [teamId, lock] of locks) {
+          if (lock.sessionId === sessionId) {
+            locks.delete(teamId);
+          }
+        }
+      }),
     activeDevices: (since) =>
       Effect.sync(() =>
         countBy(
@@ -215,12 +319,17 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
             .map((session) => session.teamId),
         ),
       ),
-    listSessions: (createdAfter) =>
-      Effect.sync(() =>
-        [...sessions.values()]
+    listSessions: (createdAfter, lockLeaseMs) =>
+      Effect.sync(() => {
+        const now = Date.now();
+        return [...sessions.values()]
           .filter((session) => session.createdAt > createdAfter && teams.has(session.teamId))
-          .toSorted((first, second) => second.lastSeenAt.getTime() - first.lastSeenAt.getTime()),
-      ),
+          .toSorted((first, second) => second.lastSeenAt.getTime() - first.lastSeenAt.getTime())
+          .map(({ attempt: _attempt, ...session }) => ({
+            ...session,
+            holdsLock: holdsLock(session, lockLeaseMs, now),
+          }));
+      }),
 
     banDevice: (ban) =>
       Effect.sync(() => {
