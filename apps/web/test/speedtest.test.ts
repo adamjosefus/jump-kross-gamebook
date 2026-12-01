@@ -151,7 +151,7 @@ describe('toCsv', () => {
       '2026-12-01T10:00:00.000Z,50,14,8,500,ok,🟠 pomalé,2.097,120,1000,262144,200,,',
     );
     expect(lines[2]).toBe(
-      '2026-12-01T10:00:05.000Z,50.0001,14.0001,8,500,timeout,⚫ bez signálu,,,,,,,',
+      '2026-12-01T10:00:05.000Z,50.0001,14.0001,8,500,timeout,bez signálu,,,,,,,',
     );
     expect(lines[3]?.startsWith('2026-12-01T10:00:10.000Z,,,,,ok,')).toBe(true);
   });
@@ -177,7 +177,7 @@ describe('speedRating', () => {
     expect(speedRating(sample(0, { mbps: 1 }))).toBe('🟠 pomalé');
     expect(speedRating(sample(0, { mbps: 12 }))).toBe('🟡 dobré');
     expect(speedRating(sample(0, { mbps: 20 }))).toBe('🟢 výborné');
-    expect(speedRating(failed(0))).toBe('⚫ bez signálu');
+    expect(speedRating(failed(0))).toBe('bez signálu');
   });
 });
 

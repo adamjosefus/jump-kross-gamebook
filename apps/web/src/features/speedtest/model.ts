@@ -119,11 +119,18 @@ export const speedBand = (mbps: number) =>
 export const speedColor = (mbps: number): string => speedBand(mbps).color;
 
 /** A failed download: grey dots on the map, „bez signálu“ in its legend. */
-export const NO_SIGNAL = { color: '#71717a', emoji: '⚫', rating: 'bez signálu' } as const;
+export const NO_SIGNAL = { color: '#71717a', rating: 'bez signálu' } as const;
 
-/** The rating of a sample as the map colors it: an emoji and a word, like „🟢 výborné“. */
+/**
+ * The rating of a sample as the map colors it: an emoji and a word, like „🟢 výborné“. A failed
+ * download is the word alone, „bez signálu“.
+ */
 export const speedRating = (sample: Sample): string => {
-  const band = sample.outcome === 'ok' ? speedBand(sample.mbps ?? 0) : NO_SIGNAL;
+  if (sample.outcome !== 'ok') {
+    return NO_SIGNAL.rating;
+  }
+
+  const band = speedBand(sample.mbps ?? 0);
   return `${band.emoji} ${band.rating}`;
 };
 
