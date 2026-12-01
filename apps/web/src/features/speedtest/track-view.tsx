@@ -6,7 +6,14 @@ import { cn } from '@/lib/utils';
 
 import { compass } from './compass';
 import type { Fix } from './location';
-import { czechPlural, formatMbps, OUTCOME_LABEL, type Sample } from './model';
+import {
+  czechPlural,
+  formatMbps,
+  OUTCOME_LABEL,
+  type Sample,
+  SPEED_BANDS,
+  speedColor,
+} from './model';
 import {
   drawDurationMs,
   type Fitted,
@@ -20,8 +27,6 @@ import {
   projectHere,
   scaleBar,
   segments,
-  SPEED_BANDS,
-  speedColor,
 } from './track';
 
 const LINE_WIDTH = 7;

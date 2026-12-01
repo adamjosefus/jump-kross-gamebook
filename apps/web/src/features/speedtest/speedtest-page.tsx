@@ -47,6 +47,7 @@ import {
   summary,
   toCsv,
   toGeoJson,
+  UTF8_BOM,
 } from './model';
 import { screenLock } from './screen-lock';
 import { TrackView } from './track-view';
@@ -544,7 +545,7 @@ const ExportButtons = ({
 }) => {
   const empty = samples.length === 0;
   const download = (extension: 'csv' | 'geojson') => {
-    const text = extension === 'csv' ? toCsv(samples) : toGeoJson(session, samples);
+    const text = extension === 'csv' ? UTF8_BOM + toCsv(samples) : toGeoJson(session, samples);
     const type = extension === 'csv' ? 'text/csv' : 'application/geo+json';
     saveBlob(
       new Blob([text], { type: `${type};charset=utf-8` }),
