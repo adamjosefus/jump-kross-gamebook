@@ -4,7 +4,12 @@ export interface Fix {
   readonly lat: number;
   readonly lon: number;
   readonly accuracyM: number;
-  /** When the device took the fix (epoch ms). */
+  /**
+   * When the page received the fix (epoch ms, the phone's clock). Not `position.timestamp`: on
+   * Android that can come from the location provider's clock, and a phone whose own clock is off
+   * by more than `MAX_FIX_AGE_MS` would then find every fix too old, or none old enough. The watch
+   * asks for no cached fixes (`maximumAge: 0`), so a fix is as new as its arrival.
+   */
   readonly at: number;
 }
 
@@ -47,7 +52,7 @@ const toFix = (position: GeolocationPosition): Fix => ({
   lat: position.coords.latitude,
   lon: position.coords.longitude,
   accuracyM: position.coords.accuracy,
-  at: position.timestamp,
+  at: Date.now(),
 });
 
 export const BrowserLocation = Layer.succeed(Location, {

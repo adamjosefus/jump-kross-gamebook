@@ -72,14 +72,14 @@ describe('transferMbps', () => {
   it('times the body only, without the wait for the headers', () => {
     // 50 Mb/s LTE with an 80 ms round trip: 256 kB of body take about 42 ms.
     const bodyMs = (262_144 * 8) / 50_000;
-    expect(transferMbps(262_144, 80, 80 + bodyMs)).toBeCloseTo(50, 5);
+    expect(transferMbps(262_144, bodyMs)).toBeCloseTo(50, 5);
     // Timed from the request, the same download would read as about 17 Mb/s.
     expect(megabitsPerSecond(262_144, 80 + bodyMs)).toBeLessThan(18);
   });
 
   it('stays finite when the body arrives with the headers', () => {
-    expect(transferMbps(262_144, 80, 80)).toBe(megabitsPerSecond(262_144, MIN_TRANSFER_MS));
-    expect(transferMbps(262_144, 80, 70)).toBe(megabitsPerSecond(262_144, MIN_TRANSFER_MS));
+    expect(transferMbps(262_144, 0)).toBe(megabitsPerSecond(262_144, MIN_TRANSFER_MS));
+    expect(transferMbps(262_144, -10)).toBe(megabitsPerSecond(262_144, MIN_TRANSFER_MS));
   });
 });
 
@@ -97,13 +97,26 @@ describe('downloadTimings', () => {
 
   it('takes the network times, which a busy main thread does not shift', () => {
     const entry = { startTime: 1000, requestStart: 1010, responseStart: 1090, responseEnd: 1195 };
-    expect(downloadTimings(entry, measured)).toEqual({ ttfbMs: 80, durationMs: 195 });
+    expect(downloadTimings(entry, measured)).toEqual({
+      ttfbMs: 80,
+      durationMs: 195,
+      transferMs: 105,
+    });
+  });
+
+  it('leaves the connection set-up out of the transfer', () => {
+    // A new connection after a cell handover: 200 ms of DNS, TCP and TLS before the request.
+    const entry = { startTime: 1000, requestStart: 1200, responseStart: 1280, responseEnd: 1322 };
+    const timings = downloadTimings(entry, measured);
+    expect(timings.transferMs).toBe(42);
+    expect(transferMbps(262_144, timings.transferMs)).toBeCloseTo(49.9, 1);
   });
 
   it('falls back to the measured times without usable network times', () => {
-    expect(downloadTimings(undefined, measured)).toBe(measured);
+    const fallback = { ...measured, transferMs: 10 };
+    expect(downloadTimings(undefined, measured)).toEqual(fallback);
     const hidden = { startTime: 1000, requestStart: 0, responseStart: 0, responseEnd: 1195 };
-    expect(downloadTimings(hidden, measured)).toBe(measured);
+    expect(downloadTimings(hidden, measured)).toEqual(fallback);
   });
 });
 

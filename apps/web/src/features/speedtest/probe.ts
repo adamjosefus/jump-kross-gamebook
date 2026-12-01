@@ -41,23 +41,37 @@ export interface NetworkTiming {
   readonly responseEnd: number;
 }
 
+export interface DownloadTimings {
+  /** From the request to the response headers: the round trip. */
+  readonly ttfbMs: number;
+  /** The whole download, connection set-up included. */
+  readonly durationMs: number;
+  /** From the response headers to the last byte: the time the speed is computed from. */
+  readonly transferMs: number;
+}
+
 /**
  * The times of one download, from the browser's Resource Timing when it has them. Those are taken
  * by the network stack, so a busy main thread does not shift them: the moment `fetch` resolves in
  * JavaScript can come long after the headers arrived, while the body keeps streaming in, and the
  * body would then look faster than it was. Without an entry (or with zeros, which a browser gives
  * when it hides the details), the times measured in JavaScript are used instead.
+ *
+ * The transfer is measured from `responseStart`, never as the duration less the round trip: a new
+ * connection (after a cell handover or a pause) spends hundreds of milliseconds on DNS, TCP and TLS
+ * before `requestStart`, and that time would count as a slow body.
  */
 export const downloadTimings = (
   entry: NetworkTiming | undefined,
   measured: { readonly ttfbMs: number; readonly durationMs: number },
-): { readonly ttfbMs: number; readonly durationMs: number } =>
+): DownloadTimings =>
   entry === undefined || entry.responseStart <= 0 || entry.responseEnd < entry.responseStart
-    ? measured
+    ? { ...measured, transferMs: measured.durationMs - measured.ttfbMs }
     : {
         ttfbMs:
           entry.responseStart - (entry.requestStart > 0 ? entry.requestStart : entry.startTime),
         durationMs: entry.responseEnd - entry.startTime,
+        transferMs: entry.responseEnd - entry.responseStart,
       };
 
 /** A query no cache has seen, so neither the browser nor anything on the way answers from one. */
@@ -87,7 +101,7 @@ const download = Effect.tryPromise({
     // The buffer holds 250 entries by default; one download every 5 seconds fills it in about
     // 20 minutes, and then the browser drops the new ones.
     performance.clearResourceTimings();
-    const { ttfbMs, durationMs } = downloadTimings(entry, {
+    const { ttfbMs, durationMs, transferMs } = downloadTimings(entry, {
       ttfbMs: measuredTtfbMs,
       durationMs: measuredDurationMs,
     });
@@ -97,7 +111,7 @@ const download = Effect.tryPromise({
       bytes,
       ttfbMs,
       durationMs,
-      mbps: transferMbps(bytes, ttfbMs, durationMs),
+      mbps: transferMbps(bytes, transferMs),
     } satisfies ProbeResult;
   },
   catch: (cause) => (cause instanceof HttpFailure ? cause : new NetworkFailure({ cause })),

@@ -388,7 +388,9 @@ html:has(.player-page) {
 @media (prefers-reduced-motion: reduce) {
   .track-draw,
   .pop-in,
-  .track-hole {
+  .track-hole,
+  /* Listed apart: it is more specific than the single classes and would keep animating. */
+  .pop-in.track-hole {
     animation: none;
   }
 }

@@ -137,27 +137,55 @@ export const TrackView = ({
     [cancelPinchBack],
   );
   usePinch(box, fill, onZoom);
-  // Following, the points depend only on the zoom: a new position moves the camera, not them,
-  // so the walk is not rebuilt while the camera glides.
+  // Following, the walk is placed at the zoom it last settled at, not at the live one: a pinch or
+  // an eased step changes the zoom every frame, and rebuilding thousands of SVG elements each
+  // time stutters on a phone. Until the zoom settles, the group around the walk scales it by the
+  // difference. A new position moves the camera, not the points, so it does not rebuild it either.
   // Only the square view fits where the phone is into the drawing; following, a new position must
   // not even reach the memo, or the whole walk would render again about once a second.
+  const settledZoom = useSettled(zoom, SETTLE_MS);
   const fitHere = fill ? undefined : herePlaced;
   const fitted = React.useMemo(
-    () => (fill ? following(projected, zoom) : fit(projected, viewport, 0, fitHere)),
-    [fill, projected, viewport, zoom, fitHere],
+    () => (fill ? following(projected, settledZoom) : fit(projected, viewport, 0, fitHere)),
+    [fill, projected, viewport, settledZoom, fitHere],
   );
-  // Where the middle of the screen is, in meters: it glides after the person, frame by frame,
-  // together with the zoom, so the two never pull against each other.
-  const camera = useCamera(
-    fill ? (herePlaced ?? projected.at(-1)) : undefined,
-    here?.at ?? (samples.length === 0 ? undefined : Date.parse(samples.at(-1)?.startedAt ?? '')),
-  );
+  /** Pixels per meter on screen now; differs from `fitted.scale` only while the zoom moves. */
+  const scale = fill ? zoom : fitted.scale;
+  const stretch = scale / fitted.scale;
   const middle = { x: size.width / 2, y: size.height / 2 };
-  const offset =
-    camera === undefined
-      ? { x: 0, y: 0 }
-      : { x: middle.x - camera.x * fitted.scale, y: middle.y - camera.y * fitted.scale };
-  const bar = scaleBar(fitted.scale, 80);
+  // Where the middle of the screen is, in meters: it glides after the person, frame by frame,
+  // together with the zoom, so the two never pull against each other. The glide writes the
+  // transform straight into the DOM; rendering the view in every frame of a three-hour walk would
+  // drain the battery.
+  const target = fill ? (herePlaced ?? projected.at(-1)) : undefined;
+  const shifted = React.useRef<SVGGElement>(null);
+  const view = React.useRef({ scale, middle });
+  const place = React.useCallback(
+    (camera: { readonly x: number; readonly y: number } | undefined) => {
+      const { scale: current, middle: center } = view.current;
+      shifted.current?.setAttribute(
+        'transform',
+        camera === undefined
+          ? 'translate(0 0)'
+          : `translate(${center.x - camera.x * current} ${center.y - camera.y * current})`,
+      );
+    },
+    [],
+  );
+  const camera = useCamera(
+    target,
+    here?.at ?? (samples.length === 0 ? undefined : Date.parse(samples.at(-1)?.startedAt ?? '')),
+    place,
+  );
+  // After every render: the zoom or the size may have changed under a camera that stands still.
+  React.useLayoutEffect(() => {
+    view.current = { scale, middle };
+    place(camera.current);
+  });
+  // The grid is cheap: it follows where the camera is heading. It reaches a whole diagonal past
+  // the middle, far more than the camera glides between two renders.
+  const gridCenter = target === undefined ? middle : { x: target.x * scale, y: target.y * scale };
+  const bar = scaleBar(scale, 80);
   const empty = fitted.points.length === 0 && fitted.here === undefined && here === undefined;
 
   const drawing = (
@@ -170,25 +198,29 @@ export const TrackView = ({
       aria-label={`Stopa měření, ${samples.length}\u00a0${czechPlural(samples.length, 'bod', 'body', 'bodů')}`}
     >
       <g transform={`rotate(${-rotation} ${middle.x} ${middle.y})`}>
-        <g transform={`translate(${offset.x} ${offset.y})`}>
+        {/* Its transform is written by `place`, never by React. */}
+        <g ref={shifted}>
           <Grid
-            fitted={fitted}
-            center={{ x: middle.x - offset.x, y: middle.y - offset.y }}
+            scale={scale}
+            origin={{ x: fitted.origin.x * stretch, y: fitted.origin.y * stretch }}
+            center={gridCenter}
             reach={Math.hypot(size.width, size.height)}
             id={id}
           />
           {!empty && (
-            <Walk
-              fitted={fitted}
-              accuracyM={fill ? undefined : here?.accuracyM}
-              ringLast={here === undefined}
-              id={id}
-            />
+            <g transform={stretch === 1 ? undefined : `scale(${stretch})`}>
+              <Walk
+                fitted={fitted}
+                accuracyM={fill ? undefined : here?.accuracyM}
+                ringLast={here === undefined}
+                id={id}
+              />
+            </g>
           )}
         </g>
         {/* Following, the person stays in the middle while the drawing glides under them. */}
         {fill && here !== undefined && (
-          <HereDot x={middle.x} y={middle.y} radius={accuracyM * fitted.scale} />
+          <HereDot x={middle.x} y={middle.y} radius={accuracyM * scale} />
         )}
       </g>
       {empty && (
@@ -198,7 +230,13 @@ export const TrackView = ({
           textAnchor='middle'
           className='fill-muted-foreground text-sm'
         >
-          Stopa se začne kreslit s&nbsp;prvním měřením.
+          {samples.length === 0
+            ? fill
+              ? 'Stopa se začne kreslit s\u00a0prvním měřením.'
+              : 'Žádné měření.'
+            : fill
+              ? 'Zatím žádné měření nemá polohu.'
+              : 'Žádné měření nemá polohu.'}
         </text>
       )}
     </svg>
@@ -279,29 +317,34 @@ export const TrackView = ({
  * positions come in and arrives about when the next one does; a new one mid-way turns it from
  * where it is. Animated frame by frame, not by a CSS transition, so it moves in step with the
  * eased zoom. With reduced motion it jumps.
+ *
+ * Each frame goes to `place` and to the returned ref, not into React state, so the glide renders
+ * nothing. A target with the same coordinates (a new sample where the phone stands) does not
+ * restart the glide.
  */
 const useCamera = (
   target: { readonly x: number; readonly y: number } | undefined,
   at: number | undefined,
-): { readonly x: number; readonly y: number } | undefined => {
-  const [camera, setCamera] = React.useState(target);
-  const shown = React.useRef(camera);
+  place: (camera: { readonly x: number; readonly y: number } | undefined) => void,
+): React.RefObject<{ readonly x: number; readonly y: number } | undefined> => {
+  const shown = React.useRef(target);
   const previousAt = React.useRef(at);
+  const targetX = target?.x;
+  const targetY = target?.y;
   React.useEffect(() => {
-    shown.current = camera;
-  }, [camera]);
-  React.useEffect(() => {
-    if (target === undefined) {
+    if (targetX === undefined || targetY === undefined) {
+      shown.current = undefined;
+      place(undefined);
       return undefined;
     }
 
-    const from = shown.current ?? target;
+    const from = shown.current ?? { x: targetX, y: targetY };
     const since =
       at === undefined || previousAt.current === undefined ? undefined : at - previousAt.current;
     previousAt.current = at;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const duration =
-      reduced || (from.x === target.x && from.y === target.y)
+      reduced || (from.x === targetX && from.y === targetY)
         ? 0
         : since === undefined || since <= 0
           ? 1000
@@ -310,10 +353,11 @@ const useCamera = (
     let frame = 0;
     const step = (now: number) => {
       const progress = duration === 0 ? 1 : Math.min(1, (now - start) / duration);
-      setCamera({
-        x: from.x + (target.x - from.x) * progress,
-        y: from.y + (target.y - from.y) * progress,
-      });
+      shown.current = {
+        x: from.x + (targetX - from.x) * progress,
+        y: from.y + (targetY - from.y) * progress,
+      };
+      place(shown.current);
       if (progress < 1) {
         frame = requestAnimationFrame(step);
       }
@@ -321,8 +365,21 @@ const useCamera = (
 
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [target, at]);
-  return camera ?? target;
+  }, [targetX, targetY, at, place]);
+  return shown;
+};
+
+/** How long the zoom must hold before the walk is placed at it again. */
+const SETTLE_MS = 150;
+
+/** `value` once it has stopped changing for `delayMs`. */
+const useSettled = (value: number, delayMs: number): number => {
+  const [settled, setSettled] = React.useState(value);
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return settled;
 };
 
 /**
@@ -547,7 +604,7 @@ const ScaleBar = ({
       style={{ width: `${px}px` }}
       aria-hidden
     />
-    {meters >= 1000 ? `${meters / 1000} km` : `${meters} m`}
+    {meters >= 1000 ? `${meters / 1000}\u00a0km` : `${meters}\u00a0m`}
   </div>
 );
 
@@ -582,19 +639,23 @@ const Legend = ({ className }: { readonly className?: string }) => (
  * the lines between the coarse ones fade in or out instead of the spacing jumping.
  */
 const Grid = ({
-  fitted,
+  scale,
+  origin,
   center,
   reach,
   id,
 }: {
-  readonly fitted: Fitted;
+  /** Pixels per meter on screen. */
+  readonly scale: number;
+  /** Where the plane's origin lands; the lines are aligned to it. */
+  readonly origin: { readonly x: number; readonly y: number };
   /** The middle of the viewport, in the drawing's coordinates. */
   readonly center: { readonly x: number; readonly y: number };
   /** Half the side of the square to cover: the viewport's diagonal covers it at any angle. */
   readonly reach: number;
   readonly id: string;
 }) => {
-  const { finePx, coarsePx, fineOpacity } = gridLevels(fitted.scale, GRID_PX);
+  const { finePx, coarsePx, fineOpacity } = gridLevels(scale, GRID_PX);
   return (
     <>
       <defs>
@@ -603,8 +664,8 @@ const Grid = ({
           patternUnits='userSpaceOnUse'
           width={coarsePx}
           height={coarsePx}
-          x={fitted.origin.x}
-          y={fitted.origin.y}
+          x={origin.x}
+          y={origin.y}
         >
           {/* Half a pixel in, so the 1px line is not cut in half by the tile's edge. */}
           <path
@@ -733,6 +794,8 @@ const Walk = React.memo(function Walk({
             stroke={`url(#${segment.key})`}
             strokeWidth={LINE_WIDTH}
             strokeLinecap='round'
+            // Keeps the width while the group around stretches the walk during a zoom.
+            vectorEffect='non-scaling-stroke'
             {...(segment.drawMs === undefined
               ? {}
               : {

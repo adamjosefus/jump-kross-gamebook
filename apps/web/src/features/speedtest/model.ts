@@ -57,12 +57,13 @@ export const megabitsPerSecond = (bytes: number, durationMs: number): number =>
 export const MIN_TRANSFER_MS = 1;
 
 /**
- * The speed of the body alone: from the response headers to the last byte. The wait for the
- * headers (`ttfbMs`) is the round trip, not the bandwidth; on a small file it would outweigh the
- * transfer and cap every fast connection at a few megabits.
+ * The speed of the body alone, from `transferMs`: the time from the response headers to the last
+ * byte. The wait for the headers and the connection set-up before it (DNS, TCP, TLS) are round
+ * trips, not bandwidth; on a small file they would outweigh the transfer and cap every fast
+ * connection at a few megabits.
  */
-export const transferMbps = (bytes: number, ttfbMs: number, durationMs: number): number =>
-  megabitsPerSecond(bytes, Math.max(MIN_TRANSFER_MS, durationMs - ttfbMs));
+export const transferMbps = (bytes: number, transferMs: number): number =>
+  megabitsPerSecond(bytes, Math.max(MIN_TRANSFER_MS, transferMs));
 
 const median = (values: readonly number[]): number | undefined => {
   if (values.length === 0) {

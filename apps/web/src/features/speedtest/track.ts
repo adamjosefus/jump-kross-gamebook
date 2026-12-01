@@ -221,10 +221,10 @@ export const scaleBar = (
 
 /** Speed bands of the drawing, slowest first; plain colors, readable on both themes. */
 export const SPEED_BANDS = [
-  { below: 1, label: '< 1', color: '#ef4444' },
+  { below: 1, label: '<\u00a01', color: '#ef4444' },
   { below: 5, label: '1–5', color: '#f97316' },
   { below: 20, label: '5–20', color: '#eab308' },
-  { below: Number.POSITIVE_INFINITY, label: '> 20', color: '#22c55e' },
+  { below: Number.POSITIVE_INFINITY, label: '>\u00a020', color: '#22c55e' },
 ] as const;
 
 export const speedColor = (mbps: number): string =>

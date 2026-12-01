@@ -20,6 +20,12 @@ export type ScreenLockMode = 'wake-lock' | 'video' | 'none';
  */
 const createScreenLock = () => {
   let enabled = false;
+  /**
+   * Counts `disable` calls. A wake lock arrives asynchronously; one asked for before „Zrušit“ and a
+   * new start must not be kept as the current lock, or the one it replaced is never released and
+   * the screen stays on after the measurement ends.
+   */
+  let generation = 0;
   let mode: ScreenLockMode = 'none';
   let sentinel: WakeLockSentinel | undefined;
   let video: HTMLVideoElement | undefined;
@@ -82,10 +88,13 @@ const createScreenLock = () => {
     // The video starts too, while the tap still allows it, and stops once the wake lock holds;
     // a refused wake lock (an iOS home screen app) keeps it playing.
     playVideo();
+    const askedIn = generation;
     navigator.wakeLock.request('screen').then(
       (lock) => {
-        if (!enabled) {
-          void lock.release();
+        // Disabled since, or another request already holds the screen (the page came back into
+        // view twice): this lock is surplus.
+        if (!enabled || askedIn !== generation || sentinel !== undefined) {
+          void lock.release().catch(() => {});
           return;
         }
 
@@ -139,6 +148,7 @@ const createScreenLock = () => {
     },
     disable: () => {
       enabled = false;
+      generation += 1;
       document.removeEventListener('visibilitychange', onVisibility);
       void sentinel?.release().catch(() => {});
       sentinel = undefined;

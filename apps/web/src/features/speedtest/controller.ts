@@ -107,6 +107,13 @@ const createController = () => {
     }
   };
 
+  /**
+   * Where a run that did not start goes back to („Zrušit“, a refused location): the stopped
+   * measurement it was to go on from, the kept samples, or the start.
+   */
+  const idlePhase = (): Phase =>
+    state.session?.status === 'stopped' ? 'stopped' : state.samples.length > 0 ? 'resume' : 'intro';
+
   /** A write that fails marks the storage as failed and goes on: the samples stay in memory. */
   const keep = <E>(write: Effect.Effect<void, E>) =>
     write.pipe(Effect.catch(() => Effect.sync(() => set({ storageFailed: true }))));
@@ -174,10 +181,7 @@ const createController = () => {
         Effect.sync(() => {
           screenLock.disable();
           compass.disable();
-          set({
-            phase: state.samples.length > 0 ? 'resume' : 'intro',
-            locationError: error.reason,
-          });
+          set({ phase: idlePhase(), locationError: error.reason });
         }),
       ),
       Effect.ensuring(Effect.sync(() => set({ measuring: false, fix: undefined }))),
@@ -274,7 +278,7 @@ const createController = () => {
           yield* keep(store.clear);
         }),
       );
-      set({ samples: [], storageFailed: false });
+      set({ session: undefined, samples: [], storageFailed: false });
       // „Zrušit“ came while the old data was being cleared: nothing is started.
       if (state.phase !== 'starting') {
         return;
@@ -302,7 +306,7 @@ const createController = () => {
       await halt();
       screenLock.disable();
       compass.disable();
-      set({ phase: state.samples.length > 0 ? 'resume' : 'intro' });
+      set({ phase: idlePhase() });
     },
     stop: async () => {
       await halt();

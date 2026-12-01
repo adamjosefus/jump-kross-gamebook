@@ -170,6 +170,9 @@ export const SpeedtestView = ({
       {speedtest.phase === 'stopped' && (
         <>
           <Totals samples={speedtest.samples} />
+          {speedtest.locationError !== undefined && (
+            <LocationAlert reason={speedtest.locationError} />
+          )}
           {speedtest.session?.stoppedBy === 'time-limit' && <TimedOut onResume={actions.resume} />}
           {speedtest.storageFailed && <StorageWarning />}
           <TrackView samples={speedtest.samples} />
@@ -182,7 +185,9 @@ export const SpeedtestView = ({
       )}
 
       <Confirm
-        open={confirm === 'stop'}
+        // The run may stop by itself (the time limit) while the question is open; „Ukončit“ would
+        // then overwrite why it stopped.
+        open={confirm === 'stop' && speedtest.phase === 'running'}
         onOpenChange={(open) => setConfirm(open ? 'stop' : undefined)}
         title='Ukončit měření?'
         description={'Naměřená data zůstanou v telefonu a půjdou stáhnout.'}
@@ -324,8 +329,8 @@ const Intro = ({
 
       <ul className='flex flex-col gap-2.5'>
         <Note icon={<IconWifiOff />} title='Vypněte Wi-Fi.' warn={wifi}>
-          {wifi ? 'Telefon je teď na Wi-Fi, měří se ale' : 'Měří se'} mobilní data, asi 180&nbsp;MB
-          za hodinu.
+          {wifi ? 'Telefon je teď na Wi-Fi. Měřit se mají' : 'Měří se'} mobilní data, asi
+          180&nbsp;MB za hodinu.
         </Note>
         <Note icon={<IconBulb />} title='Displej zůstane zapnutý.'>
           Nechte stránku otevřenou.
@@ -344,19 +349,7 @@ const Intro = ({
         </Note>
       </ul>
 
-      {locationError !== undefined && (
-        <Alert variant='destructive'>
-          <IconAlertTriangle />
-          <AlertTitle>
-            {locationError === 'denied' ? 'Poloha není povolená' : 'Prohlížeč polohu nezjistí'}
-          </AlertTitle>
-          <AlertDescription>
-            {locationError === 'denied'
-              ? 'Bez polohy měření nemá smysl. Povolte ji pro tuto stránku v\u00a0nastavení prohlížeče a\u00a0zkuste to znovu.'
-              : 'Zkuste jiný prohlížeč.'}
-          </AlertDescription>
-        </Alert>
-      )}
+      {locationError !== undefined && <LocationAlert reason={locationError} />}
 
       <div className='sticky bottom-0 mt-auto flex flex-col gap-2 bg-background pt-2 pb-[calc(var(--safe-area-inset-bottom)+0.5rem)]'>
         {resume ? (
@@ -517,6 +510,20 @@ const TimedOut = ({ onResume }: { readonly onResume: () => void }) => (
   </Alert>
 );
 
+const LocationAlert = ({ reason }: { readonly reason: 'denied' | 'unsupported' }) => (
+  <Alert variant='destructive'>
+    <IconAlertTriangle />
+    <AlertTitle>
+      {reason === 'denied' ? 'Poloha není povolená' : 'Prohlížeč polohu nezjistí'}
+    </AlertTitle>
+    <AlertDescription>
+      {reason === 'denied'
+        ? 'Bez polohy měření nemá smysl. Povolte ji pro tuto stránku v\u00a0nastavení prohlížeče a\u00a0zkuste to znovu.'
+        : 'Zkuste jiný prohlížeč.'}
+    </AlertDescription>
+  </Alert>
+);
+
 const StorageWarning = () => (
   <Alert variant='destructive'>
     <IconAlertTriangle />
@@ -564,7 +571,8 @@ const ExportButtons = ({
   };
 
   return (
-    <div className='grid grid-cols-2 gap-2'>
+    // One column on a phone: „Stáhnout GeoJSON“ does not fit half of a 375 px screen.
+    <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
       <Button variant='outline' disabled={empty} onClick={() => download('csv')}>
         <IconDownload />
         Stáhnout CSV
