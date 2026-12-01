@@ -93,8 +93,18 @@ const createScreenLock = () => {
         stopVideo();
         setMode('wake-lock');
         lock.addEventListener('release', () => {
-          if (sentinel === lock) {
-            sentinel = undefined;
+          if (sentinel !== lock) {
+            return;
+          }
+
+          sentinel = undefined;
+          // Android drops the lock now and then even with the page in view (battery saver, a
+          // system dialog). The badge must not go on claiming the screen stays on: ask again,
+          // with the muted video as the fallback, which may play without a tap. A hidden page
+          // asks again when it comes back.
+          if (enabled && document.visibilityState === 'visible') {
+            setMode('none');
+            acquire();
           }
         });
       },

@@ -8,6 +8,16 @@ export interface Fix {
   readonly at: number;
 }
 
+/**
+ * A fix older than this no longer says where the phone is. In a tunnel or a building the watch
+ * goes quiet, and its last fix would otherwise pin a whole stretch of the walk to one point.
+ */
+export const MAX_FIX_AGE_MS = 30_000;
+
+/** `fix` when it is recent enough at `now` (epoch ms) to stand for where the phone is. */
+export const freshFix = (fix: Fix | undefined, now: number): Fix | undefined =>
+  fix !== undefined && now - fix.at <= MAX_FIX_AGE_MS ? fix : undefined;
+
 /** The person refused the location, or the browser cannot give one at all. */
 export class LocationDenied extends Data.TaggedError('LocationDenied')<{
   readonly reason: 'denied' | 'unsupported';

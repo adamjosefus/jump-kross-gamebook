@@ -1,6 +1,6 @@
 import { Context, Data, Effect, Layer } from 'effect';
 
-import { megabitsPerSecond, type Outcome } from './model';
+import { type Outcome, transferMbps } from './model';
 
 /**
  * The file the test downloads: random bytes, so no proxy on the way can compress it and the size
@@ -54,7 +54,7 @@ const download = Effect.tryPromise({
       bytes,
       ttfbMs,
       durationMs,
-      mbps: megabitsPerSecond(bytes, durationMs),
+      mbps: transferMbps(bytes, ttfbMs, durationMs),
     } satisfies ProbeResult;
   },
   catch: (cause) => (cause instanceof HttpFailure ? cause : new NetworkFailure({ cause })),

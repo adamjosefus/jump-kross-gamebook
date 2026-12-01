@@ -45,6 +45,20 @@ export interface Session {
 export const megabitsPerSecond = (bytes: number, durationMs: number): number =>
   durationMs <= 0 ? 0 : (bytes * 8) / durationMs / 1000;
 
+/**
+ * The shortest body transfer counted. A body that arrives together with the headers would take
+ * no measurable time and give an endless speed; one millisecond keeps the number finite.
+ */
+export const MIN_TRANSFER_MS = 1;
+
+/**
+ * The speed of the body alone: from the response headers to the last byte. The wait for the
+ * headers (`ttfbMs`) is the round trip, not the bandwidth; on a small file it would outweigh the
+ * transfer and cap every fast connection at a few megabits.
+ */
+export const transferMbps = (bytes: number, ttfbMs: number, durationMs: number): number =>
+  megabitsPerSecond(bytes, Math.max(MIN_TRANSFER_MS, durationMs - ttfbMs));
+
 const median = (values: readonly number[]): number | undefined => {
   if (values.length === 0) {
     return undefined;

@@ -1,7 +1,7 @@
 import { Effect, Fiber, Layer, ManagedRuntime, Schedule } from 'effect';
 
 import { compass } from './compass';
-import { type Fix, Location, BrowserLocation } from './location';
+import { type Fix, freshFix, Location, BrowserLocation } from './location';
 import type { Sample, Session } from './model';
 import { FetchProbe, Probe } from './probe';
 import { LocalSampleStore, SampleStore } from './sample-store';
@@ -26,7 +26,10 @@ export interface State {
   readonly phase: Phase;
   readonly session: Session | undefined;
   readonly samples: readonly Sample[];
-  /** The newest position, while measuring. */
+  /**
+   * The newest position while measuring, as long as it is fresh (`MAX_FIX_AGE_MS`). Checked again
+   * with every download, so a watch that went quiet leaves it empty.
+   */
   readonly fix: Fix | undefined;
   /** A download is under way right now. */
   readonly measuring: boolean;
@@ -84,10 +87,10 @@ const createController = () => {
     Effect.gen(function* () {
       const store = yield* SampleStore;
       const probe = yield* Probe;
-      const fix = latest();
       const startedAt = Date.now();
+      const fix = freshFix(latest(), startedAt);
       const info = connection();
-      set({ measuring: true });
+      set({ measuring: true, fix });
       const result = yield* probe.run;
       const sample: Sample = {
         id: `${startedAt.toString(36)}-${crypto.randomUUID().slice(0, 8)}`,
@@ -106,7 +109,11 @@ const createController = () => {
         ...(info?.type === undefined ? {} : { connectionType: info.type }),
         ...(info?.effectiveType === undefined ? {} : { effectiveType: info.effectiveType }),
       };
-      set({ measuring: false, samples: [...state.samples, sample] });
+      set({
+        measuring: false,
+        samples: [...state.samples, sample],
+        fix: freshFix(latest(), Date.now()),
+      });
       yield* keep(store.append(sample));
     });
 
@@ -114,7 +121,7 @@ const createController = () => {
     Effect.gen(function* () {
       const location = yield* Location;
       const store = yield* SampleStore;
-      const watch = yield* location.watch((fix) => set({ fix }));
+      const watch = yield* location.watch((fix) => set({ fix: freshFix(fix, Date.now()) }));
       yield* keep(store.saveSession(session));
       set({ phase: 'running', session, locationError: undefined });
       yield* measureOnce(session, watch.latest).pipe(Effect.repeat(Schedule.spaced(INTERVAL)));
@@ -208,6 +215,13 @@ const createController = () => {
         status: 'running',
       };
       launch(session);
+    },
+    /** Gives up waiting for the location; what the phone kept stays. */
+    cancel: async () => {
+      await halt();
+      screenLock.disable();
+      compass.disable();
+      set({ phase: state.samples.length > 0 ? 'resume' : 'intro' });
     },
     stop: async () => {
       await halt();
