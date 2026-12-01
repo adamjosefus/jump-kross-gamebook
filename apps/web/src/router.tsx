@@ -3,14 +3,65 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  type ErrorComponentProps,
   Navigate,
   Outlet,
+  useRouter,
+  useRouterState,
 } from '@tanstack/react-router';
+import * as React from 'react';
 
-import { Button } from '@/components/ui/button';
+import { AdminCrashed, AdminNotFound } from '@/features/admin/admin-error';
+import { PlayerCrashed, PlayerNotFound } from '@/features/player/player-error';
 import { PlayerPage } from '@/features/player/player-page';
 
-const root = createRootRoute({ component: Outlet });
+const reload = () => window.location.reload();
+
+const usePathname = () => useRouterState({ select: (state) => state.location.pathname });
+
+/** An address nobody knows outside the admin: the player's screen with the way into the game. */
+const RootNotFound = () => {
+  const router = useRouter();
+  return <PlayerNotFound onHome={() => void router.navigate({ to: '/' })} />;
+};
+
+/** An unknown admin address, shown under the admin bar, so the organizer can go on from there. */
+const AdminRouteNotFound = () => {
+  const router = useRouter();
+  const pathname = usePathname();
+  return (
+    <AdminNotFound
+      pathname={pathname}
+      onHome={() => void router.navigate({ to: '/admin/dashboard' })}
+    />
+  );
+};
+
+/**
+ * A crash of the page. The player gets one sentence in their language and the one way out that
+ * always works; the admin also gets the error itself to pass on. A crashed admin page stays under
+ * the admin bar, a crash of the admin itself takes the whole page. „Na přehled“ is left out on the
+ * dashboard, where it would lead back to the same crash.
+ */
+const Crashed = ({ error }: ErrorComponentProps) => {
+  const router = useRouter();
+  const pathname = usePathname();
+  React.useEffect(() => {
+    console.error(error);
+  }, [error]);
+  const onDashboard = pathname === '/admin/dashboard' || pathname.startsWith('/admin/dashboard/');
+  return pathname === '/admin' || pathname.startsWith('/admin/') ? (
+    <AdminCrashed
+      error={error}
+      onReload={reload}
+      onHome={onDashboard ? undefined : () => void router.navigate({ to: '/admin/dashboard' })}
+    />
+  ) : (
+    <PlayerCrashed onReload={reload} />
+  );
+};
+
+const root = createRootRoute({ component: Outlet, notFoundComponent: RootNotFound });
 
 const index = (value: unknown) => {
   const number = Number(value);
@@ -43,6 +94,7 @@ const admin = createRoute({
   getParentRoute: () => root,
   path: '/admin',
   component: lazyRouteComponent(() => import('@/features/admin/admin-layout'), 'AdminLayout'),
+  notFoundComponent: AdminRouteNotFound,
 });
 const adminIndex = createRoute({
   getParentRoute: () => admin,
@@ -127,20 +179,6 @@ const speedtest = createRoute({
     'SpeedtestPage',
   ),
 });
-
-/** A crash of the page, in the player's language, with the one way out that always works. */
-const Crashed = ({ error }: { readonly error: unknown }) => {
-  console.error(error);
-  return (
-    <main className='flex min-h-dvh flex-col items-center justify-center gap-6 p-6 text-center'>
-      <p className='text-balance'>
-        Něco se pokazilo a stránka se nemůže zobrazit. Načtěte ji znovu; když to nepomůže, dejte
-        vědět organizátorům.
-      </p>
-      <Button onClick={() => window.location.reload()}>Načíst znovu</Button>
-    </main>
-  );
-};
 
 export const router = createRouter({
   routeTree: root.addChildren([
