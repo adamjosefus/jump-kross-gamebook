@@ -353,7 +353,7 @@ const useCamera = (
         ? 0
         : since === undefined || since <= 0
           ? 1000
-          : Math.min(5000, Math.max(200, since));
+          : Math.min(15_000, Math.max(200, since));
     const start = performance.now();
     let frame = 0;
     const step = (now: number) => {

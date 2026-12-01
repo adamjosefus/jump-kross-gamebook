@@ -361,7 +361,7 @@ describe('track', () => {
     // \`sample\` starts one every 5 s.
     expect(drawDurationMs([sample(0), sample(1), sample(2)])).toBe(5000);
     // A long pause is clamped.
-    expect(drawDurationMs([sample(0), sample(100)])).toBe(10_000);
+    expect(drawDurationMs([sample(0), sample(100)])).toBe(15_000);
   });
 
   it('fades the fine grid in as it grows into the coarse one', () => {

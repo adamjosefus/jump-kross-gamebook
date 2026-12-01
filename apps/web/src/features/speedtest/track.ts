@@ -223,9 +223,9 @@ export const scaleBar = (
 export const POOR_ACCURACY_M = 50;
 
 /**
- * The longest step between two samples still joined by a line. At one sample every 5 seconds it
- * is over 40 km/h; a longer jump is a lost fix or a ride, and a straight line would make up a road
- * that was never measured.
+ * The longest step between two samples still joined by a line. At one sample every 10 seconds it
+ * is over 20 km/h, faster than a run; a longer jump is a lost fix or a ride, and a straight line
+ * would make up a road that was never measured.
  */
 export const MAX_STEP_M = 60;
 
@@ -271,7 +271,7 @@ export const segments = <
   });
 
 /** How long a new stretch takes to draw when nothing says otherwise: the pause between downloads. */
-export const DEFAULT_DRAW_MS = 5000;
+export const DEFAULT_DRAW_MS = 10_000;
 
 /**
  * How long a new stretch of line takes to draw: the average time between the newest samples, so
@@ -286,7 +286,7 @@ export const drawDurationMs = (samples: readonly Sample[], window = 10): number 
 
   const first = recent[0] ?? 0;
   const last = recent.at(-1) ?? first;
-  return Math.min(10_000, Math.max(300, (last - first) / (recent.length - 1)));
+  return Math.min(15_000, Math.max(300, (last - first) / (recent.length - 1)));
 };
 
 /**

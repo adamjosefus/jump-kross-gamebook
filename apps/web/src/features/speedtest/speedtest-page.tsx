@@ -57,7 +57,7 @@ const PRIVACY =
   'Server žádná data neukládá a\u00a0vše je anonymní. Poloha i\u00a0výsledky zůstávají jen ve vašem telefonu.';
 
 /**
- * A public page that measures the mobile internet where the phone is: every 5 seconds it downloads
+ * A public page that measures the mobile internet where the phone is: every 10 seconds it downloads
  * a small file, times it and keeps the time with the position, all on the phone.
  */
 export const SpeedtestPage = () => {
