@@ -148,10 +148,10 @@ describe('toCsv', () => {
       .split('\n');
     expect(lines[0]).toBe(CSV_HEADER);
     expect(lines[1]).toBe(
-      '2026-12-01T10:00:00.000Z,50,14,8,500,ok,🟠 pomalé,2.097,120,1000,262144,200,,',
+      '2026-12-01T10:00:00.000Z,50,14,8,500,ok,🟠 slow,2.097,120,1000,262144,200,,',
     );
     expect(lines[2]).toBe(
-      '2026-12-01T10:00:05.000Z,50.0001,14.0001,8,500,timeout,bez signálu,,,,,,,',
+      '2026-12-01T10:00:05.000Z,50.0001,14.0001,8,500,timeout,no signal,,,,,,,',
     );
     expect(lines[3]?.startsWith('2026-12-01T10:00:10.000Z,,,,,ok,')).toBe(true);
   });
@@ -164,7 +164,7 @@ describe('toGeoJson', () => {
     expect(json.features).toHaveLength(1);
     expect(json.features[0].geometry.coordinates).toEqual([14, 50]);
     expect(json.features[0].properties.result).toBe('ok');
-    expect(json.features[0].properties.rating).toBe('🟠 pomalé');
+    expect(json.features[0].properties.rating).toBe('🟠 slow');
     expect(json.features[0].properties['marker-color']).toBe('#f97316');
     expect(json.without_position).toHaveLength(1);
     expect(json.without_position[0].latitude).toBeNull();
@@ -173,11 +173,11 @@ describe('toGeoJson', () => {
 
 describe('speedRating', () => {
   it('rates a sample by the band the map colors it with', () => {
-    expect(speedRating(sample(0, { mbps: 0.5 }))).toBe('🔴 velmi pomalé');
-    expect(speedRating(sample(0, { mbps: 1 }))).toBe('🟠 pomalé');
-    expect(speedRating(sample(0, { mbps: 12 }))).toBe('🟡 dobré');
-    expect(speedRating(sample(0, { mbps: 20 }))).toBe('🟢 výborné');
-    expect(speedRating(failed(0))).toBe('bez signálu');
+    expect(speedRating(sample(0, { mbps: 0.5 }))).toBe('🔴 very slow');
+    expect(speedRating(sample(0, { mbps: 1 }))).toBe('🟠 slow');
+    expect(speedRating(sample(0, { mbps: 12 }))).toBe('🟡 good');
+    expect(speedRating(sample(0, { mbps: 20 }))).toBe('🟢 excellent');
+    expect(speedRating(failed(0))).toBe('no signal');
   });
 });
 

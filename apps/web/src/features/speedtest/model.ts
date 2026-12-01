@@ -101,15 +101,15 @@ export const summary = (samples: readonly Sample[]): Summary => {
  * `rating` with `emoji` is how the export says what the color on the map says.
  */
 export const SPEED_BANDS = [
-  { below: 1, label: '<\u00a01', color: '#ef4444', emoji: '🔴', rating: 'velmi pomalé' },
-  { below: 5, label: '1–5', color: '#f97316', emoji: '🟠', rating: 'pomalé' },
-  { below: 20, label: '5–20', color: '#eab308', emoji: '🟡', rating: 'dobré' },
+  { below: 1, label: '<\u00a01', color: '#ef4444', emoji: '🔴', rating: 'very slow' },
+  { below: 5, label: '1–5', color: '#f97316', emoji: '🟠', rating: 'slow' },
+  { below: 20, label: '5–20', color: '#eab308', emoji: '🟡', rating: 'good' },
   {
     below: Number.POSITIVE_INFINITY,
     label: '>\u00a020',
     color: '#22c55e',
     emoji: '🟢',
-    rating: 'výborné',
+    rating: 'excellent',
   },
 ] as const;
 
@@ -119,11 +119,11 @@ export const speedBand = (mbps: number) =>
 export const speedColor = (mbps: number): string => speedBand(mbps).color;
 
 /** A failed download: grey dots on the map, „bez signálu“ in its legend. */
-export const NO_SIGNAL = { color: '#71717a', rating: 'bez signálu' } as const;
+export const NO_SIGNAL = { color: '#71717a', rating: 'no signal' } as const;
 
 /**
- * The rating of a sample as the map colors it: an emoji and a word, like „🟢 výborné“. A failed
- * download is the word alone, „bez signálu“.
+ * The rating of a sample as the map colors it: an emoji and a word, like `🟢 excellent`. A
+ * failed download is the words alone, `no signal`.
  */
 export const speedRating = (sample: Sample): string => {
   if (sample.outcome !== 'ok') {
@@ -199,7 +199,7 @@ export const toCsv = (samples: readonly Sample[]): string =>
 
 /**
  * Marks the downloaded CSV as UTF-8. Without it Excel reads the file in the system code page and
- * garbles the emoji and the Czech letters of `rating`.
+ * garbles the emoji of `rating`.
  */
 export const UTF8_BOM = '\uFEFF';
 
