@@ -40,7 +40,8 @@ const AdminRouteNotFound = () => {
 /**
  * A crash of the page. The player gets one sentence in their language and the one way out that
  * always works; the admin also gets the error itself to pass on. A crashed admin page stays under
- * the admin bar, a crash of the admin itself takes the whole page.
+ * the admin bar, a crash of the admin itself takes the whole page. „Na přehled“ is left out on the
+ * dashboard, where it would lead back to the same crash.
  */
 const Crashed = ({ error }: ErrorComponentProps) => {
   const router = useRouter();
@@ -48,11 +49,12 @@ const Crashed = ({ error }: ErrorComponentProps) => {
   React.useEffect(() => {
     console.error(error);
   }, [error]);
+  const onDashboard = pathname === '/admin/dashboard' || pathname.startsWith('/admin/dashboard/');
   return pathname === '/admin' || pathname.startsWith('/admin/') ? (
     <AdminCrashed
       error={error}
       onReload={reload}
-      onHome={() => void router.navigate({ to: '/admin/dashboard' })}
+      onHome={onDashboard ? undefined : () => void router.navigate({ to: '/admin/dashboard' })}
     />
   ) : (
     <PlayerCrashed onReload={reload} />

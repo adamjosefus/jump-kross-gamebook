@@ -34,7 +34,7 @@ const AdminErrorCard = ({
 );
 
 /** What the error says about itself, for the organizer to pass on to whoever fixes it. */
-const describe = (error: unknown) => {
+const errorText = (error: unknown) => {
   if (error instanceof Error) {
     return error.stack ?? `${error.name}: ${error.message}`;
   }
@@ -50,7 +50,8 @@ export const AdminCrashed = ({
 }: {
   readonly error: unknown;
   readonly onReload: () => void;
-  readonly onHome: () => void;
+  /** Leads to the dashboard; left out where the dashboard itself crashed, since it would lead back here. */
+  readonly onHome?: (() => void) | undefined;
 }) => (
   <AdminErrorCard
     icon={<IconAlertTriangle className='size-5 text-destructive' />}
@@ -60,16 +61,18 @@ export const AdminCrashed = ({
     <details className='rounded-md border bg-muted/50 text-xs'>
       <summary className='cursor-pointer px-3 py-2 font-medium'>Text chyby</summary>
       <pre className='max-h-60 overflow-auto px-3 pb-3 font-mono break-all whitespace-pre-wrap select-text'>
-        {describe(error)}
+        {errorText(error)}
       </pre>
     </details>
     <div className='flex flex-wrap gap-2'>
       <Button onClick={onReload}>
         <IconRefresh /> Načíst znovu
       </Button>
-      <Button variant='outline' onClick={onHome}>
-        Na přehled
-      </Button>
+      {onHome !== undefined && (
+        <Button variant='outline' onClick={onHome}>
+          Na přehled
+        </Button>
+      )}
     </div>
   </AdminErrorCard>
 );
