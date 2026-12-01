@@ -43,37 +43,60 @@ export interface Fitted {
   readonly points: readonly { readonly x: number; readonly y: number; readonly sample: Sample }[];
   /** Pixels per meter. */
   readonly scale: number;
+  /** Where north points on the drawing, as a unit vector in screen coordinates. */
+  readonly north: { readonly x: number; readonly y: number };
 }
 
 /**
- * Fits the points into the viewport with the same scale on both axes, centred. A track shorter than
- * `minSpanM` is drawn at the scale of that span, so the first steps do not fill the whole screen.
+ * Fits the whole walk into the viewport and turns it so that `headingDeg` (the direction the phone
+ * faces, clockwise from north) points up; 0 keeps north up.
+ *
+ * The walk is fitted into the circle as wide as the viewport, around the middle of its bounding
+ * box: however the drawing turns, it never leaves the viewport and the zoom does not change, and as
+ * the walk grows the drawing zooms out by itself to keep all of it across the full width. A walk
+ * that fits in `minRadiusM` is drawn at the scale of that radius, so the first steps do not fill
+ * the whole screen.
  */
-export const fit = (points: readonly TrackPoint[], viewport: Viewport, minSpanM = 40): Fitted => {
+export const fit = (
+  points: readonly TrackPoint[],
+  viewport: Viewport,
+  headingDeg = 0,
+  minRadiusM = 20,
+): Fitted => {
+  const radians = (headingDeg * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const north = { x: -sin, y: -cos };
   if (points.length === 0) {
-    return { points: [], scale: 1 };
+    return { points: [], scale: 1, north };
   }
 
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.min(...ys);
-  const maxY = Math.max(...ys);
-  const spanX = Math.max(maxX - minX, minSpanM);
-  const spanY = Math.max(maxY - minY, minSpanM);
-  const innerWidth = viewport.width - 2 * viewport.padding;
-  const innerHeight = viewport.height - 2 * viewport.padding;
-  const scale = Math.min(innerWidth / spanX, innerHeight / spanY);
-  const centerX = (minX + maxX) / 2;
-  const centerY = (minY + maxY) / 2;
+  const centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const centerY = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const radius = Math.max(
+    minRadiusM,
+    ...points.map((point) => Math.hypot(point.x - centerX, point.y - centerY)),
+  );
+  const scale =
+    Math.min(viewport.width / 2 - viewport.padding, viewport.height / 2 - viewport.padding) /
+    radius;
   return {
     scale,
-    points: points.map((point) => ({
-      x: viewport.width / 2 + (point.x - centerX) * scale,
-      y: viewport.height / 2 + (point.y - centerY) * scale,
-      sample: point.sample,
-    })),
+    north,
+    points: points.map((point) => {
+      // East and north of the center, turned so the heading points up.
+      const east = point.x - centerX;
+      const northward = centerY - point.y;
+      const right = east * cos - northward * sin;
+      const up = east * sin + northward * cos;
+      return {
+        x: viewport.width / 2 + right * scale,
+        y: viewport.height / 2 - up * scale,
+        sample: point.sample,
+      };
+    }),
   };
 };
 

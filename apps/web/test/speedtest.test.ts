@@ -124,17 +124,60 @@ describe('track', () => {
     expect(points[1]?.x).toBeCloseTo(71.5, 0);
   });
 
-  it('fits the points into the viewport, centred and with one scale', () => {
+  it('fits the walk into the circle as wide as the viewport, centred', () => {
     const fitted = fit(
       [
         { x: 0, y: 0, sample: sample(0) },
-        { x: 200, y: 100, sample: sample(1) },
+        { x: 80, y: 60, sample: sample(1) },
       ],
       { width: 100, height: 100, padding: 10 },
     );
-    expect(fitted.scale).toBeCloseTo(0.4);
-    expect(fitted.points[0]).toMatchObject({ x: 10, y: 30 });
-    expect(fitted.points[1]).toMatchObject({ x: 90, y: 70 });
+    // Half the diagonal, 50 m, spans the 40 px from the middle to the padding.
+    expect(fitted.scale).toBeCloseTo(0.8);
+    expect(fitted.points[0]?.x).toBeCloseTo(18);
+    expect(fitted.points[0]?.y).toBeCloseTo(26);
+    expect(fitted.points[1]?.x).toBeCloseTo(82);
+    expect(fitted.points[1]?.y).toBeCloseTo(74);
+    expect(fitted.north.x).toBeCloseTo(0);
+    expect(fitted.north.y).toBeCloseTo(-1);
+  });
+
+  it('zooms out as the walk grows', () => {
+    const viewport = { width: 100, height: 100, padding: 10 };
+    const short = fit(
+      [
+        { x: 0, y: 0, sample: sample(0) },
+        { x: 100, y: 0, sample: sample(1) },
+      ],
+      viewport,
+    );
+    const long = fit(
+      [
+        { x: 0, y: 0, sample: sample(0) },
+        { x: 1000, y: 0, sample: sample(1) },
+      ],
+      viewport,
+    );
+    expect(long.scale).toBeCloseTo(short.scale / 10);
+    expect(long.points[1]?.x).toBeCloseTo(90);
+  });
+
+  it('turns the drawing so the heading points up', () => {
+    const viewport = { width: 100, height: 100, padding: 10 };
+    // Walking east, the phone facing east: the walk goes up the screen and north points left.
+    const fitted = fit(
+      [
+        { x: 0, y: 0, sample: sample(0) },
+        { x: 40, y: 0, sample: sample(1) },
+      ],
+      viewport,
+      90,
+    );
+    expect(fitted.points[0]?.x).toBeCloseTo(50);
+    expect(fitted.points[1]?.x).toBeCloseTo(50);
+    expect(fitted.points[1]?.y ?? 0).toBeLessThan(fitted.points[0]?.y ?? 0);
+    expect(fitted.north.x).toBeCloseTo(-1);
+    expect(fitted.north.y).toBeCloseTo(0);
   });
 
   it('picks a round length for the scale bar', () => {

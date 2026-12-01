@@ -1,5 +1,6 @@
 import { Effect, Fiber, Layer, ManagedRuntime, Schedule } from 'effect';
 
+import { compass } from './compass';
 import { type Fix, Location, BrowserLocation } from './location';
 import type { Sample, Session } from './model';
 import { FetchProbe, Probe } from './probe';
@@ -122,6 +123,7 @@ const createController = () => {
       Effect.catchTag('LocationDenied', (error) =>
         Effect.sync(() => {
           screenLock.disable();
+          compass.disable();
           set({
             phase: state.samples.length > 0 ? 'resume' : 'intro',
             locationError: error.reason,
@@ -184,8 +186,9 @@ const createController = () => {
     },
     /** A new measurement; what was kept before is dropped. */
     start: async () => {
-      // Synchronously, while the tap still lets a video start (see `screenLock`).
+      // Synchronously, while the tap still lets a video start and the compass be allowed.
       screenLock.enable();
+      compass.enable();
       await halt();
       await runtime.runPromise(
         Effect.gen(function* () {
@@ -199,6 +202,7 @@ const createController = () => {
     /** Goes on with the kept measurement. */
     resume: () => {
       screenLock.enable();
+      compass.enable();
       const session: Session = {
         ...(state.session ?? { id: crypto.randomUUID(), startedAt: now() }),
         status: 'running',
@@ -208,6 +212,7 @@ const createController = () => {
     stop: async () => {
       await halt();
       screenLock.disable();
+      compass.disable();
       const session: Session | undefined =
         state.session === undefined
           ? undefined
@@ -226,6 +231,7 @@ const createController = () => {
     reset: async () => {
       await halt();
       screenLock.disable();
+      compass.disable();
       await runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* SampleStore;

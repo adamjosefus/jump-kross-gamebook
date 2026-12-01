@@ -1,6 +1,7 @@
 import {
   IconAlertTriangle,
   IconBulb,
+  IconCompass,
   IconCopy,
   IconDownload,
   IconMail,
@@ -211,6 +212,15 @@ const Intro = ({
       <AlertDescription>
         Po spuštění stránka nedovolí telefonu displej vypnout. Nechte ji otevřenou, jinak telefon
         měření pozastaví. Měření spotřebuje asi 180&nbsp;MB dat za hodinu.
+      </AlertDescription>
+    </Alert>
+
+    <Alert>
+      <IconCompass />
+      <AlertTitle>Stopa podle kompasu</AlertTitle>
+      <AlertDescription>
+        Nakreslená trasa se otáčí podle toho, kam telefon míří. iPhone se po spuštění zeptá na
+        přístup k&nbsp;pohybu a&nbsp;orientaci; bez něj zůstane sever nahoře.
       </AlertDescription>
     </Alert>
 
