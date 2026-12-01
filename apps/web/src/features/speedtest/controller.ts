@@ -4,7 +4,7 @@ import { type Fix, Location, BrowserLocation } from './location';
 import type { Sample, Session } from './model';
 import { FetchProbe, Probe } from './probe';
 import { LocalSampleStore, SampleStore } from './sample-store';
-import { keepScreenOn } from './wake-lock';
+import { screenLock } from './screen-lock';
 
 /** The pause between the end of one download and the start of the next. */
 export const INTERVAL = '5 seconds';
@@ -113,7 +113,6 @@ const createController = () => {
     Effect.gen(function* () {
       const location = yield* Location;
       const store = yield* SampleStore;
-      yield* keepScreenOn;
       const watch = yield* location.watch((fix) => set({ fix }));
       yield* keep(store.saveSession(session));
       set({ phase: 'running', session, locationError: undefined });
@@ -121,12 +120,13 @@ const createController = () => {
     }).pipe(
       Effect.scoped,
       Effect.catchTag('LocationDenied', (error) =>
-        Effect.sync(() =>
+        Effect.sync(() => {
+          screenLock.disable();
           set({
             phase: state.samples.length > 0 ? 'resume' : 'intro',
             locationError: error.reason,
-          }),
-        ),
+          });
+        }),
       ),
       Effect.ensuring(Effect.sync(() => set({ measuring: false, fix: undefined }))),
     );
@@ -184,6 +184,8 @@ const createController = () => {
     },
     /** A new measurement; what was kept before is dropped. */
     start: async () => {
+      // Synchronously, while the tap still lets a video start (see `screenLock`).
+      screenLock.enable();
       await halt();
       await runtime.runPromise(
         Effect.gen(function* () {
@@ -196,6 +198,7 @@ const createController = () => {
     },
     /** Goes on with the kept measurement. */
     resume: () => {
+      screenLock.enable();
       const session: Session = {
         ...(state.session ?? { id: crypto.randomUUID(), startedAt: now() }),
         status: 'running',
@@ -204,6 +207,7 @@ const createController = () => {
     },
     stop: async () => {
       await halt();
+      screenLock.disable();
       const session: Session | undefined =
         state.session === undefined
           ? undefined
@@ -221,6 +225,7 @@ const createController = () => {
     },
     reset: async () => {
       await halt();
+      screenLock.disable();
       await runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* SampleStore;
