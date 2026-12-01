@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils';
 import { onWifi, type State } from './controller';
 import type { Fix } from './location';
 import {
+  czechPlural,
   exportFileName,
   formatMbps,
   mailtoHref,
@@ -51,7 +52,7 @@ import { TrackView } from './track-view';
 import { useSpeedtest } from './use-speedtest';
 
 const PRIVACY =
-  'Server žádná data neukládá a vše je anonymní. Poloha i výsledky zůstávají jen ve vašem telefonu.';
+  'Server žádná data neukládá a\u00a0vše je anonymní. Poloha i\u00a0výsledky zůstávají jen ve vašem telefonu.';
 
 /**
  * A public page that measures the mobile internet where the phone is: every 5 seconds it downloads
@@ -191,7 +192,7 @@ export const SpeedtestView = ({
         open={confirm === 'reset'}
         onOpenChange={(open) => setConfirm(open ? 'reset' : undefined)}
         title='Smazat naměřená data?'
-        description={`Smaže se ${speedtest.samples.length} měření a nejde to vrátit. Pokud je chcete mít, nejdřív si je stáhněte.`}
+        description={`${czechPlural(speedtest.samples.length, 'Smaže', 'Smažou', 'Smaže')} se ${speedtest.samples.length} měření a nejde to vrátit. Pokud je chcete mít, nejdřív si je stáhněte.`}
         confirmLabel='Smazat a začít znovu'
         cancelLabel='Ponechat'
         onConfirm={() => void actions.reset()}
@@ -343,7 +344,7 @@ const Intro = ({
           </AlertTitle>
           <AlertDescription>
             {locationError === 'denied'
-              ? 'Bez polohy měření nemá smysl. Povolte ji pro tuto stránku v nastavení prohlížeče a zkuste to znovu.'
+              ? 'Bez polohy měření nemá smysl. Povolte ji pro tuto stránku v\u00a0nastavení prohlížeče a\u00a0zkuste to znovu.'
               : 'Zkuste jiný prohlížeč.'}
           </AlertDescription>
         </Alert>
@@ -453,6 +454,8 @@ const Live = ({
           </span>
           <Spinner
             aria-label='Měřím'
+            // Faded out, it must not go on announcing „Měřím“ to a screen reader.
+            aria-hidden={measuring || last === undefined ? undefined : true}
             className={cn(
               'size-3.5 text-muted-foreground transition-opacity duration-500',
               measuring || last === undefined ? 'opacity-100' : 'opacity-0',

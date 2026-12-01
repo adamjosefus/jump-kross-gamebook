@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { freshFix, MAX_FIX_AGE_MS } from '@/features/speedtest/location';
 import {
   CSV_HEADER,
+  czechPlural,
   exportFileName,
   mailtoHref,
   megabitsPerSecond,
@@ -13,11 +14,14 @@ import {
   toGeoJson,
   transferMbps,
 } from '@/features/speedtest/model';
+import { downloadTimings } from '@/features/speedtest/probe';
 import {
   DEFAULT_DRAW_MS,
   drawDurationMs,
   fit,
   following,
+  followScale,
+  gridLevels,
   MAX_STEP_M,
   MAX_VIEW_RADIUS_M,
   MIN_VIEW_RADIUS_M,
@@ -85,6 +89,28 @@ describe('freshFix', () => {
     expect(freshFix(fix, fix.at + MAX_FIX_AGE_MS)).toBe(fix);
     expect(freshFix(fix, fix.at + MAX_FIX_AGE_MS + 1)).toBeUndefined();
     expect(freshFix(undefined, fix.at)).toBeUndefined();
+  });
+});
+
+describe('downloadTimings', () => {
+  const measured = { ttfbMs: 300, durationMs: 310 };
+
+  it('takes the network times, which a busy main thread does not shift', () => {
+    const entry = { startTime: 1000, requestStart: 1010, responseStart: 1090, responseEnd: 1195 };
+    expect(downloadTimings(entry, measured)).toEqual({ ttfbMs: 80, durationMs: 195 });
+  });
+
+  it('falls back to the measured times without usable network times', () => {
+    expect(downloadTimings(undefined, measured)).toBe(measured);
+    const hidden = { startTime: 1000, requestStart: 0, responseStart: 0, responseEnd: 1195 };
+    expect(downloadTimings(hidden, measured)).toBe(measured);
+  });
+});
+
+describe('czechPlural', () => {
+  it('picks the form by the count', () => {
+    const form = (count: number) => czechPlural(count, 'bod', 'body', 'bodů');
+    expect([0, 1, 2, 4, 5, 22].map(form)).toEqual(['bodů', 'bod', 'body', 'body', 'bodů', 'bodů']);
   });
 });
 
@@ -243,23 +269,22 @@ describe('track', () => {
       { x: 0, y: 0, sample: sample(0) },
       { x: 50, y: 0, sample: sample(1) },
     ];
-    const near = following(points, viewport, { x: 50, y: 0 });
     // 50 m to the first sample: the 60 m step, 40 px from the middle to the padding.
-    expect(near?.scale).toBeCloseTo(40 / 60);
-    expect((near?.here?.x ?? 0) + (near?.offset.x ?? 0)).toBeCloseTo(50);
-    expect(near?.points[0]?.x).toBeCloseTo(0);
-    // A small step keeps the zoom, so only the offset changes.
-    const moved = following(points, viewport, { x: 55, y: 0 });
-    expect(moved?.scale).toBe(near?.scale);
-    expect(moved?.points[1]?.x).toBe(near?.points[1]?.x);
-    // Far away: the widest step, the start out of view.
-    const far = following(points, viewport, { x: 1000, y: 0 });
-    expect(far?.scale).toBeCloseTo(40 / ZOOM_RADII_M[5]);
-    expect((far?.points[0]?.x ?? 0) + (far?.offset.x ?? 0)).toBeLessThan(0);
-    // Without a fix, the newest sample is the middle; with nothing, there is no view.
-    const newest = following(points, viewport);
-    expect((newest?.points[1]?.x ?? 0) + (newest?.offset.x ?? 0)).toBeCloseTo(50);
-    expect(following([], viewport)).toBeUndefined();
+    const near = followScale(points, viewport, { x: 50, y: 0 });
+    expect(near).toBeCloseTo(40 / 60);
+    // A small step keeps the zoom.
+    expect(followScale(points, viewport, { x: 55, y: 0 })).toBe(near);
+    // Far away: the widest step.
+    expect(followScale(points, viewport, { x: 1000, y: 0 })).toBeCloseTo(40 / ZOOM_RADII_M[5]);
+    // Without a fix, the newest sample is the middle.
+    expect(followScale(points, viewport)).toBe(near);
+    // The points sit around the plane's origin at the given zoom, the same wherever the phone is.
+    const placed = following(points, near, { x: 50, y: 0 });
+    expect(placed.points[1]?.x).toBeCloseTo(50 * near);
+    expect(placed.here?.x).toBeCloseTo(50 * near);
+    expect(following(points, near, { x: 55, y: 0 }).points).toEqual(placed.points);
+    // Before the first sample with a position, the view already has its zoom.
+    expect(following([], near, { x: 0, y: 0 }).scale).toBe(near);
   });
 
   it('limits the pinch between a close and a far view', () => {
@@ -285,6 +310,20 @@ describe('track', () => {
     expect(drawn.map((segment) => segment.signal)).toEqual([true, false]);
   });
 
+  it('marks a stretch dead when a download failed between its ends without a position', () => {
+    const points = project([
+      sample(0),
+      sample(1, { outcome: 'timeout', position: null }),
+      sample(2, { position: null }),
+      sample(3),
+      sample(4, { position: null }),
+      sample(5),
+    ]);
+    expect(points.map((point) => point.failedBefore)).toEqual([false, true, false]);
+    // About 13 m between the points at 1 px per meter: all of them are joined.
+    expect(segments(points, 1).map((segment) => segment.signal)).toEqual([false, true]);
+  });
+
   it('draws a new stretch over the average time between samples', () => {
     expect(drawDurationMs([])).toBe(DEFAULT_DRAW_MS);
     expect(drawDurationMs([sample(0)])).toBe(DEFAULT_DRAW_MS);
@@ -292,6 +331,17 @@ describe('track', () => {
     expect(drawDurationMs([sample(0), sample(1), sample(2)])).toBe(5000);
     // A long pause is clamped.
     expect(drawDurationMs([sample(0), sample(100)])).toBe(10_000);
+  });
+
+  it('fades the fine grid in as it grows into the coarse one', () => {
+    // 1 px per meter, 48 px wanted: a fine step of 32 m half faded in, a coarse step of 64 m.
+    expect(gridLevels(1, 48)).toEqual({ finePx: 32, coarsePx: 64, fineOpacity: 1 / 3 });
+    // Just below 48 px the fine step is almost fully drawn; past 48 px it is the coarse one and
+    // a new fine step starts from nothing.
+    expect(gridLevels(47.9 / 32, 48).fineOpacity).toBeGreaterThan(0.99);
+    const switched = gridLevels(48.1 / 32, 48);
+    expect(switched.coarsePx).toBeCloseTo(48.1);
+    expect(switched.fineOpacity).toBeLessThan(0.01);
   });
 
   it('picks a round length for the scale bar', () => {

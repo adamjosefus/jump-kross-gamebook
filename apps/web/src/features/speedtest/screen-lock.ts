@@ -98,12 +98,13 @@ const createScreenLock = () => {
           }
 
           sentinel = undefined;
-          // Android drops the lock now and then even with the page in view (battery saver, a
-          // system dialog). The badge must not go on claiming the screen stays on: ask again,
-          // with the muted video as the fallback, which may play without a tap. A hidden page
-          // asks again when it comes back.
+          // The lock is gone, whatever the reason: the page was hidden, or Android dropped it with
+          // the page in view (battery saver, a system dialog). The badge must not go on claiming
+          // the screen stays on until a new lock or the video holds it. A page in view asks again
+          // at once, with the muted video as the fallback, which may play without a tap; a hidden
+          // page asks when it comes back.
+          setMode('none');
           if (enabled && document.visibilityState === 'visible') {
-            setMode('none');
             acquire();
           }
         });

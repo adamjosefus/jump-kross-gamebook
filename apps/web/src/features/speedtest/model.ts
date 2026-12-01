@@ -187,6 +187,10 @@ export const formatMbps = (mbps: number | undefined): string => {
   return `${mbps.toLocaleString('cs-CZ', { minimumFractionDigits: digits, maximumFractionDigits: digits })} Mb/s`;
 };
 
+/** The Czech form for `count`: 1 bod, 2–4 body, 0 or 5 and more bodů. */
+export const czechPlural = (count: number, one: string, few: string, many: string): string =>
+  count === 1 ? one : count >= 2 && count <= 4 ? few : many;
+
 export const OUTCOME_LABEL: Readonly<Record<Outcome, string>> = {
   ok: 'staženo',
   timeout: 'vypršel čas',

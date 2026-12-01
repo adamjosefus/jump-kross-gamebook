@@ -5,6 +5,11 @@ export interface TrackPoint {
   readonly x: number;
   readonly y: number;
   readonly sample: Sample;
+  /**
+   * A download failed between the previous point and this one, in a sample without a position
+   * (the GPS lost too); the stretch from the previous point is then a dead one.
+   */
+  readonly failedBefore?: boolean;
 }
 
 const EARTH_RADIUS_M = 6_371_000;
@@ -37,9 +42,17 @@ export const project = (samples: readonly Sample[]): readonly TrackPoint[] => {
     return [];
   }
 
-  return samples.flatMap((sample) =>
-    sample.position === null ? [] : [{ ...toPlane(origin, sample.position), sample }],
-  );
+  let failedBefore = false;
+  return samples.flatMap((sample) => {
+    if (sample.position === null) {
+      failedBefore ||= sample.outcome !== 'ok';
+      return [];
+    }
+
+    const point = { ...toPlane(origin, sample.position), sample, failedBefore };
+    failedBefore = false;
+    return [point];
+  });
 };
 
 /** Where the phone is now, on the same plane as `project` puts the samples. */
@@ -55,7 +68,7 @@ export interface Viewport {
 }
 
 export interface Fitted {
-  readonly points: readonly { readonly x: number; readonly y: number; readonly sample: Sample }[];
+  readonly points: readonly TrackPoint[];
   /** Where the phone is now, when it was given. */
   readonly here: { readonly x: number; readonly y: number } | undefined;
   /** Pixels per meter. */
@@ -125,7 +138,7 @@ export const fit = (
     north,
     origin: place({ x: 0, y: 0 }),
     here: here === undefined ? undefined : place(here),
-    points: points.map((point) => ({ ...place(point), sample: point.sample })),
+    points: points.map((point) => ({ ...point, ...place(point) })),
   };
 };
 
@@ -135,15 +148,6 @@ export const fit = (
  * without any point moving.
  */
 export const ZOOM_RADII_M = [40, 60, 100, 150, 250, 400] as const;
-
-export interface Following extends Fitted {
-  /**
-   * The shift that puts the target (where the phone is, or the newest sample) in the middle of
-   * the viewport. Points are placed around the plane's origin and never move between zoom steps;
-   * only this shift changes, so the view can animate it.
-   */
-  readonly offset: { readonly x: number; readonly y: number };
-}
 
 /**
  * The zoom (pixels per meter) of the following view: the smallest of `ZOOM_RADII_M` that holds
@@ -167,20 +171,15 @@ export const followScale = (
 
 /**
  * Places the walk for the view that follows the person: north up, the plane's origin at (0, 0),
- * at `scale` (by default `followScale`; the view passes the zoom it is easing towards it). Beyond
- * the widest step the oldest parts leave the view. Undefined while there is nothing to center on.
+ * at `scale` pixels per meter (the zoom the view eases towards `followScale`). Points never move
+ * while the zoom holds; the view shifts them so the person stays in the middle. Beyond the widest
+ * step the oldest parts leave the view.
  */
 export const following = (
   points: readonly TrackPoint[],
-  viewport: Viewport,
+  scale: number,
   here?: { readonly x: number; readonly y: number },
-  scale = followScale(points, viewport, here),
-): Following | undefined => {
-  const target = here ?? points.at(-1);
-  if (target === undefined) {
-    return undefined;
-  }
-
+): Fitted => {
   const place = (point: { readonly x: number; readonly y: number }) => ({
     x: point.x * scale,
     y: point.y * scale,
@@ -190,11 +189,7 @@ export const following = (
     north: { x: 0, y: -1 },
     origin: { x: 0, y: 0 },
     here: here === undefined ? undefined : place(here),
-    points: points.map((point) => ({ ...place(point), sample: point.sample })),
-    offset: {
-      x: viewport.width / 2 - target.x * scale,
-      y: viewport.height / 2 - target.y * scale,
-    },
+    points: points.map((point) => ({ ...point, ...place(point) })),
   };
 };
 
@@ -248,7 +243,10 @@ export const MAX_STEP_M = 60;
 export interface Segment<P> {
   readonly from: P;
   readonly to: P;
-  /** Both ends downloaded: a colored line; otherwise a dotted dead stretch. */
+  /**
+   * Both ends downloaded and nothing failed between them: a colored line; otherwise a dotted dead
+   * stretch.
+   */
   readonly signal: boolean;
 }
 
@@ -257,7 +255,12 @@ export interface Segment<P> {
  * a step longer than `MAX_STEP_M` is left out, so the line breaks there.
  */
 export const segments = <
-  P extends { readonly x: number; readonly y: number; readonly sample: Sample },
+  P extends {
+    readonly x: number;
+    readonly y: number;
+    readonly sample: Sample;
+    readonly failedBefore?: boolean;
+  },
 >(
   points: readonly P[],
   scale: number,
@@ -266,7 +269,16 @@ export const segments = <
     const from = points[index];
     return from === undefined || Math.hypot(to.x - from.x, to.y - from.y) / scale > MAX_STEP_M
       ? []
-      : [{ from, to, signal: from.sample.outcome === 'ok' && to.sample.outcome === 'ok' }];
+      : [
+          {
+            from,
+            to,
+            signal:
+              from.sample.outcome === 'ok' &&
+              to.sample.outcome === 'ok' &&
+              to.failedBefore !== true,
+          },
+        ];
   });
 
 /** How long a new stretch takes to draw when nothing says otherwise: the pause between downloads. */
@@ -286,4 +298,24 @@ export const drawDurationMs = (samples: readonly Sample[], window = 10): number 
   const first = recent[0] ?? 0;
   const last = recent.at(-1) ?? first;
   return Math.min(10_000, Math.max(300, (last - first) / (recent.length - 1)));
+};
+
+/**
+ * The two levels of the background grid at `scale` (pixels per meter), so it can zoom smoothly.
+ * Steps are powers of two meters, each level dividing the next one, so the finer grid only adds
+ * lines between the coarser ones. The coarse step lies between `targetPx` and twice that and is
+ * drawn fully; the fine one, half of it, fades in as it grows from half of `targetPx` to
+ * `targetPx`, where it becomes the coarse step itself. No line ever appears or vanishes at once.
+ */
+export const gridLevels = (
+  scale: number,
+  targetPx: number,
+): { readonly finePx: number; readonly coarsePx: number; readonly fineOpacity: number } => {
+  const fineMeters = 2 ** Math.floor(Math.log2(targetPx / scale));
+  const finePx = fineMeters * scale;
+  return {
+    finePx,
+    coarsePx: finePx * 2,
+    fineOpacity: Math.min(1, Math.max(0, (finePx - targetPx / 2) / (targetPx / 2))),
+  };
 };

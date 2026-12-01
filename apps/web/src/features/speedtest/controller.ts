@@ -63,6 +63,21 @@ export const onWifi = () => connection()?.type === 'wifi';
 
 const now = () => new Date().toISOString();
 
+/** Waits until the page is in view; at once when it is. */
+const untilVisible = Effect.callback<void>((resume) => {
+  const onChange = () => {
+    if (document.visibilityState === 'visible') {
+      document.removeEventListener('visibilitychange', onChange);
+      resume(Effect.void);
+    }
+  };
+
+  document.addEventListener('visibilitychange', onChange);
+  // Already in view: done at once, through the same path.
+  onChange();
+  return Effect.sync(() => document.removeEventListener('visibilitychange', onChange));
+});
+
 /**
  * The measurement, held outside React so it keeps running whatever the page renders. The page
  * reads `getState` through `useSyncExternalStore` and calls the actions.
@@ -71,6 +86,13 @@ const createController = () => {
   let state = INITIAL;
   const listeners = new Set<() => void>();
   let fiber: Fiber.Fiber<unknown, unknown> | undefined;
+  /** When the page was last hidden (epoch ms); 0 while it has not been. */
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') {
+      hiddenAt = Date.now();
+    }
+  });
 
   const set = (patch: Partial<State>) => {
     state = { ...state, ...patch };
@@ -87,11 +109,21 @@ const createController = () => {
     Effect.gen(function* () {
       const store = yield* SampleStore;
       const probe = yield* Probe;
+      // A hidden page is suspended or throttled (a locked phone, another app): a download then
+      // fails or stretches over the pause, and would mark a dead spot where the signal was fine.
+      // The loop waits for the page to come back, and a download the page was hidden during is
+      // dropped.
+      yield* untilVisible;
       const startedAt = Date.now();
       const fix = freshFix(latest(), startedAt);
       const info = connection();
       set({ measuring: true, fix });
       const result = yield* probe.run;
+      if (document.visibilityState !== 'visible' || hiddenAt >= startedAt) {
+        set({ measuring: false, fix: freshFix(latest(), Date.now()) });
+        return;
+      }
+
       const sample: Sample = {
         id: `${startedAt.toString(36)}-${crypto.randomUUID().slice(0, 8)}`,
         sessionId: session.id,
@@ -150,6 +182,12 @@ const createController = () => {
 
   const launch = (session: Session) => {
     set({ phase: 'starting', locationError: undefined });
+    // Two quick taps must not leave a measurement running that nothing can stop.
+    const previous = fiber;
+    if (previous !== undefined) {
+      runtime.runFork(Fiber.interrupt(previous));
+    }
+
     fiber = runtime.runFork(measure(session));
   };
 
@@ -196,6 +234,8 @@ const createController = () => {
       // Synchronously, while the tap still lets a video start and the compass be allowed.
       screenLock.enable();
       compass.enable();
+      // At once, so the start button is gone before a second tap can reach it.
+      set({ phase: 'starting', locationError: undefined });
       await halt();
       await runtime.runPromise(
         Effect.gen(function* () {
@@ -204,6 +244,11 @@ const createController = () => {
         }),
       );
       set({ samples: [], storageFailed: false });
+      // „Zrušit“ came while the old data was being cleared: nothing is started.
+      if (state.phase !== 'starting') {
+        return;
+      }
+
       launch({ id: crypto.randomUUID(), startedAt: now(), status: 'running' });
     },
     /** Goes on with the kept measurement. */

@@ -7,6 +7,10 @@ import { type Outcome, transferMbps } from './model';
  * on the wire is the size measured. Served with `Cache-Control: no-store` (`scripts/build-vercel.ts`).
  */
 export const SAMPLE_URL = '/speedtest/sample.bin';
+/**
+ * The size of the test file. A body of any other size is not the file: the SPA fallback answers a
+ * missing file with index.html and status 200, and its few kilobytes must not count as a speed.
+ */
 export const SAMPLE_BYTES = 262_144;
 
 /** A download that takes longer than this counts as failed: on foot, that is a dead spot. */
@@ -29,17 +33,42 @@ export class Probe extends Context.Service<Probe, { readonly run: Effect.Effect<
   'speedtest/Probe',
 ) {}
 
+/** The fields of a `PerformanceResourceTiming` the probe reads. */
+export interface NetworkTiming {
+  readonly startTime: number;
+  readonly requestStart: number;
+  readonly responseStart: number;
+  readonly responseEnd: number;
+}
+
+/**
+ * The times of one download, from the browser's Resource Timing when it has them. Those are taken
+ * by the network stack, so a busy main thread does not shift them: the moment `fetch` resolves in
+ * JavaScript can come long after the headers arrived, while the body keeps streaming in, and the
+ * body would then look faster than it was. Without an entry (or with zeros, which a browser gives
+ * when it hides the details), the times measured in JavaScript are used instead.
+ */
+export const downloadTimings = (
+  entry: NetworkTiming | undefined,
+  measured: { readonly ttfbMs: number; readonly durationMs: number },
+): { readonly ttfbMs: number; readonly durationMs: number } =>
+  entry === undefined || entry.responseStart <= 0 || entry.responseEnd < entry.responseStart
+    ? measured
+    : {
+        ttfbMs:
+          entry.responseStart - (entry.requestStart > 0 ? entry.requestStart : entry.startTime),
+        durationMs: entry.responseEnd - entry.startTime,
+      };
+
 /** A query no cache has seen, so neither the browser nor anything on the way answers from one. */
 const nonce = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 const download = Effect.tryPromise({
   try: async (signal) => {
+    const url = new URL(`${SAMPLE_URL}?r=${nonce()}`, window.location.href).href;
     const start = performance.now();
-    const response = await fetch(`${SAMPLE_URL}?r=${nonce()}`, {
-      cache: 'no-store',
-      signal,
-    });
-    const ttfbMs = performance.now() - start;
+    const response = await fetch(url, { cache: 'no-store', signal });
+    const measuredTtfbMs = performance.now() - start;
     if (!response.ok) {
       // The body is dropped unread; the connection is free again for the next download.
       await response.body?.cancel();
@@ -47,7 +76,21 @@ const download = Effect.tryPromise({
     }
 
     const bytes = (await response.arrayBuffer()).byteLength;
-    const durationMs = performance.now() - start;
+    const measuredDurationMs = performance.now() - start;
+    if (bytes !== SAMPLE_BYTES) {
+      throw new HttpFailure({ status: response.status });
+    }
+
+    const entry = performance
+      .getEntriesByName(url, 'resource')
+      .findLast((candidate) => candidate instanceof PerformanceResourceTiming);
+    // The buffer holds 250 entries by default; one download every 5 seconds fills it in about
+    // 20 minutes, and then the browser drops the new ones.
+    performance.clearResourceTimings();
+    const { ttfbMs, durationMs } = downloadTimings(entry, {
+      ttfbMs: measuredTtfbMs,
+      durationMs: measuredDurationMs,
+    });
     return {
       outcome: 'ok',
       httpStatus: response.status,

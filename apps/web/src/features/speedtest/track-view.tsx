@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 import { compass } from './compass';
 import type { Fix } from './location';
-import { formatMbps, OUTCOME_LABEL, type Sample } from './model';
+import { czechPlural, formatMbps, OUTCOME_LABEL, type Sample } from './model';
 import {
   drawDurationMs,
   type Fitted,
@@ -14,6 +14,7 @@ import {
   following,
   followScale,
   zoomLimits,
+  gridLevels,
   POOR_ACCURACY_M,
   project,
   projectHere,
@@ -33,6 +34,8 @@ const HERE = '#2563eb';
 /** Grid dots are about this far apart on screen; the step in meters is a round number. */
 const GRID_PX = 48;
 const FALLBACK_SIZE = { width: 360, height: 360 } as const;
+/** One formatter for the time in every sample's tooltip; creating one per sample is slow. */
+const TIME_FORMAT = new Intl.DateTimeFormat('cs-CZ', { timeStyle: 'medium' });
 
 const useSize = (ref: React.RefObject<HTMLElement | null>) => {
   const [size, setSize] = React.useState<{ readonly width: number; readonly height: number }>(
@@ -122,18 +125,27 @@ export const TrackView = ({
   React.useEffect(() => {
     pinchBounds.current = { min: limits.min / autoZoom, max: limits.max / autoZoom };
   }, [limits.min, limits.max, autoZoom]);
-  const onZoom = React.useCallback((factor: number) => {
-    setPinch((current) =>
-      Math.min(pinchBounds.current.max, Math.max(pinchBounds.current.min, current * factor)),
-    );
-  }, []);
+  const pinchBack = usePinchBack(setPinch);
+  const cancelPinchBack = pinchBack.cancel;
+  const onZoom = React.useCallback(
+    (factor: number) => {
+      cancelPinchBack();
+      setPinch((current) =>
+        Math.min(pinchBounds.current.max, Math.max(pinchBounds.current.min, current * factor)),
+      );
+    },
+    [cancelPinchBack],
+  );
   usePinch(box, fill, onZoom);
   // Following, the points depend only on the zoom: a new position moves the camera, not them,
   // so the walk is not rebuilt while the camera glides.
-  const fitted = React.useMemo(() => {
-    const placed = fill ? following(projected, viewport, undefined, zoom) : undefined;
-    return placed ?? fit(projected, viewport, 0, fill ? undefined : herePlaced);
-  }, [fill, projected, viewport, zoom, herePlaced]);
+  // Only the square view fits where the phone is into the drawing; following, a new position must
+  // not even reach the memo, or the whole walk would render again about once a second.
+  const fitHere = fill ? undefined : herePlaced;
+  const fitted = React.useMemo(
+    () => (fill ? following(projected, zoom) : fit(projected, viewport, 0, fitHere)),
+    [fill, projected, viewport, zoom, fitHere],
+  );
   // Where the middle of the screen is, in meters: it glides after the person, frame by frame,
   // together with the zoom, so the two never pull against each other.
   const camera = useCamera(
@@ -155,7 +167,7 @@ export const TrackView = ({
       viewBox={`0 0 ${size.width} ${size.height}`}
       className='absolute inset-0 size-full'
       role='img'
-      aria-label={`Stopa měření, ${samples.length} bodů`}
+      aria-label={`Stopa měření, ${samples.length}\u00a0${czechPlural(samples.length, 'bod', 'body', 'bodů')}`}
     >
       <g transform={`rotate(${-rotation} ${middle.x} ${middle.y})`}>
         <g transform={`translate(${offset.x} ${offset.y})`}>
@@ -186,7 +198,7 @@ export const TrackView = ({
           textAnchor='middle'
           className='fill-muted-foreground text-sm'
         >
-          Stopa se začne kreslit s prvním měřením.
+          Stopa se začne kreslit s&nbsp;prvním měřením.
         </text>
       )}
     </svg>
@@ -247,10 +259,10 @@ export const TrackView = ({
               <Button
                 variant='secondary'
                 className='h-11 rounded-full px-3'
-                onClick={() => easePinchBack(pinch, setPinch)}
+                onClick={() => pinchBack.start(pinch)}
               >
                 <IconZoomReset />
-                Celá trasa
+                Výchozí pohled
               </Button>
             )}
             <div className='ml-auto flex items-center gap-2'>{bottom}</div>
@@ -389,20 +401,35 @@ const ZOOM_MS = 700;
 const easeZoom = (from: number, to: number, progress: number) =>
   from * (to / from) ** (1 - (1 - progress) ** 3);
 
-/** Eases a pinched zoom back to the automatic one (a factor of 1). */
-const easePinchBack = (from: number, set: (value: number) => void) => {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const start = performance.now();
-  const step = (now: number) => {
-    const progress = reduced ? 1 : Math.min(1, (now - start) / ZOOM_MS);
-    // Exactly 1 at the end, so the reset button goes away.
-    set(progress < 1 ? easeZoom(from, 1, progress) : 1);
-    if (progress < 1) {
-      requestAnimationFrame(step);
-    }
-  };
+/**
+ * Eases a pinched zoom back to the automatic one (a factor of 1). One easing at a time: a new
+ * one, a pinch (`cancel`) or leaving the page stops the running one, so it never fights the
+ * fingers.
+ */
+const usePinchBack = (set: (value: number) => void) => {
+  const frame = React.useRef(0);
+  const cancel = React.useCallback(() => {
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+  }, []);
+  React.useEffect(() => cancel, [cancel]);
+  const start = React.useCallback(
+    (from: number) => {
+      cancel();
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const startedAt = performance.now();
+      const step = (now: number) => {
+        const progress = reduced ? 1 : Math.min(1, (now - startedAt) / ZOOM_MS);
+        // Exactly 1 at the end, so the reset button goes away.
+        set(progress < 1 ? easeZoom(from, 1, progress) : 1);
+        frame.current = progress < 1 ? requestAnimationFrame(step) : 0;
+      };
 
-  requestAnimationFrame(step);
+      frame.current = requestAnimationFrame(step);
+    },
+    [cancel, set],
+  );
+  return { start, cancel };
 };
 
 /**
@@ -550,8 +577,9 @@ const Legend = ({ className }: { readonly className?: string }) => (
 );
 
 /**
- * Thin lines on a grid of round meters, tied to the ground: they move and turn with the walk, so
- * the eye has something to hold on to where there is no line yet.
+ * Thin lines on a grid tied to the ground: they move and turn with the walk, so the eye has
+ * something to hold on to where there is no line yet. Two levels (`gridLevels`): while zooming,
+ * the lines between the coarse ones fade in or out instead of the spacing jumping.
  */
 const Grid = ({
   fitted,
@@ -566,23 +594,31 @@ const Grid = ({
   readonly reach: number;
   readonly id: string;
 }) => {
-  const step = scaleBar(fitted.scale, GRID_PX).px;
+  const { finePx, coarsePx, fineOpacity } = gridLevels(fitted.scale, GRID_PX);
   return (
     <>
       <defs>
         <pattern
           id={`${id}-grid`}
           patternUnits='userSpaceOnUse'
-          width={step}
-          height={step}
+          width={coarsePx}
+          height={coarsePx}
           x={fitted.origin.x}
           y={fitted.origin.y}
         >
           {/* Half a pixel in, so the 1px line is not cut in half by the tile's edge. */}
           <path
-            d={`M ${step} 0.5 H 0.5 V ${step}`}
+            d={`M ${coarsePx} 0.5 H 0.5 V ${coarsePx}`}
             fill='none'
             strokeWidth={1}
+            className='stroke-foreground/10'
+          />
+          {/* The finer lines, halfway between the coarse ones. */}
+          <path
+            d={`M ${finePx + 0.5} 0 V ${coarsePx} M 0 ${finePx + 0.5} H ${coarsePx}`}
+            fill='none'
+            strokeWidth={1}
+            strokeOpacity={fineOpacity}
             className='stroke-foreground/10'
           />
         </pattern>
@@ -755,7 +791,7 @@ const Walk = React.memo(function Walk({
             opacity={faint ? 0.4 : 1}
           >
             <title>
-              {`${new Date(point.sample.startedAt).toLocaleTimeString('cs-CZ')} – ${
+              {`${TIME_FORMAT.format(new Date(point.sample.startedAt))} – ${
                 ok ? formatMbps(point.sample.mbps) : OUTCOME_LABEL[point.sample.outcome]
               }`}
             </title>
