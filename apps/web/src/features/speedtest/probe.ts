@@ -98,8 +98,8 @@ const download = Effect.tryPromise({
     const entry = performance
       .getEntriesByName(url, 'resource')
       .findLast((candidate) => candidate instanceof PerformanceResourceTiming);
-    // The buffer holds 250 entries by default; one download every 5 seconds fills it in about
-    // 20 minutes, and then the browser drops the new ones.
+    // The buffer holds 250 entries by default; one download every 10 seconds fills it in about
+    // 40 minutes, and then the browser drops the new ones.
     performance.clearResourceTimings();
     const { ttfbMs, durationMs, transferMs } = downloadTimings(entry, {
       ttfbMs: measuredTtfbMs,

@@ -8,11 +8,11 @@ import { LocalSampleStore, SampleStore } from './sample-store';
 import { screenLock } from './screen-lock';
 
 /** The pause between the end of one download and the start of the next. */
-export const INTERVAL = '5 seconds';
+export const INTERVAL = '10 seconds';
 
 /**
  * How long one run measures before it stops by itself. A phone left on a charger would otherwise
- * download about 180 MB an hour for days, and the game shares the hosting plan's monthly transfer.
+ * download about 90 MB an hour for days, and the game shares the hosting plan's monthly transfer.
  */
 export const MAX_RUN_HOURS = 3;
 
