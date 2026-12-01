@@ -106,6 +106,16 @@ export class NotFound extends Schema.TaggedError<NotFound>()(
   { httpApiStatus: 404 },
 ) {}
 
+/** What a player reads on a device of a team that plays on another one, in the refused move too. */
+export const DEVICE_LOCKED_MESSAGE = 'Váš tým už hraje na jiném telefonu.';
+
+/** Another device of the team holds its lock: only that one plays, this one waits. */
+export class DeviceLocked extends Schema.TaggedError<DeviceLocked>()(
+  'DeviceLocked',
+  { message: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
 /** What a player reads before the organisers start the game, on the screen and in the refused login. */
 export const GAME_NOT_STARTED_MESSAGE = 'Hra ještě nezačala. Počkejte na pokyn organizátorů.';
 
@@ -134,8 +144,12 @@ export const PlayerView = Schema.Struct({
   team: Schema.Struct({ id: Schema.Number, name: Schema.String }),
   /** Increments with every move; sent back as `expectedRevision`. */
   revision: Schema.Number,
-  /** `closed`: the admin closed the game; the view then has no node until it opens again. */
-  status: Schema.Literals(['playing', 'finished', 'not-ready', 'closed']),
+  /**
+   * `closed`: the admin closed the game; the view then has no node until it opens again.
+   * `locked`: the team plays on another device, which holds its lock; this one waits without a
+   * node until the lock is free.
+   */
+  status: Schema.Literals(['playing', 'finished', 'not-ready', 'closed', 'locked']),
   /** The story's login texts, written for this team. */
   loginMessages: Schema.Struct({
     loggedIn: Schema.String,
@@ -174,7 +188,12 @@ export const DeviceCookie = HttpApiSecurity.apiKey({ key: 'gb_device', in: 'cook
 
 export class CurrentTeam extends Context.Service<
   CurrentTeam,
-  { readonly sessionId: string; readonly teamId: number }
+  {
+    readonly sessionId: string;
+    readonly teamId: number;
+    /** The session holds the team's lock: the team plays on this device. */
+    readonly holdsLock: boolean;
+  }
 >()('gamebook/CurrentTeam') {}
 
 export class PlayerAuth extends HttpApiMiddleware.Service<PlayerAuth, { provides: CurrentTeam }>()(
@@ -212,12 +231,12 @@ export class PlayerGroup extends HttpApiGroup.make('player')
     HttpApiEndpoint.post('choose', '/choose', {
       payload: Schema.Struct({ index: Schema.Number, expectedRevision: Schema.Number }),
       success: PlayerView,
-      error: [RevisionConflict, InvalidMove, NotFound, GameClosed],
+      error: [RevisionConflict, InvalidMove, NotFound, GameClosed, DeviceLocked],
     }).middleware(PlayerAuth),
     HttpApiEndpoint.post('scan', '/scan', {
       payload: Schema.Struct({ code: Schema.String, expectedRevision: Schema.Number }),
       success: PlayerView,
-      error: [InvalidCode, RevisionConflict, InvalidMove, NotFound, GameClosed],
+      error: [InvalidCode, RevisionConflict, InvalidMove, NotFound, GameClosed, DeviceLocked],
     }).middleware(PlayerAuth),
     HttpApiEndpoint.post('logout', '/logout', {}).middleware(PlayerAuth),
   )
@@ -395,6 +414,8 @@ export const Device = Schema.Struct({
   userAgent: Schema.optionalKey(Schema.String),
   /** False for a device logged in before devices had their own cookie: it can only be logged out. */
   bannable: Schema.Boolean,
+  /** The device holds its team's lock: the team plays on it, its other devices wait. */
+  holdsLock: Schema.Boolean,
 });
 export type Device = typeof Device.Type;
 
@@ -530,6 +551,11 @@ export class AdminGroup extends HttpApiGroup.make('admin')
     HttpApiEndpoint.post('banDevice', '/devices/:id/ban', {
       params: { id: Schema.String },
       error: [NotFound, DeviceNotBannable],
+    }).middleware(AdminAuth),
+    /** Frees the team's lock the device holds; the team's next device to ask takes it. */
+    HttpApiEndpoint.post('releaseLock', '/devices/:id/release-lock', {
+      params: { id: Schema.String },
+      error: NotFound,
     }).middleware(AdminAuth),
     HttpApiEndpoint.post('unbanDevice', '/bans/:id/remove', {
       params: { id: Schema.String },

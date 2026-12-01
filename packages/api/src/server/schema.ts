@@ -23,6 +23,10 @@ alter table team drop column if exists name;
 alter table team drop column if exists start_node;
 alter table team alter column id drop default;
 alter table team add column if not exists started_at timestamptz;
+-- The team's lock: the session of the one device the team plays on, and when it was last renewed.
+-- A lock not renewed for a while, or whose session is gone, is free for the next device.
+alter table team add column if not exists lock_session text;
+alter table team add column if not exists lock_seen_at timestamptz;
 
 -- The log of the teams' actions used to be the "step_log"; it keeps its rows under the new name.
 alter table if exists step_log rename to action_log;

@@ -1,5 +1,11 @@
 import type { Device } from '@gamebook/api';
-import { IconAlertTriangle, IconBan, IconLoader2, IconLogout } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconBan,
+  IconLoader2,
+  IconLockOpen,
+  IconLogout,
+} from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 import { toast } from 'sonner';
@@ -20,7 +26,7 @@ import { deviceLabel } from './device-label';
 import { formatDateTime } from './format';
 import { adminKeys } from './queries';
 
-export type DeviceAction = 'logout' | 'ban';
+export type DeviceAction = 'logout' | 'release' | 'ban';
 
 const TEXTS = {
   logout: {
@@ -33,6 +39,17 @@ const TEXTS = {
       'Kdo má kód týmu, může se tímto telefonem zase přihlásit.',
     ],
     done: 'Zařízení je odhlášené.',
+  },
+  release: {
+    title: 'Uvolnit zámek',
+    word: 'UVOLNIT',
+    button: 'Uvolnit zámek',
+    warnings: [
+      'Za tým hraje vždy jen jeden telefon; tento ho teď drží.',
+      'Hru převezme telefon týmu, který se serveru ozve jako první, třeba i tento.',
+      'Zamčený telefon se ptá jednou za minutu, takže převzetí může chvíli trvat.',
+    ],
+    done: 'Zámek je uvolněný.',
   },
   ban: {
     title: 'Zablokovat zařízení',
@@ -48,7 +65,7 @@ const TEXTS = {
 } as const;
 
 /**
- * Logs a device out or bans it. Both reach a phone in the middle of the game, so the dialog says
+ * Logs a device out, frees the team's lock it holds or bans it. Each reaches a phone in the middle of the game, so the dialog says
  * what happens, shows which device it is and has the admin type a word to confirm.
  */
 export const DeviceActionDialog = ({
@@ -69,7 +86,9 @@ export const DeviceActionDialog = ({
     mutationFn: () =>
       action === 'logout'
         ? api((client) => client.admin.logoutDevice({ params: { id: device.id } }))
-        : api((client) => client.admin.banDevice({ params: { id: device.id } })),
+        : action === 'release'
+          ? api((client) => client.admin.releaseLock({ params: { id: device.id } }))
+          : api((client) => client.admin.banDevice({ params: { id: device.id } })),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.devices });
       toast.success(texts.done);
@@ -146,6 +165,8 @@ export const DeviceActionDialog = ({
                 <IconLoader2 className='animate-spin' />
               ) : action === 'logout' ? (
                 <IconLogout />
+              ) : action === 'release' ? (
+                <IconLockOpen />
               ) : (
                 <IconBan />
               )}

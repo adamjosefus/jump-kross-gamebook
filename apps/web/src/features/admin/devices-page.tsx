@@ -94,8 +94,9 @@ export const DevicesPage = () => {
             <CardDescription>
               Telefony přihlášené kódem týmu, naposledy viděné nahoře. Aktivní je zařízení, které se
               ozvalo v posledních dvou minutách. Přihlášení vyprší po dvou dnech nebo odhlášením. IP
-              adresa je ta, ze které se zařízení přihlásilo. Zařízení můžete odhlásit nebo
-              zablokovat.
+              adresa je ta, ze které se zařízení přihlásilo. Za tým hraje jen odemčené zařízení;
+              ostatní telefony týmu čekají, než se zámek uvolní. Zařízení můžete odhlásit, uvolnit
+              mu zámek nebo ho zablokovat.
             </CardDescription>
           </div>
           <Select value={selected} onValueChange={setTeam}>
@@ -181,6 +182,9 @@ const DeviceRow = ({
       <span className='flex items-center gap-2'>
         {deviceLabel(device.userAgent)}
         <span className='font-mono text-xs text-muted-foreground'>{device.id.slice(0, 6)}</span>
+        {device.holdsLock && (
+          <Badge title='Tým hraje na tomto zařízení; jeho další telefony čekají.'>odemčený</Badge>
+        )}
       </span>
       {/* On a phone the address has no column of its own. */}
       <span className='font-mono text-xs text-muted-foreground md:hidden'>
@@ -216,6 +220,20 @@ const DeviceRow = ({
           onClick={() => onAction('logout')}
         >
           <IconLogout />
+        </Button>
+        <Button
+          variant='ghost'
+          size='icon'
+          title={
+            device.holdsLock
+              ? 'Uvolnit zámek: hru převezme jiný telefon týmu'
+              : 'Zařízení nedrží zámek týmu'
+          }
+          aria-label={`Uvolnit zámek zařízení ${deviceLabel(device.userAgent)} týmu ${device.teamName}`}
+          disabled={!device.holdsLock}
+          onClick={() => onAction('release')}
+        >
+          <IconLockOpen />
         </Button>
         <Button
           variant='ghost'

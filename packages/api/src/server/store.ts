@@ -46,6 +46,14 @@ export interface SessionRow {
   readonly userAgent: string | undefined;
   /** The device's own cookie, which outlives its sessions; undefined for older sessions. */
   readonly deviceId: string | undefined;
+  /** The session holds its team's lock: it is the one device the team plays on. */
+  readonly holdsLock: boolean;
+}
+
+/** A session's team and whether it holds the team's lock, as every request of a player needs them. */
+export interface TouchedSession {
+  readonly teamId: number;
+  readonly holdsLock: boolean;
 }
 
 /** What the device told about itself when it logged in. */
@@ -150,16 +158,29 @@ export interface StoreShape {
   /**
    * Resolves a session created after `createdAfter` and records that the device is alive; an
    * older session, or one of a banned device, resolves to undefined.
+   *
+   * In the same write the session takes its team's lock when nobody holds it: no session has it,
+   * or the one that has it is gone or was not seen for `lockLeaseMs`. The holder renews it. A
+   * session that is deleted (logout, ban, reset) lets go of the lock with it.
    */
   readonly touchSession: (
     id: string,
     createdAfter: Date,
-  ) => Effect.Effect<number | undefined, StoreError>;
+    lockLeaseMs: number,
+  ) => Effect.Effect<TouchedSession | undefined, StoreError>;
   readonly deleteSession: (id: string) => Effect.Effect<void, StoreError>;
+  /** The session lets go of its team's lock, if it holds it; the next device to ask takes it. */
+  readonly releaseLock: (sessionId: string) => Effect.Effect<void, StoreError>;
   /** Devices seen since `since`, per team. */
   readonly activeDevices: (since: Date) => Effect.Effect<ReadonlyMap<number, number>, StoreError>;
-  /** Sessions created after `createdAfter`, the most recently seen first. */
-  readonly listSessions: (createdAfter: Date) => Effect.Effect<readonly SessionRow[], StoreError>;
+  /**
+   * Sessions created after `createdAfter`, the most recently seen first; a lock not renewed for
+   * `lockLeaseMs` is held by none of them.
+   */
+  readonly listSessions: (
+    createdAfter: Date,
+    lockLeaseMs: number,
+  ) => Effect.Effect<readonly SessionRow[], StoreError>;
 
   /** Bans the device and ends every session of it, in one go. */
   readonly banDevice: (ban: Omit<BanRow, 'bannedAt'>) => Effect.Effect<void, StoreError>;

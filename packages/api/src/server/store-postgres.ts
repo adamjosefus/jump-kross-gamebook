@@ -121,6 +121,7 @@ const toSession = (row: Row): SessionRow => ({
   ip: optionalText(row['ip']),
   userAgent: optionalText(row['user_agent']),
   deviceId: optionalText(row['device_id']),
+  holdsLock: row['holds_lock'] === true,
 });
 
 const toBan = (row: Row): BanRow => ({
@@ -290,22 +291,57 @@ export const makePostgresStore = (client: SqlClient) => {
             insert into session (id, team_id, ip, user_agent, device_id)
             values (${id}, ${teamId}, ${ip ?? null}, ${userAgent ?? null}, ${deviceId ?? null})`)),
       ),
-    touchSession: (id, createdAfter) =>
+    touchSession: (id, createdAfter, lockLeaseMs) =>
       query(async () => {
-        // Only write when the last touch is older than 30 s, so polling stays a read.
+        const after = createdAfter.toISOString();
+        // One statement, so the lock costs no extra round trip. The session's last touch is only
+        // written when older than 30 s and the holder's lock only renewed after 20 s, so polling
+        // stays mostly a read. Two sessions taking a free lock at once: the second update waits
+        // for the first, then finds the lock taken and changes nothing.
         const [row] = await run(sql`
-          with touched as (
+          with own as (
+            select team_id from session
+            where id = ${id} and created_at > ${after}::timestamptz
+              and not exists (select 1 from device_ban where device_ban.device_id = session.device_id)
+          ),
+          touched as (
             update session set last_seen_at = now()
-            where id = ${id} and created_at > ${createdAfter.toISOString()}::timestamptz
+            where id = ${id} and created_at > ${after}::timestamptz
               and last_seen_at < now() - interval '30 seconds'
+          ),
+          locked as (
+            update team set lock_session = ${id}, lock_seen_at = now()
+            where id = (select team_id from own)
+              and (
+                lock_session is null
+                or lock_seen_at is null
+                or lock_seen_at < now() - ${lockLeaseMs}::int * interval '1 millisecond'
+                or not exists (select 1 from session holder where holder.id = team.lock_session)
+                or (lock_session = ${id} and lock_seen_at < now() - interval '20 seconds')
+              )
+            returning id
           )
-          select team_id from session
-          where id = ${id} and created_at > ${createdAfter.toISOString()}::timestamptz
-            and not exists (select 1 from device_ban where device_ban.device_id = session.device_id)`);
-        return row === undefined ? undefined : Number(row['team_id']);
+          select own.team_id,
+            exists (select 1 from locked)
+            or exists (
+              select 1 from team
+              where team.id = own.team_id and team.lock_session = ${id}
+                and team.lock_seen_at >= now() - ${lockLeaseMs}::int * interval '1 millisecond'
+            ) as holds_lock
+          from own`);
+        return row === undefined
+          ? undefined
+          : { teamId: Number(row['team_id']), holdsLock: row['holds_lock'] === true };
       }),
     deleteSession: (id) =>
       query(async () => void (await run(sql`delete from session where id = ${id}`))),
+    releaseLock: (sessionId) =>
+      query(
+        async () =>
+          void (await run(sql`
+            update team set lock_session = null, lock_seen_at = null
+            where lock_session = ${sessionId}`)),
+      ),
     activeDevices: (since) =>
       query(async () => {
         const rows = await run(sql`
@@ -313,12 +349,19 @@ export const makePostgresStore = (client: SqlClient) => {
           where last_seen_at >= ${since.toISOString()}::timestamptz group by team_id`);
         return new Map(rows.map((row) => [Number(row['team_id']), Number(row['devices'])]));
       }),
-    listSessions: (createdAfter) =>
+    listSessions: (createdAfter, lockLeaseMs) =>
       query(async () =>
         (
           await run(sql`
-            select * from session where created_at > ${createdAfter.toISOString()}::timestamptz
-            order by last_seen_at desc, created_at desc`)
+            select session.*,
+              coalesce(
+                team.lock_session = session.id
+                  and team.lock_seen_at >= now() - ${lockLeaseMs}::int * interval '1 millisecond',
+                false
+              ) as holds_lock
+            from session join team on team.id = session.team_id
+            where session.created_at > ${createdAfter.toISOString()}::timestamptz
+            order by session.last_seen_at desc, session.created_at desc`)
         ).map(toSession),
       ),
 

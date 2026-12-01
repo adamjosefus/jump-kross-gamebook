@@ -3,6 +3,7 @@ import { Effect, Layer } from 'effect';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { SAMPLE } from '../../core/test/fixtures.ts';
+import { LOCK_LEASE_MS } from '../src/server/game.ts';
 import {
   emptyMemoryData,
   handlerFromEnv,
@@ -12,6 +13,8 @@ import {
 } from '../src/server/index.ts';
 import { makeMemoryStore } from '../src/server/store-memory.ts';
 import { Store, StoreError, type StoreShape } from '../src/server/store.ts';
+
+const LEASE = LOCK_LEASE_MS;
 
 const config: ServerConfigShape = {
   adminPassword: 'heslo',
@@ -167,11 +170,19 @@ describe('api', () => {
       status: 'playing',
       node: { id: 'A1', segments: [{ theme: 'intro' }] },
     });
-    await tablet('POST', '/api/player/login', { code: login });
+    // The team plays on the phone, which logged in first; the tablet waits without the node.
+    const waiting = await tablet('POST', '/api/player/login', { code: login });
+    expect(waiting.body).toMatchObject({ team: { name: 'Vlci' }, status: 'locked' });
+    expect(waiting.body.node).toBeUndefined();
 
-    // Both devices see the same revision; the tablet decides first, the phone gets a conflict.
     const revision = start.body.revision;
-    const moved = await tablet('POST', '/api/player/choose', {
+    expect(
+      await tablet('POST', '/api/player/choose', { index: 1, expectedRevision: revision }),
+    ).toMatchObject({
+      status: 409,
+      body: { _tag: 'DeviceLocked', message: 'Váš tým už hraje na jiném telefonu.' },
+    });
+    const moved = await phone('POST', '/api/player/choose', {
       index: 1,
       expectedRevision: revision,
     });
@@ -187,6 +198,7 @@ describe('api', () => {
       scan: true,
       timeStops: false,
     });
+    // A move sent again from the old revision (its answer was lost) gets a conflict.
     const late = await phone('POST', '/api/player/choose', {
       index: 0,
       expectedRevision: revision,
@@ -230,6 +242,11 @@ describe('api', () => {
     });
     expect(end.body).toMatchObject({ status: 'finished', node: { id: 'OUTRO', type: 'end' } });
     expect(end.body.node.segments[0].content).toBe('Prohráli jste, týme Vlci.');
+    // The ending is for every device of the team, the waiting one too.
+    expect((await tablet('GET', '/api/player/state')).body).toMatchObject({
+      status: 'finished',
+      node: { id: 'OUTRO' },
+    });
 
     const overview = (await admin('GET', '/api/admin/overview')).body;
     expect(overview.teams[0]).toMatchObject({
@@ -730,7 +747,66 @@ describe('devices from the admin', () => {
     );
     // The login checked the ban before it existed and creates its session only now.
     await Effect.runPromise(store.createSession('late', 1, client));
-    expect(await Effect.runPromise(store.touchSession('late', old))).toBeUndefined();
+    expect(await Effect.runPromise(store.touchSession('late', old, LEASE))).toBeUndefined();
+  });
+
+  it('lets one device of a team play at a time and hands the lock over', async () => {
+    const data = emptyMemoryData();
+    const fresh = makeHandler(config, MemoryStoreLayer(data), SAMPLE);
+    const admin = device(fresh.handler);
+    await admin('POST', '/api/admin/login', { password: config.adminPassword });
+    await admin('POST', '/api/admin/game/start');
+    const vlci = await encodeQr(config.qrSecret, { kind: 'T', id: 1 });
+    const lisky = await encodeQr(config.qrSecret, { kind: 'T', id: 2 });
+    const status = async (phone: ReturnType<typeof device>) =>
+      (await phone('GET', '/api/player/state')).body.status;
+
+    // The first device to log in plays; the second waits.
+    const phone = device(fresh.handler);
+    const tablet = device(fresh.handler);
+    expect((await phone('POST', '/api/player/login', { code: vlci })).body.status).toBe('playing');
+    expect((await tablet('POST', '/api/player/login', { code: vlci })).body.status).toBe('locked');
+    expect(await status(tablet)).toBe('locked');
+    const holders = async () =>
+      (await admin('GET', '/api/admin/devices')).body.devices.map(
+        (listed: { readonly holdsLock: boolean }) => listed.holdsLock,
+      );
+    // The most recently seen device first: the tablet, which waits.
+    expect(await holders()).toEqual([false, true]);
+
+    // A closed game says so on every device, the waiting one too.
+    await admin('POST', '/api/admin/game/closed', { closed: true });
+    expect(await status(tablet)).toBe('closed');
+    await admin('POST', '/api/admin/game/closed', { closed: false });
+
+    // The phone went silent: once its lock is not renewed for the lease, the tablet takes it.
+    const lock = data.locks.get(1)!;
+    data.locks.set(1, { ...lock, seenAt: new Date(Date.now() - LOCK_LEASE_MS - 1000) });
+    expect(await status(tablet)).toBe('playing');
+    expect(await status(phone)).toBe('locked');
+
+    // A device that logs out lets go of the lock at once.
+    await tablet('POST', '/api/player/logout');
+    expect(await status(phone)).toBe('playing');
+
+    // A device that switches to another team leaves the lock of the first one free.
+    expect((await tablet('POST', '/api/player/login', { code: vlci })).body.status).toBe('locked');
+    expect((await phone('POST', '/api/player/login', { code: lisky })).body.status).toBe('playing');
+    expect(await status(tablet)).toBe('playing');
+
+    // The organisers free the lock; the team's next device to ask takes it.
+    const other = device(fresh.handler);
+    expect((await other('POST', '/api/player/login', { code: lisky })).body.status).toBe('locked');
+    const listed: readonly {
+      readonly id: string;
+      readonly teamId: number;
+      readonly holdsLock: boolean;
+    }[] = (await admin('GET', '/api/admin/devices')).body.devices;
+    const holder = listed.find((entry) => entry.teamId === 2 && entry.holdsLock)!;
+    expect((await admin('POST', `/api/admin/devices/${holder.id}/release-lock`)).status).toBe(204);
+    expect(await status(other)).toBe('playing');
+    expect(await status(phone)).toBe('locked');
+    await fresh.dispose();
   });
 
   it('says why a device from before the device ids cannot be banned', async () => {
@@ -916,6 +992,7 @@ describe('server failures', () => {
       startGame: fail,
       createSession: fail,
       touchSession: fail,
+      releaseLock: fail,
       deleteSession: fail,
       activeDevices: fail,
       listSessions: fail,

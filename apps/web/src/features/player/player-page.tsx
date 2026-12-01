@@ -1,4 +1,4 @@
-import type { PlayerView } from '@gamebook/api';
+import { DEVICE_LOCKED_MESSAGE, type PlayerView } from '@gamebook/api';
 import { parseQr } from '@gamebook/core';
 import { IconLoader2, IconRefresh, IconWifiOff } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,18 +17,37 @@ import { PlayerFrame } from './player-frame';
 import { playerToast } from './player-toast';
 import { jittered, pollSeed } from './poll';
 import { ACCEPTED_MS, type ScanOutcome } from './qr-scanner';
-import { CLOSED_TEXT, type NextCheck, NOT_STARTED_TEXT, WaitingScreen } from './waiting-screen';
+import {
+  CLOSED_TEXT,
+  LOCKED_TEXT,
+  type NextCheck,
+  NOT_STARTED_TEXT,
+  WaitingScreen,
+} from './waiting-screen';
 
 const STATE_KEY = ['player', 'state'] as const;
 const INTRO_KEY = ['player', 'intro'] as const;
 
 /**
- * Polling keeps every device of a team on the same node and stops it soon after the organizers
- * pause the game; slower while the team walks to a code. Every interval is jittered, so the phones
- * of all teams do not ask the server at the same moment.
+ * How often a phone asks the server: it stops a team soon after the organizers pause the game and
+ * renews the device's lock (see `LOCKED_POLL_MS`). The game runs on Vercel's free plan for dozens
+ * of phones over a whole day, so not more often. Every interval is jittered, so the phones of all
+ * teams do not ask the server at the same moment.
  */
+const PLAYER_POLL_MS = 30_000;
+
+/**
+ * A phone whose team plays on another one asks less often: it only waits until that phone lets go
+ * of the lock, which happens after two minutes without a request at the earliest.
+ */
+const LOCKED_POLL_MS = 60_000;
+
 const refetchInterval = (view: PlayerView | null | undefined) =>
-  view == null || view.status === 'finished' ? false : view.node?.scan === true ? 30_000 : 10_000;
+  view == null || view.status === 'finished'
+    ? false
+    : view.status === 'locked'
+      ? LOCKED_POLL_MS
+      : PLAYER_POLL_MS;
 
 /** After a failed request (no signal in the field) the next try comes soon, whatever the node. */
 const RETRY_MS = 10_000;
@@ -56,16 +75,10 @@ const nextCheck = (state: PollState<unknown>, delay: number | false): NextCheck 
   return { from, at: from + delay };
 };
 
-/**
- * While the game is not started yet or the admin keeps it closed, the device asks now and then
- * whether the teams can log in.
- */
-const WAITING_POLL_MS = 15_000;
-
 /** The jittered delay of the intro's next poll, or false once the teams can log in. */
 const introPoll = (state: PollState<{ readonly started: boolean; readonly closed: boolean }>) =>
   state.data !== undefined && (!state.data.started || state.data.closed)
-    ? jittered(WAITING_POLL_MS, pollSeed(state))
+    ? jittered(PLAYER_POLL_MS, pollSeed(state))
     : false;
 
 /**
@@ -165,7 +178,8 @@ export const PlayerPage = () => {
     if (
       isApiError(error, 'RevisionConflict') ||
       isApiError(error, 'InvalidMove') ||
-      isApiError(error, 'GameClosed')
+      isApiError(error, 'GameClosed') ||
+      isApiError(error, 'DeviceLocked')
     ) {
       void queryClient.invalidateQueries({ queryKey: STATE_KEY });
     }
@@ -178,7 +192,11 @@ export const PlayerPage = () => {
 
   const onLogin = (next: PlayerView) => {
     void onResult(next);
-    playerToast.success(next.loginMessages.loggedIn);
+    if (next.status === 'locked') {
+      playerToast.info(DEVICE_LOCKED_MESSAGE);
+    } else {
+      playerToast.success(next.loginMessages.loggedIn);
+    }
   };
 
   // A login sent twice only leaves a spare session, which expires; it is tried once more.
@@ -327,6 +345,14 @@ export const PlayerPage = () => {
           message={CLOSED_TEXT}
           aside={aside}
           nextCheck={nextCheck(state, statePoll(state))}
+        />
+      ) : view.status === 'locked' ? (
+        // Another phone of the team holds the lock; this one asks now and then whether it is free.
+        <WaitingScreen
+          message={LOCKED_TEXT}
+          aside={aside}
+          nextCheck={nextCheck(state, statePoll(state))}
+          countdown
         />
       ) : view.status === 'not-ready' || view.node === undefined ? (
         <WaitingScreen
