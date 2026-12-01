@@ -1,6 +1,7 @@
 import {
   IconAlertTriangle,
   IconBulb,
+  IconClockStop,
   IconCopy,
   IconDownload,
   IconMail,
@@ -32,7 +33,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { saveBlob } from '@/features/admin/download';
 import { cn } from '@/lib/utils';
 
-import { onWifi, type State } from './controller';
+import { MAX_RUN_HOURS, onWifi, type State } from './controller';
 import type { Fix } from './location';
 import {
   czechPlural,
@@ -169,6 +170,7 @@ export const SpeedtestView = ({
       {speedtest.phase === 'stopped' && (
         <>
           <Totals samples={speedtest.samples} />
+          {speedtest.timedOut && <TimedOut onResume={actions.resume} />}
           {speedtest.storageFailed && <StorageWarning />}
           <TrackView samples={speedtest.samples} />
           <Exports session={speedtest.session} samples={speedtest.samples} />
@@ -327,6 +329,12 @@ const Intro = ({
         </Note>
         <Note icon={<IconBulb />} title='Displej zůstane zapnutý.'>
           Nechte stránku otevřenou.
+        </Note>
+        <Note
+          icon={<IconClockStop />}
+          title={`Po ${MAX_RUN_HOURS}\u00a0hodinách se měření samo zastaví.`}
+        >
+          Pak můžete jedním ťuknutím měřit dál.
         </Note>
         <Note icon={<IconMapPin />} title='Použije se vaše poloha.'>
           Telefon se zeptá na povolení.
@@ -494,6 +502,20 @@ const Live = ({
     </>
   );
 };
+
+const TimedOut = ({ onResume }: { readonly onResume: () => void }) => (
+  <Alert>
+    <IconClockStop />
+    <AlertTitle>Měření se po {MAX_RUN_HOURS}&nbsp;hodinách samo zastavilo</AlertTitle>
+    <AlertDescription>
+      <p>Aby telefon nestahoval data, i&nbsp;když na něj nikdo nekouká.</p>
+      <Button size='sm' className='mt-2' onClick={onResume}>
+        <IconPlayerPlay />
+        Měřit dál
+      </Button>
+    </AlertDescription>
+  </Alert>
+);
 
 const StorageWarning = () => (
   <Alert variant='destructive'>

@@ -17,6 +17,7 @@ const base: State = {
   measuring: false,
   locationError: undefined,
   storageFailed: false,
+  timedOut: false,
 };
 
 const fixOf = (samples: readonly Sample[]) => {
@@ -98,6 +99,9 @@ export const Stopped: Story = {
       samples: walk(40),
     },
   },
+};
+export const StoppedByTimeLimit: Story = {
+  args: { state: { ...(Stopped.args?.state ?? base), timedOut: true } },
 };
 
 /** The whole flow with a fake measurement: a new sample every second along the block. */

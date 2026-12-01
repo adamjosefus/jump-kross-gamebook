@@ -10,6 +10,12 @@ import { screenLock } from './screen-lock';
 /** The pause between the end of one download and the start of the next. */
 export const INTERVAL = '5 seconds';
 
+/**
+ * How long one run measures before it stops by itself. A phone left on a charger would otherwise
+ * download about 180 MB an hour for days, and the game shares the hosting plan's monthly transfer.
+ */
+export const MAX_RUN_HOURS = 3;
+
 export type Phase =
   /** Reading what the phone kept. */
   | 'loading'
@@ -36,6 +42,8 @@ export interface State {
   readonly locationError: 'denied' | 'unsupported' | undefined;
   /** The phone stopped keeping samples; they stay in memory until exported. */
   readonly storageFailed: boolean;
+  /** The run reached `MAX_RUN_HOURS` and stopped by itself, not by „Ukončit“. */
+  readonly timedOut: boolean;
 }
 
 const INITIAL: State = {
@@ -46,6 +54,7 @@ const INITIAL: State = {
   measuring: false,
   locationError: undefined,
   storageFailed: false,
+  timedOut: false,
 };
 
 const runtime = ManagedRuntime.make(Layer.mergeAll(BrowserLocation, FetchProbe, LocalSampleStore));
@@ -156,9 +165,14 @@ const createController = () => {
       const watch = yield* location.watch((fix) => set({ fix: freshFix(fix, Date.now()) }));
       yield* keep(store.saveSession(session));
       set({ phase: 'running', session, locationError: undefined });
-      yield* measureOnce(session, watch.latest).pipe(Effect.repeat(Schedule.spaced(INTERVAL)));
+      yield* measureOnce(session, watch.latest).pipe(
+        Effect.repeat(Schedule.spaced(INTERVAL)),
+        Effect.timeoutOption(`${MAX_RUN_HOURS} hours`),
+      );
     }).pipe(
       Effect.scoped,
+      // The loop only ends at the time limit; the location watch is closed by now.
+      Effect.andThen(Effect.promise(() => finish({ timedOut: true }))),
       Effect.catchTag('LocationDenied', (error) =>
         Effect.sync(() => {
           screenLock.disable();
@@ -180,8 +194,28 @@ const createController = () => {
     }
   };
 
+  /** Ends the run: the screen and the compass are let go and the session is kept as stopped. */
+  const finish = async (patch: Partial<State> = {}) => {
+    screenLock.disable();
+    compass.disable();
+    const session: Session | undefined =
+      state.session === undefined
+        ? undefined
+        : { ...state.session, status: 'stopped', endedAt: now() };
+    if (session !== undefined) {
+      await runtime.runPromise(
+        Effect.gen(function* () {
+          const store = yield* SampleStore;
+          yield* keep(store.saveSession(session));
+        }),
+      );
+    }
+
+    set({ phase: 'stopped', session, ...patch });
+  };
+
   const launch = (session: Session) => {
-    set({ phase: 'starting', locationError: undefined });
+    set({ phase: 'starting', locationError: undefined, timedOut: false });
     // Two quick taps must not leave a measurement running that nothing can stop.
     const previous = fiber;
     if (previous !== undefined) {
@@ -270,22 +304,7 @@ const createController = () => {
     },
     stop: async () => {
       await halt();
-      screenLock.disable();
-      compass.disable();
-      const session: Session | undefined =
-        state.session === undefined
-          ? undefined
-          : { ...state.session, status: 'stopped', endedAt: now() };
-      if (session !== undefined) {
-        await runtime.runPromise(
-          Effect.gen(function* () {
-            const store = yield* SampleStore;
-            yield* keep(store.saveSession(session));
-          }),
-        );
-      }
-
-      set({ phase: 'stopped', session });
+      await finish();
     },
     reset: async () => {
       await halt();
