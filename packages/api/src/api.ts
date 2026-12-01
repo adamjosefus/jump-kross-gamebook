@@ -1,5 +1,5 @@
 import { THEMES } from '@gamebook/core';
-import { Context, Schema } from 'effect';
+import { Context, Schema, SchemaTransformation } from 'effect';
 import {
   HttpApi,
   HttpApiEndpoint,
@@ -7,6 +7,34 @@ import {
   HttpApiMiddleware,
   HttpApiSecurity,
 } from 'effect/http-api';
+
+import {
+  DevicesWire,
+  devicesFromWire,
+  devicesToWire,
+  OverviewWire,
+  overviewFromWire,
+  overviewToWire,
+  PlayerIntroWire,
+  playerIntroFromWire,
+  playerIntroToWire,
+  PlayerViewWire,
+  playerViewFromWire,
+  playerViewToWire,
+  TimeBreakdownWire,
+  timeBreakdownFromWire,
+  timeBreakdownToWire,
+} from './wire.ts';
+
+/**
+ * An answer sent in its compact form (see `wire.ts`) and read as the object the code works with.
+ */
+const compact = <W extends Schema.Top, O extends Schema.Top>(
+  wire: W,
+  object: O,
+  decode: (value: W['Type']) => O['Encoded'],
+  encode: (value: O['Encoded']) => W['Type'],
+) => wire.pipe(Schema.decodeTo(object, SchemaTransformation.transform({ decode, encode })));
 
 // ---------------------------------------------------------------------------------------------
 // Shared values
@@ -215,27 +243,44 @@ export const PlayerIntro = Schema.Struct({
 });
 export type PlayerIntro = typeof PlayerIntro.Type;
 
+/** The player's view of the team, compact on the wire: every phone polls it. */
+const PlayerViewResponse = compact(
+  PlayerViewWire,
+  PlayerView,
+  playerViewFromWire,
+  playerViewToWire,
+);
+
+/** The intro, compact on the wire: phones poll it while they wait for the start. */
+const PlayerIntroResponse = compact(
+  PlayerIntroWire,
+  PlayerIntro,
+  playerIntroFromWire,
+  playerIntroToWire,
+);
+
 export class PlayerGroup extends HttpApiGroup.make('player')
   .add(
-    HttpApiEndpoint.get('intro', '/intro', { success: PlayerIntro }),
+    HttpApiEndpoint.get('intro', '/intro', { success: PlayerIntroResponse }),
     HttpApiEndpoint.post('login', '/login', {
       payload: Schema.Struct({ code: Schema.String }),
-      success: PlayerView,
+      success: PlayerViewResponse,
       error: [InvalidCode, NotFound, GameNotStarted, GameClosed, DeviceBanned],
     }),
   )
   .add(
-    HttpApiEndpoint.get('state', '/state', { success: PlayerView, error: NotFound }).middleware(
-      PlayerAuth,
-    ),
+    HttpApiEndpoint.get('state', '/state', {
+      success: PlayerViewResponse,
+      error: NotFound,
+    }).middleware(PlayerAuth),
     HttpApiEndpoint.post('choose', '/choose', {
       payload: Schema.Struct({ index: Schema.Number, expectedRevision: Schema.Number }),
-      success: PlayerView,
+      success: PlayerViewResponse,
       error: [RevisionConflict, InvalidMove, NotFound, GameClosed, DeviceLocked],
     }).middleware(PlayerAuth),
     HttpApiEndpoint.post('scan', '/scan', {
       payload: Schema.Struct({ code: Schema.String, expectedRevision: Schema.Number }),
-      success: PlayerView,
+      success: PlayerViewResponse,
       error: [InvalidCode, RevisionConflict, InvalidMove, NotFound, GameClosed, DeviceLocked],
     }).middleware(PlayerAuth),
     HttpApiEndpoint.post('logout', '/logout', {}).middleware(PlayerAuth),
@@ -515,6 +560,18 @@ export class AdminAuth extends HttpApiMiddleware.Service<AdminAuth>()('gamebook/
 
 const teamParams = { id: Schema.Number } as const;
 
+/** The live view of the game, compact on the wire: the admin's dashboard polls it. */
+const OverviewResponse = compact(OverviewWire, Overview, overviewFromWire, overviewToWire);
+
+const TimeBreakdownResponse = compact(
+  TimeBreakdownWire,
+  TimeBreakdown,
+  timeBreakdownFromWire,
+  timeBreakdownToWire,
+);
+
+const DevicesResponse = compact(DevicesWire, Devices, devicesFromWire, devicesToWire);
+
 export class AdminGroup extends HttpApiGroup.make('admin')
   .add(
     HttpApiEndpoint.post('login', '/login', {
@@ -531,17 +588,19 @@ export class AdminGroup extends HttpApiGroup.make('admin')
       success: PlaytestView,
       error: [InvalidCode, InvalidMove, InvalidState, NotFound],
     }).middleware(AdminAuth),
-    HttpApiEndpoint.get('overview', '/overview', { success: Overview }).middleware(AdminAuth),
-    HttpApiEndpoint.get('timeBreakdown', '/time-breakdown', { success: TimeBreakdown }).middleware(
+    HttpApiEndpoint.get('overview', '/overview', { success: OverviewResponse }).middleware(
       AdminAuth,
     ),
+    HttpApiEndpoint.get('timeBreakdown', '/time-breakdown', {
+      success: TimeBreakdownResponse,
+    }).middleware(AdminAuth),
     /** Lets the teams log in; the clock of each starts with its first login. */
     HttpApiEndpoint.post('startGame', '/game/start', { success: GameInfo }).middleware(AdminAuth),
     HttpApiEndpoint.post('setClosed', '/game/closed', {
       payload: Schema.Struct({ closed: Schema.Boolean }),
       success: GameInfo,
     }).middleware(AdminAuth),
-    HttpApiEndpoint.get('devices', '/devices', { success: Devices }).middleware(AdminAuth),
+    HttpApiEndpoint.get('devices', '/devices', { success: DevicesResponse }).middleware(AdminAuth),
     /** Ends the device's session; it can log in again with a team code. */
     HttpApiEndpoint.post('logoutDevice', '/devices/:id/logout', {
       params: { id: Schema.String },

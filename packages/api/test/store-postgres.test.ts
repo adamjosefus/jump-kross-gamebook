@@ -13,6 +13,7 @@ import {
   type SqlClient,
 } from '../src/server/store-postgres.ts';
 import { Store } from '../src/server/store.ts';
+import { COMPACT } from './compact.ts';
 
 /**
  * The store's SQL on a real Postgres, embedded: the same statements the Neon driver sends, run by
@@ -537,7 +538,11 @@ describe('the api on postgres', () => {
       }
 
       const text = await response.text();
-      return { status: response.status, body: text === '' ? undefined : JSON.parse(text) };
+      const raw: unknown = text === '' ? undefined : JSON.parse(text);
+      const fromWire = response.status === 200 ? COMPACT[path] : undefined;
+      // oxlint-disable-next-line typescript/no-explicit-any -- the tests read answers loosely.
+      const decoded: any = fromWire === undefined ? raw : fromWire(raw);
+      return { status: response.status, body: decoded };
     };
 
     // The organisers start the game first; the admin logs out again so the player's cookie jar

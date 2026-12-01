@@ -13,6 +13,7 @@ import {
 } from '../src/server/index.ts';
 import { makeMemoryStore } from '../src/server/store-memory.ts';
 import { Store, StoreError, type StoreShape } from '../src/server/store.ts';
+import { COMPACT, readPlayerView } from './compact.ts';
 
 const LEASE = LOCK_LEASE_MS;
 
@@ -53,7 +54,11 @@ const device = (
     }
 
     const text = await response.text();
-    return { status: response.status, body: text === '' ? undefined : JSON.parse(text) };
+    // oxlint-disable-next-line typescript/no-explicit-any -- the tests read answers loosely.
+    const raw: any = text === '' ? undefined : JSON.parse(text);
+    // The polled answers come compact; the tests read them as the objects the client decodes.
+    const fromWire = response.status === 200 ? COMPACT[path] : undefined;
+    return { status: response.status, body: fromWire === undefined ? raw : fromWire(raw), raw };
   };
 
   return Object.assign(call, { jar });
@@ -904,7 +909,10 @@ describe('memory data', () => {
     const state = await after.handler(
       new Request('http://localhost/api/player/state', { headers: { cookie } }),
     );
-    expect(await state.json()).toMatchObject({ team: { id: 1 }, node: { id: 'A2' } });
+    expect(readPlayerView(await state.json())).toMatchObject({
+      team: { id: 1 },
+      node: { id: 'A2' },
+    });
     await after.dispose();
   });
 });
@@ -1072,7 +1080,7 @@ describe('http cache', () => {
     const moved = await get(phone, '/api/player/state', etag);
     expect(moved.status).toBe(200);
     expect(moved.headers.get('etag')).not.toBe(etag);
-    expect((await moved.json()).node.id).toBe('A2');
+    expect(readPlayerView(await moved.json()).node.id).toBe('A2');
   });
 
   it('caches the intro the same way and leaves errors and POSTs alone', async () => {
