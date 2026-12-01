@@ -113,6 +113,8 @@ export const TrackView = ({
   // The zoom eases to each new step, so the drawing grows or shrinks instead of jumping. A pinch
   // multiplies it, within `zoomLimits`; the eased part does not lag behind the fingers.
   const autoZoom = useEased(followScale(projected, viewport, herePlaced));
+  // The accuracy circle grows and shrinks with the same ease instead of jumping to a new size.
+  const accuracyM = useEased(Math.max(1, here?.accuracyM ?? 1));
   const limits = zoomLimits(viewport);
   const [pinch, setPinch] = React.useState(1);
   const zoom = Math.min(limits.max, Math.max(limits.min, autoZoom * pinch));
@@ -174,7 +176,7 @@ export const TrackView = ({
         </g>
         {/* Following, the person stays in the middle while the drawing glides under them. */}
         {fill && here !== undefined && (
-          <HereDot x={middle.x} y={middle.y} radius={here.accuracyM * fitted.scale} />
+          <HereDot x={middle.x} y={middle.y} radius={accuracyM * fitted.scale} />
         )}
       </g>
       {empty && (
@@ -380,7 +382,7 @@ const usePinch = (
   }, [ref, enabled, onZoom]);
 };
 
-/** How long a change of zoom takes. */
+/** How long a change of zoom (or of the accuracy circle) takes. */
 const ZOOM_MS = 700;
 
 /** The same ease as the zoom steps: from equal ratios over `ZOOM_MS`, ending slowly. */
@@ -650,6 +652,18 @@ const Walk = React.memo(function Walk({
     key: `${id}-${segment.from.sample.id}`,
     drawMs: born.get(segment.to.sample.id),
   }));
+  // When the line reaches each downloaded sample: at once where a stretch starts or is already
+  // drawn, at the end of the drawing where a new stretch arrives; never where no line touches it.
+  const coveredAt = new Map<string, number>();
+  for (const segment of drawn.filter((each) => each.signal)) {
+    const reach = [
+      [segment.from.sample.id, 0],
+      [segment.to.sample.id, segment.drawMs ?? 0],
+    ] as const;
+    for (const [sampleId, at] of reach) {
+      coveredAt.set(sampleId, Math.min(at, coveredAt.get(sampleId) ?? at));
+    }
+  }
 
   return (
     <>
@@ -714,15 +728,30 @@ const Walk = React.memo(function Walk({
         const faint = (point.sample.position?.accuracyM ?? 0) > POOR_ACCURACY_M;
         const ok = point.sample.outcome === 'ok';
         const fresh = born.get(point.sample.id) !== undefined;
+        const covered = coveredAt.get(point.sample.id);
         return (
           <circle
             key={point.sample.id}
             cx={point.x}
             cy={point.y}
-            // A hole in the line where it was measured; a grey dot, like the ones between, where
-            // nothing came.
-            r={ok ? 2 : DEAD_DOT / 2}
-            className={cn(ok ? 'fill-background' : 'fill-muted-foreground', fresh && 'pop-in')}
+            // A downloaded sample is a dark dot until the line covers it, then a hole in the line;
+            // a failed one is a grey dot, like the ones between.
+            r={DEAD_DOT / 2}
+            className={cn(
+              !ok
+                ? 'fill-muted-foreground'
+                : covered === undefined
+                  ? 'fill-foreground'
+                  : covered === 0
+                    ? 'fill-background'
+                    : 'track-hole',
+              fresh && 'pop-in',
+            )}
+            style={
+              ok && covered !== undefined && covered > 0
+                ? { animationDelay: fresh ? `0ms, ${covered}ms` : `${covered}ms` }
+                : undefined
+            }
             opacity={faint ? 0.4 : 1}
           >
             <title>
