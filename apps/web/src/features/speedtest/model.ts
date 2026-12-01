@@ -96,45 +96,101 @@ export const summary = (samples: readonly Sample[]): Summary => {
   };
 };
 
-export const CSV_COLUMNS = [
-  'timestamp',
-  'lat',
-  'lon',
-  'accuracy_m',
-  'outcome',
-  'http_status',
-  'bytes',
-  'ttfb_ms',
-  'duration_ms',
-  'mbps',
-  'connection_type',
-  'effective_type',
+/**
+ * Speed bands of the drawing and the export, slowest first; plain colors, readable on both themes.
+ * `rating` with `emoji` is how the export says what the color on the map says.
+ */
+export const SPEED_BANDS = [
+  { below: 1, label: '<\u00a01', color: '#ef4444', emoji: '🔴', rating: 'very slow' },
+  { below: 5, label: '1–5', color: '#f97316', emoji: '🟠', rating: 'slow' },
+  { below: 20, label: '5–20', color: '#eab308', emoji: '🟡', rating: 'good' },
+  {
+    below: Number.POSITIVE_INFINITY,
+    label: '>\u00a020',
+    color: '#22c55e',
+    emoji: '🟢',
+    rating: 'excellent',
+  },
 ] as const;
 
+export const speedBand = (mbps: number) =>
+  SPEED_BANDS.find((band) => mbps < band.below) ?? SPEED_BANDS[3];
+
+export const speedColor = (mbps: number): string => speedBand(mbps).color;
+
+/** A failed download: grey dots on the map, „bez signálu“ in its legend. */
+export const NO_SIGNAL = { color: '#71717a', rating: 'no signal' } as const;
+
+/**
+ * The rating of a sample as the map colors it: an emoji and a word, like `🟢 excellent`. A
+ * failed download is the words alone, `no signal`.
+ */
+export const speedRating = (sample: Sample): string => {
+  if (sample.outcome !== 'ok') {
+    return NO_SIGNAL.rating;
+  }
+
+  const band = speedBand(sample.mbps ?? 0);
+  return `${band.emoji} ${band.rating}`;
+};
+
+/** The map color of a sample; the export's GeoJSON gives it to map tools as `marker-color`. */
+const sampleColor = (sample: Sample): string =>
+  sample.outcome === 'ok' ? speedColor(sample.mbps ?? 0) : NO_SIGNAL.color;
+
 const round = (value: number | undefined, digits: number) =>
-  value === undefined ? '' : String(Number(value.toFixed(digits)));
+  value === undefined ? null : Number(value.toFixed(digits));
+
+/**
+ * One sample as exported, the same keys in the CSV and in the GeoJSON. Units are in the names;
+ * a value the sample lacks (a failed download, no fix) is null, an empty cell in the CSV.
+ */
+const exportRecord = (sample: Sample) => ({
+  started_at: sample.startedAt,
+  latitude: round(sample.position?.lat, 7),
+  longitude: round(sample.position?.lon, 7),
+  gps_accuracy_m: round(sample.position?.accuracyM, 1),
+  gps_age_ms: round(sample.position?.ageMs, 0),
+  result: sample.outcome,
+  rating: speedRating(sample),
+  speed_mbps: round(sample.mbps, 3),
+  time_to_first_byte_ms: round(sample.ttfbMs, 0),
+  download_time_ms: round(sample.durationMs, 0),
+  size_bytes: sample.bytes ?? null,
+  http_status: sample.httpStatus ?? null,
+  connection_type: sample.connectionType ?? null,
+  connection_estimate: sample.effectiveType ?? null,
+});
+
+type ExportRecord = ReturnType<typeof exportRecord>;
+
+export const CSV_COLUMNS = [
+  'started_at',
+  'latitude',
+  'longitude',
+  'gps_accuracy_m',
+  'gps_age_ms',
+  'result',
+  'rating',
+  'speed_mbps',
+  'time_to_first_byte_ms',
+  'download_time_ms',
+  'size_bytes',
+  'http_status',
+  'connection_type',
+  'connection_estimate',
+] as const satisfies readonly (keyof ExportRecord)[];
 
 /** A field quoted only when it has to be (RFC 4180). */
-const csvField = (value: string) =>
-  /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+const csvField = (value: string | number | null) => {
+  const text = value === null ? '' : String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+};
 
-export const csvRow = (sample: Sample): string =>
-  [
-    sample.startedAt,
-    round(sample.position?.lat, 7),
-    round(sample.position?.lon, 7),
-    round(sample.position?.accuracyM, 1),
-    sample.outcome,
-    sample.httpStatus === undefined ? '' : String(sample.httpStatus),
-    sample.bytes === undefined ? '' : String(sample.bytes),
-    round(sample.ttfbMs, 0),
-    round(sample.durationMs, 0),
-    round(sample.mbps, 3),
-    sample.connectionType ?? '',
-    sample.effectiveType ?? '',
-  ]
-    .map(csvField)
-    .join(',');
+export const csvRow = (sample: Sample): string => {
+  const record = exportRecord(sample);
+  return CSV_COLUMNS.map((column) => csvField(record[column])).join(',');
+};
 
 export const CSV_HEADER = CSV_COLUMNS.join(',');
 
@@ -142,19 +198,31 @@ export const toCsv = (samples: readonly Sample[]): string =>
   [CSV_HEADER, ...samples.map(csvRow)].join('\n') + '\n';
 
 /**
- * The samples as GeoJSON: a point per sample that has a position (GeoJSON puts longitude first),
- * the measurement in its properties. Samples without a position are kept apart, not lost.
+ * Marks the downloaded CSV as UTF-8. Without it Excel reads the file in the system code page and
+ * garbles the emoji of `rating`.
  */
-export const toGeoJson = (session: Session | undefined, samples: readonly Sample[]): string => {
-  const properties = (sample: Sample) => {
-    const { position, sessionId: _sessionId, ...rest } = sample;
-    return { ...rest, accuracyM: position?.accuracyM, positionAgeMs: position?.ageMs };
-  };
+export const UTF8_BOM = '\uFEFF';
 
-  return JSON.stringify(
+/**
+ * The samples as GeoJSON: a point per sample that has a position (GeoJSON puts longitude first),
+ * the same record as a CSV row in its properties, plus `marker-color`, the color of the map, which
+ * map tools such as geojson.io draw the point in. Samples without a position are kept apart, not
+ * lost.
+ */
+export const toGeoJson = (session: Session | undefined, samples: readonly Sample[]): string =>
+  JSON.stringify(
     {
       type: 'FeatureCollection',
-      session,
+      session:
+        session === undefined
+          ? undefined
+          : {
+              id: session.id,
+              started_at: session.startedAt,
+              ended_at: session.endedAt ?? null,
+              status: session.status,
+              stopped_by: session.stoppedBy ?? null,
+            },
       features: samples.flatMap((sample) =>
         sample.position === null
           ? []
@@ -165,18 +233,17 @@ export const toGeoJson = (session: Session | undefined, samples: readonly Sample
                   type: 'Point',
                   coordinates: [sample.position.lon, sample.position.lat],
                 },
-                properties: properties(sample),
+                properties: { ...exportRecord(sample), 'marker-color': sampleColor(sample) },
               },
             ],
       ),
-      withoutPosition: samples
+      without_position: samples
         .filter((sample) => sample.position === null)
-        .map((sample) => properties(sample)),
+        .map((sample) => exportRecord(sample)),
     },
     null,
     2,
   );
-};
 
 /** `speedtest-2026-12-01-1430.csv`, in the phone's local time. */
 export const exportFileName = (at: Date, extension: string): string => {

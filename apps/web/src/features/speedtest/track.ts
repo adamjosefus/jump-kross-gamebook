@@ -219,17 +219,6 @@ export const scaleBar = (
   return { meters, px: meters * scale };
 };
 
-/** Speed bands of the drawing, slowest first; plain colors, readable on both themes. */
-export const SPEED_BANDS = [
-  { below: 1, label: '<\u00a01', color: '#ef4444' },
-  { below: 5, label: '1–5', color: '#f97316' },
-  { below: 20, label: '5–20', color: '#eab308' },
-  { below: Number.POSITIVE_INFINITY, label: '>\u00a020', color: '#22c55e' },
-] as const;
-
-export const speedColor = (mbps: number): string =>
-  (SPEED_BANDS.find((band) => mbps < band.below) ?? SPEED_BANDS[3]).color;
-
 /** A fix less precise than this is drawn faint. */
 export const POOR_ACCURACY_M = 50;
 
