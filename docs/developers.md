@@ -60,6 +60,7 @@ Hráči hrají venku na mobilních datech, takže klient počítá se spojením,
 - **ETag** (`server/http-cache.ts`): odpověď na GET má ETag a `Cache-Control: private, no-cache`. Prohlížeč se při dalším dotazu ptá, jestli se odpověď změnila, a když ne, dostane jen hlavičky (304). Poll týmu, který stojí, tak přenese pár set bajtů místo celého uzlu.
 - **Cache souborů** (`scripts/build-vercel.ts`): soubory v `/assets` mají v názvu otisk obsahu, telefon si je drží rok. `index.html` se ověřuje při každém otevření, takže po nasazení se vždy otevře nová verze.
 - **Nová verze v otevřené záložce** (`lib/version.ts`): API v každé odpovědi posílá hlavičku `x-app-version`. Když je jiná než verze stránky, stránka se načte znovu, až se tým posune nebo se hráč vrátí do hry z jiné aplikace (po odpovědi na dotaz, který se při návratu pošle). Když stránka odpovědi nerozumí, načte se znovu hned. Chybějící soubor v `/assets` (ze starší verze) skončí 404, ne `index.html`. Pozice v textu je v URL. Pro stejnou verzi se stránka znovu načte jen jednou.
+- **Chybové stránky** (`router.tsx`): když stránka spadne nebo adresa nikam nevede, ukáže se vlastní obrazovka místo výchozí anglické z TanStack Routeru. Hráč (všechno mimo `/admin`) dostane jednu větu v rámu obrazovky hráče a velké tlačítko: po pádu „Načíst znovu“, na neznámé adrese „Do hry“ (`features/player/player-error.tsx`). V administraci zůstane horní lišta, chyba se ukáže v kartě pod ní s textem chyby pro vývojáře a tlačítky „Načíst znovu“ a „Na přehled“ (`features/admin/admin-error.tsx`).
 
 ## Vývoj
 
