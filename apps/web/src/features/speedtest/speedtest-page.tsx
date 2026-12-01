@@ -170,7 +170,7 @@ export const SpeedtestView = ({
       {speedtest.phase === 'stopped' && (
         <>
           <Totals samples={speedtest.samples} />
-          {speedtest.timedOut && <TimedOut onResume={actions.resume} />}
+          {speedtest.session?.stoppedBy === 'time-limit' && <TimedOut onResume={actions.resume} />}
           {speedtest.storageFailed && <StorageWarning />}
           <TrackView samples={speedtest.samples} />
           <Exports session={speedtest.session} samples={speedtest.samples} />

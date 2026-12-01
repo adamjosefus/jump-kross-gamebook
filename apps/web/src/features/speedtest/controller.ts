@@ -42,8 +42,6 @@ export interface State {
   readonly locationError: 'denied' | 'unsupported' | undefined;
   /** The phone stopped keeping samples; they stay in memory until exported. */
   readonly storageFailed: boolean;
-  /** The run reached `MAX_RUN_HOURS` and stopped by itself, not by „Ukončit“. */
-  readonly timedOut: boolean;
 }
 
 const INITIAL: State = {
@@ -54,7 +52,6 @@ const INITIAL: State = {
   measuring: false,
   locationError: undefined,
   storageFailed: false,
-  timedOut: false,
 };
 
 const runtime = ManagedRuntime.make(Layer.mergeAll(BrowserLocation, FetchProbe, LocalSampleStore));
@@ -172,7 +169,7 @@ const createController = () => {
     }).pipe(
       Effect.scoped,
       // The loop only ends at the time limit; the location watch is closed by now.
-      Effect.andThen(Effect.promise(() => finish({ timedOut: true }))),
+      Effect.andThen(Effect.promise(() => finish('time-limit'))),
       Effect.catchTag('LocationDenied', (error) =>
         Effect.sync(() => {
           screenLock.disable();
@@ -195,13 +192,13 @@ const createController = () => {
   };
 
   /** Ends the run: the screen and the compass are let go and the session is kept as stopped. */
-  const finish = async (patch: Partial<State> = {}) => {
+  const finish = async (stoppedBy: NonNullable<Session['stoppedBy']>) => {
     screenLock.disable();
     compass.disable();
     const session: Session | undefined =
       state.session === undefined
         ? undefined
-        : { ...state.session, status: 'stopped', endedAt: now() };
+        : { ...state.session, status: 'stopped', endedAt: now(), stoppedBy };
     if (session !== undefined) {
       await runtime.runPromise(
         Effect.gen(function* () {
@@ -211,11 +208,11 @@ const createController = () => {
       );
     }
 
-    set({ phase: 'stopped', session, ...patch });
+    set({ phase: 'stopped', session });
   };
 
   const launch = (session: Session) => {
-    set({ phase: 'starting', locationError: undefined, timedOut: false });
+    set({ phase: 'starting', locationError: undefined });
     // Two quick taps must not leave a measurement running that nothing can stop.
     const previous = fiber;
     if (previous !== undefined) {
@@ -289,11 +286,16 @@ const createController = () => {
     resume: () => {
       screenLock.enable();
       compass.enable();
-      const session: Session = {
-        ...(state.session ?? { id: crypto.randomUUID(), startedAt: now() }),
-        status: 'running',
+      // A run that stopped (at the time limit) goes on: it is running again, not ended.
+      const {
+        endedAt: _endedAt,
+        stoppedBy: _stoppedBy,
+        ...kept
+      } = state.session ?? {
+        id: crypto.randomUUID(),
+        startedAt: now(),
       };
-      launch(session);
+      launch({ ...kept, status: 'running' });
     },
     /** Gives up waiting for the location; what the phone kept stays. */
     cancel: async () => {
@@ -304,7 +306,7 @@ const createController = () => {
     },
     stop: async () => {
       await halt();
-      await finish();
+      await finish('user');
     },
     reset: async () => {
       await halt();

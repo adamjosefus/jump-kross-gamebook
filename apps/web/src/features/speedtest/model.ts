@@ -39,6 +39,11 @@ export interface Session {
   readonly startedAt: string;
   readonly endedAt?: string;
   readonly status: 'running' | 'stopped';
+  /**
+   * Why a stopped run ended: a tap on „Ukončit“, or the time limit (`MAX_RUN_HOURS`). Kept with the
+   * session, so the page still says so after a reload. Missing in sessions kept before it existed.
+   */
+  readonly stoppedBy?: 'user' | 'time-limit';
 }
 
 /** Megabits per second of `bytes` received in `durationMs`. */
