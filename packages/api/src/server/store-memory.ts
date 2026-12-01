@@ -162,6 +162,11 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
           }
         }
 
+        for (const id of ids) {
+          locks.delete(id);
+          releases.delete(id);
+        }
+
         data.gameStartedAt = undefined;
         data.pauses = data.pauses.filter(({ endedAt }) => endedAt === undefined);
         return reset;
@@ -189,6 +194,9 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
             sessions.delete(sessionId);
           }
         }
+
+        locks.delete(id);
+        releases.delete(id);
       }),
     resetTiming: (id) =>
       Effect.sync(() => {
@@ -282,11 +290,24 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
         for (const [teamId, lock] of locks) {
           if (lock.sessionId === sessionId) {
             locks.delete(teamId);
+            const deviceId = sessions.get(sessionId)?.deviceId;
+            // The device is kept out only when the team has another one to take over.
+            const others = [...sessions.values()].some(
+              (other) => other.teamId === teamId && other.deviceId !== deviceId,
+            );
             releases.set(teamId, {
               sessionId,
-              deviceId: sessions.get(sessionId)?.deviceId,
+              deviceId: others ? deviceId : undefined,
               at: new Date(),
             });
+          }
+        }
+      }),
+    dropLock: (sessionId) =>
+      Effect.sync(() => {
+        for (const [teamId, lock] of locks) {
+          if (lock.sessionId === sessionId) {
+            locks.delete(teamId);
           }
         }
       }),

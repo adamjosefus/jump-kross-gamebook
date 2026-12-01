@@ -48,6 +48,7 @@ import {
 } from '../api.ts';
 import { ServerConfig } from './config.ts';
 import {
+  LOCK_LEASE_MS,
   Store,
   type BanRow,
   type GameSettingsRow,
@@ -84,12 +85,7 @@ const DEVICE_WINDOW_MS = 2 * 60 * 1000;
  */
 export const PLAYER_SESSION_TTL_MS = 2 * 24 * 60 * 60 * 1000;
 
-/**
- * How long a team's lock outlives the last request of the device holding it. The device asks
- * every 30 s while the game is open in it, so the lock survives a few lost polls; a device that
- * closed the game, went dark or died lets the team's next device take over after this time.
- */
-export const LOCK_LEASE_MS = 2 * 60 * 1000;
+export { LOCK_LEASE_MS } from './store.ts';
 
 const gameClosed = () => new GameClosed({ message: GAME_CLOSED_MESSAGE });
 
@@ -443,8 +439,8 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
      * organisers started the game, and while it is not closed: the team's clock runs from its
      * first login after the start.
      *
-     * The device's previous session, when it sends one, ends: a device plays for one team, and the
-     * lock that session may hold is free at once. The new session takes the team's lock unless
+     * The device's previous session, when it sends one, lets go of the lock it may hold: a device
+     * plays for one team. The new session takes the team's lock unless
      * another device of the team holds it; then this one waits until it is free.
      */
     const login = Effect.fn('Game.login')(function* (
@@ -479,8 +475,10 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
         // A random UUID like a device id; anything else is not a login attempt this app made.
         attempt: isDeviceId(client.attempt) ? client.attempt : undefined,
       });
+      // The session the device came with stays: if this login's answer gets lost, the phone is
+      // still logged in where it was. It only lets go of the lock it may hold there.
       if (previousSession !== undefined && previousSession !== '') {
-        yield* store.deleteSession(previousSession);
+        yield* store.dropLock(previousSession);
       }
 
       const touched = yield* store.touchSession(

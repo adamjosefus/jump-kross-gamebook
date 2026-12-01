@@ -37,13 +37,13 @@ const orDie = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<
  * alone would not slow down parallel guesses, so the count lives in the store.
  */
 const FREE_FAILURES = 3;
-const LOCK_BASE_MS = 2000;
-const LOCK_MAX_MS = 5 * 60 * 1000;
+const LOGIN_LOCKOUT_BASE_MS = 2000;
+const LOGIN_LOCKOUT_MAX_MS = 5 * 60 * 1000;
 
-const lockMs = (failures: number) =>
+const lockoutMs = (failures: number) =>
   failures < FREE_FAILURES
     ? 0
-    : Math.min(LOCK_BASE_MS * 2 ** (failures - FREE_FAILURES + 1), LOCK_MAX_MS);
+    : Math.min(LOGIN_LOCKOUT_BASE_MS * 2 ** (failures - FREE_FAILURES + 1), LOGIN_LOCKOUT_MAX_MS);
 
 /** The client's address, as the proxy in front of the function reports it. */
 const clientKey = (request: HttpServerRequest.HttpServerRequest) =>
@@ -181,7 +181,7 @@ const AdminHandlers = HttpApiBuilder.group(
         const lockedFor =
           previous === undefined
             ? 0
-            : previous.lastAt.getTime() + lockMs(previous.failures) - Date.now();
+            : previous.lastAt.getTime() + lockoutMs(previous.failures) - Date.now();
         if (lockedFor > 0) {
           yield* new Unauthorized({
             message: `Příliš mnoho pokusů. Zkuste to za ${Math.ceil(lockedFor / 1000)} s.`,

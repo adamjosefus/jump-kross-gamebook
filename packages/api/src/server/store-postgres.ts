@@ -226,6 +226,11 @@ export const makePostgresStore = (client: SqlClient) => {
               revision = revision + 1,
               finished_at = case when ${start.finished} then coalesce(finished_at, now()) else null end,
               started_at = null,
+              lock_session = null,
+              lock_seen_at = null,
+              lock_released_session = null,
+              lock_released_device = null,
+              lock_released_at = null,
               updated_at = now()
             where id = any(${list}::int[])`,
           sql`delete from session where team_id = any(${list}::int[])`,
@@ -263,7 +268,15 @@ export const makePostgresStore = (client: SqlClient) => {
     clearTiming: (id) =>
       query(() =>
         transaction([
-          sql`update team set started_at = null where id = ${id}`,
+          sql`
+            update team set
+              started_at = null,
+              lock_session = null,
+              lock_seen_at = null,
+              lock_released_session = null,
+              lock_released_device = null,
+              lock_released_at = null
+            where id = ${id}`,
           sql`delete from session where team_id = ${id}`,
         ]),
       ),
@@ -372,8 +385,22 @@ export const makePostgresStore = (client: SqlClient) => {
               lock_session = null,
               lock_seen_at = null,
               lock_released_session = ${sessionId},
-              lock_released_device = (select device_id from session where id = ${sessionId}),
+              lock_released_device = (
+                select own.device_id from session own
+                where own.id = ${sessionId} and exists (
+                  select 1 from session other
+                  where other.team_id = own.team_id
+                    and other.device_id is distinct from own.device_id
+                )
+              ),
               lock_released_at = now()
+            where lock_session = ${sessionId}`)),
+      ),
+    dropLock: (sessionId) =>
+      query(
+        async () =>
+          void (await run(sql`
+            update team set lock_session = null, lock_seen_at = null
             where lock_session = ${sessionId}`)),
       ),
     activeDevices: (since) =>

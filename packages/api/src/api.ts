@@ -141,7 +141,7 @@ export class NotFound extends Schema.TaggedError<NotFound>()(
 ) {}
 
 /** What a player reads on a device of a team that plays on another one, in the refused move too. */
-export const DEVICE_LOCKED_MESSAGE = 'Váš tým už hraje na jiném telefonu.';
+export const DEVICE_LOCKED_MESSAGE = 'Tento telefon teď za váš tým nehraje.';
 
 /** Another device of the team holds its lock: only that one plays, this one waits. */
 export class DeviceLocked extends Schema.TaggedError<DeviceLocked>()(

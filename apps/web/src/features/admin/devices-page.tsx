@@ -200,7 +200,7 @@ const deviceActions = (device: Device) => {
         ? 'Uvolnit zámek: hru převezme jiný telefon týmu'
         : 'Zařízení nedrží zámek týmu',
       label: `Uvolnit zámek zařízení ${label}`,
-      reason: 'Za tým teď hraje jiný telefon.',
+      reason: 'Zařízení nedrží zámek týmu.',
       disabled: !device.holdsLock,
       destructive: false,
     },

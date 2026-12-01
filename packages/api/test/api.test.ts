@@ -185,7 +185,7 @@ describe('api', () => {
       await tablet('POST', '/api/player/choose', { index: 1, expectedRevision: revision }),
     ).toMatchObject({
       status: 409,
-      body: { _tag: 'DeviceLocked', message: 'Váš tým už hraje na jiném telefonu.' },
+      body: { _tag: 'DeviceLocked', message: 'Tento telefon teď za váš tým nehraje.' },
     });
     const moved = await phone('POST', '/api/player/choose', {
       index: 1,
@@ -820,15 +820,32 @@ describe('devices from the admin', () => {
     await other('POST', '/api/player/logout');
     expect(await status(phone)).toBe('playing');
 
-    // A released device does not get round the release by logging in anew.
-    const held: readonly { readonly id: string; readonly holdsLock: boolean }[] = (
-      await admin('GET', '/api/admin/devices')
-    ).body.devices;
-    const phoneId = held.find((entry) => entry.holdsLock)!.id;
+    // A released device does not get round the release by logging in anew, as long as the team
+    // has another device to take over.
+    const third = device(fresh.handler);
+    expect((await third('POST', '/api/player/login', { code: lisky })).body.status).toBe('locked');
+    const held: readonly {
+      readonly id: string;
+      readonly teamId: number;
+      readonly holdsLock: boolean;
+    }[] = (await admin('GET', '/api/admin/devices')).body.devices;
+    const phoneId = held.find((entry) => entry.teamId === 2 && entry.holdsLock)!.id;
     await admin('POST', `/api/admin/devices/${phoneId}/release-lock`);
     expect((await phone('POST', '/api/player/login', { code: lisky })).body.status).toBe('locked');
-    const third = device(fresh.handler);
-    expect((await third('POST', '/api/player/login', { code: lisky })).body.status).toBe('playing');
+    expect(await status(third)).toBe('playing');
+
+    // A team's only device may log in anew after a release: there is nobody else to play.
+    const solo = device(fresh.handler);
+    await admin('POST', '/api/admin/teams/1/reset');
+    expect((await solo('POST', '/api/player/login', { code: vlci })).body.status).toBe('playing');
+    const soloId = (await admin('GET', '/api/admin/devices')).body.devices.find(
+      (entry: { readonly teamId: number; readonly holdsLock: boolean }) =>
+        entry.teamId === 1 && entry.holdsLock,
+    ).id;
+    await admin('POST', `/api/admin/devices/${soloId}/release-lock`);
+    expect(await status(solo)).toBe('locked');
+    expect((await solo('POST', '/api/player/login', { code: vlci })).body.status).toBe('playing');
+    await admin('POST', '/api/admin/teams/1/reset');
 
     // A login whose answer got lost, sent again with the same attempt, replaces its first
     // session instead of waiting for its lock.
@@ -1037,6 +1054,7 @@ describe('server failures', () => {
       createSession: fail,
       touchSession: fail,
       releaseLock: fail,
+      dropLock: fail,
       deleteSession: fail,
       activeDevices: fail,
       listSessions: fail,

@@ -17,12 +17,13 @@ export const NOT_STARTED_TEXT = `${GAME_NOT_STARTED_MESSAGE}\n\nAž hra začne, 
 export const CLOSED_TEXT = `${GAME_CLOSED_MESSAGE}\n\nAž bude hra pokračovat, sama se načte.`;
 
 /**
- * The waiting screen of a phone whose team plays on another one: only the phone holding the
- * team's lock plays, so two phones cannot make different moves at once. It names the team, so a
+ * The waiting screen of a phone that does not hold its team's lock: only the phone holding it
+ * plays, so two phones cannot make different moves at once. It does not say another phone plays,
+ * as none may (the organisers took the lock from the team's only phone). It names the team, so a
  * player who scanned another team's card by mistake sees it.
  */
 export const lockedText = (teamName: string) =>
-  `Tým ${teamName} už hraje na jiném telefonu.\n\nZa tým může hrát vždy jen jeden telefon, aby se vám tahy nepletly. Když ten druhý nebude mít hru otevřenou déle než 2\u00a0minuty, převezme ji telefon týmu, který se potom ozve jako první, třeba tento. Pokud to nejde, požádejte o\u00a0pomoc organizátory.`;
+  `Tento telefon teď za tým ${teamName} nehraje.\n\nZa tým může hrát vždy jen jeden telefon, aby se vám tahy nepletly. Když hrající telefon nebude mít hru otevřenou déle než 2\u00a0minuty, převezme ji telefon týmu, který se potom ozve jako první, třeba tento. Pokud to nejde, požádejte o\u00a0pomoc organizátory.`;
 
 /** When the phone last asked the server and when it asks again, in epoch milliseconds. */
 export type NextCheck = { readonly from: number; readonly at: number };
@@ -106,9 +107,10 @@ const minutesAndSeconds = (seconds: number) =>
 
 /**
  * The time left until the phone asks the server again, counted down every second. Once it is up
- * the request is on its way, and the text says so until the answer sets the next check.
+ * the request is on its way, and the text says so until the answer sets the next check. Offline
+ * the browser sends nothing, and the text says that instead.
  */
-const CheckCountdown = ({ at }: { readonly at: number }) => {
+const CheckCountdown = ({ at, offline }: { readonly at: number; readonly offline: boolean }) => {
   const [now, setNow] = React.useState(Date.now);
   React.useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -118,7 +120,11 @@ const CheckCountdown = ({ at }: { readonly at: number }) => {
   return (
     // Kept out of the screen's live region: a screen reader would read it out every second.
     <p className='font-sans text-sm text-muted-foreground tabular-nums'>
-      {left > 0 ? `Další kontrola za ${minutesAndSeconds(left)}` : 'Kontroluji…'}
+      {offline
+        ? 'Bez připojení k\u00a0internetu'
+        : left > 0
+          ? `Další kontrola za ${minutesAndSeconds(left)}`
+          : 'Kontroluji…'}
     </p>
   );
 };
@@ -136,6 +142,7 @@ export const WaitingScreen = ({
   aside,
   nextCheck,
   countdown = false,
+  offline = false,
   action,
 }: {
   /** Markdown, set like the story's text. */
@@ -148,6 +155,8 @@ export const WaitingScreen = ({
   readonly nextCheck?: NextCheck | undefined;
   /** Shows the time to the next check in words too, where the wait is long (a locked phone). */
   readonly countdown?: boolean;
+  /** The browser is offline and asks nothing; the countdown says so. */
+  readonly offline?: boolean;
   /** A button under the message, for what the player can do meanwhile. */
   readonly action?: React.ReactNode;
 }) => (
@@ -176,7 +185,9 @@ export const WaitingScreen = ({
           </div>
           <StoryText content={message} theme='default' instant />
         </div>
-        {countdown && nextCheck !== undefined && <CheckCountdown at={nextCheck.at} />}
+        {countdown && nextCheck !== undefined && (
+          <CheckCountdown at={nextCheck.at} offline={offline} />
+        )}
         {action}
       </div>
     </div>

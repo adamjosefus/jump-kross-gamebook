@@ -716,8 +716,8 @@ const MoveDialog = ({
               <p className='font-semibold'>Pozor, měníte živou hru!</p>
               <ul className='mt-1 list-disc pl-4'>
                 <li>
-                  Hrající telefon týmu změnu ukáže při svém dalším dotazu na server (asi do 40
-                  sekund), i uprostřed hraní.
+                  Hrající telefon týmu změnu ukáže při svém dalším dotazu na server (asi do
+                  40&nbsp;sekund), i&nbsp;uprostřed hraní.
                 </li>
                 <li>Špatný uzel nebo stav může tým zaseknout nebo mu pokazit postup.</li>
                 <li>Automaticky ji vrátit nejde.</li>

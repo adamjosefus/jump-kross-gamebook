@@ -21,7 +21,7 @@ const RESET_ALL = 'SMAZAT POSTUP';
 
 /**
  * Puts one team, or every team, back on the start with the initial state. The progress is lost
- * on every device of the team at once, so the admin has to type the team's name (or „SMAZAT POSTUP“)
+ * for every device of the team, so the admin has to type the team's name (or „SMAZAT POSTUP“)
  * to confirm.
  */
 export const ResetDialog = ({
@@ -79,8 +79,8 @@ export const ResetDialog = ({
             {team === undefined
               ? 'Všechny týmy přijdou o celý postup a začnou znovu od startu s výchozím stavem. Hra se vrátí do stavu Nespuštěná a všechny telefony se odhlásí; přihlásí se zase, až hru spustíte.'
               : 'Tým přijde o celý postup a začne znovu od startu s výchozím stavem. Jeho telefony se odhlásí a čas týmu začne běžet znovu od jeho dalšího přihlášení.'}{' '}
-            Telefony to ukážou při svém dalším dotazu na server (asi do minuty a čtvrt) a nejde to
-            vrátit.
+            Telefony to ukážou při svém dalším dotazu na server (asi do minuty a&nbsp;čtvrt)
+            a&nbsp;nejde to vrátit.
           </DialogDescription>
         </DialogHeader>
         <form

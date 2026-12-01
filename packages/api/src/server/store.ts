@@ -51,6 +51,13 @@ export interface SessionRow {
 }
 
 /**
+ * How long a team's lock outlives the last request of the device holding it. The device asks
+ * every 30 s while the game is open in it, so the lock survives a few lost polls; a device that
+ * closed the game, went dark or died lets the team's next device take over after this time.
+ */
+export const LOCK_LEASE_MS = 2 * 60 * 1000;
+
+/**
  * The holder of a team's lock renews it at most this often; both stores use it. The holder asks
  * every 24–36 s, so in practice it renews on each poll; the lease leaves room for lost ones.
  */
@@ -133,8 +140,8 @@ export interface StoreShape {
 
   /**
    * A new game for these teams in one go: rows created where missing, every team moved to `start`
-   * wherever it is, the first login and the devices' sessions forgotten, the game itself no
-   * longer started and its finished pauses forgotten. Returns the rows as they are then.
+   * wherever it is, the first login, the devices' sessions and the teams' locks forgotten, the
+   * game itself no longer started and its finished pauses forgotten. Returns the rows as they are then.
    */
   readonly resetTeams: (
     ids: readonly number[],
@@ -186,11 +193,18 @@ export interface StoreShape {
   ) => Effect.Effect<TouchedSession | undefined, StoreError>;
   readonly deleteSession: (id: string) => Effect.Effect<void, StoreError>;
   /**
-   * The session lets go of its team's lock, if it holds it. Neither it nor another session of the
-   * same device can take it again for `lockLeaseMs` (a device logging in anew would otherwise get
-   * round it): another device of the team takes it, the next one to ask.
+   * The session lets go of its team's lock, if it holds it, and cannot take it again for
+   * `lockLeaseMs`: another device of the team takes it, the next one to ask. When the team has
+   * another device, no other session of the released one takes it either (logging in anew would
+   * otherwise get round the release); a team's only device may, so that releasing a session left
+   * behind by a lost login does not lock out the phone itself.
    */
   readonly releaseLock: (sessionId: string) => Effect.Effect<void, StoreError>;
+  /**
+   * The session lets go of its team's lock, if it holds it, and may take it again at once: the
+   * device moved on to another team, but stays logged in here until that login's answer arrives.
+   */
+  readonly dropLock: (sessionId: string) => Effect.Effect<void, StoreError>;
   /** Devices seen since `since`, per team. */
   readonly activeDevices: (since: Date) => Effect.Effect<ReadonlyMap<number, number>, StoreError>;
   /**

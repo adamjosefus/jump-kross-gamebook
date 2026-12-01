@@ -30,7 +30,7 @@ const INTRO_KEY = ['player', 'intro'] as const;
 
 /**
  * How often a phone asks the server: it stops a team soon after the organizers pause the game and
- * renews the device's lock (see `LOCKED_POLL_MS`). The game runs on Vercel's free plan for dozens
+ * renews the device's lock, which the server keeps for `LOCK_LEASE_MS` after its last request. The game runs on Vercel's free plan for dozens
  * of phones over a whole day, so not more often. Every interval is jittered, so the phones of all
  * teams do not ask the server at the same moment.
  */
@@ -49,7 +49,7 @@ const refetchInterval = (view: PlayerView | null | undefined) =>
       ? LOCKED_POLL_MS
       : PLAYER_POLL_MS;
 
-/** After a failed request (no signal in the field) the next try comes soon, whatever the node. */
+/** After a failed request (no signal in the field) the next try comes soon. */
 const RETRY_MS = 10_000;
 
 type PollState<T> = {
@@ -136,6 +136,11 @@ export const PlayerPage = () => {
         : next,
   });
   const view = state.data;
+  // The scanner of a locked phone belongs to that wait: once the phone plays, or the game is
+  // paused, it is closed, so a later lock opens on the explanation again.
+  if (lockedScan && view?.status !== 'locked') {
+    setLockedScan(false);
+  }
 
   // A new deploy reaches a phone that kept the game open when the team moves on, or when the
   // player comes back to the game: moments that do not interrupt reading. The segment is in the
@@ -289,8 +294,15 @@ export const PlayerPage = () => {
 
   // A locked phone plays no moves: only another team's login code means something to it.
   const onLockedCode = (code: string): ScanOutcome | Promise<ScanOutcome> => {
-    if (parseQr(code)?.kind !== 'T') {
+    const parsed = parseQr(code);
+    if (parsed?.kind !== 'T') {
       playerToast.error('Naskenujte přihlašovací kód týmu.');
+      return 'rejected';
+    }
+
+    // The story's „Už hrajete za tým…“ would be wrong here: the phone is logged in, but waits.
+    if (view != null && parsed.id === view.team.id) {
+      playerToast.info(`K\u00a0týmu ${view.team.name} už je tento telefon přihlášený.`);
       return 'rejected';
     }
 
@@ -382,6 +394,7 @@ export const PlayerPage = () => {
           aside={aside}
           nextCheck={nextCheck(state, statePoll(state))}
           countdown
+          offline={state.fetchStatus === 'paused'}
           action={
             <ActionButton
               iconSide='start'

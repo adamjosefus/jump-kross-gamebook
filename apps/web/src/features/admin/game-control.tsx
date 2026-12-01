@@ -190,8 +190,8 @@ export const GameControl = ({
             <AlertDialogTitle>{pause ? 'Pozastavit hru?' : 'Pokračovat ve hře?'}</AlertDialogTitle>
             <AlertDialogDescription>
               {pause
-                ? 'Všechny týmy na cestě přestanou hrát: telefony při svém dalším dotazu na server (asi do 40 sekund) ukážou, že je hra pozastavená, a nové se nepřihlásí. Týmy, které už došly do cíle, zůstanou u svého konce. Postup týmů zůstane a po pokračování navážou, kde skončily.'
-                : 'Týmy mohou pokračovat, jakmile se jejich telefony znovu zeptají serveru (asi do 40 sekund), a nové telefony se mohou přihlásit.'}
+                ? 'Všechny týmy na cestě přestanou hrát: telefony při svém dalším dotazu na server (asi do 40\u00a0sekund) ukážou, že je hra pozastavená, a\u00a0nové se nepřihlásí. Týmy, které už došly do cíle, zůstanou u\u00a0svého konce. Postup týmů zůstane a\u00a0po pokračování navážou, kde skončily.'
+                : 'Týmy mohou pokračovat, jakmile se jejich telefony znovu zeptají serveru (asi do 40\u00a0sekund), a\u00a0nové telefony se mohou přihlásit.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
