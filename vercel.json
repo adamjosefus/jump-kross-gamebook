@@ -3,5 +3,8 @@
   "framework": null,
   "installCommand": "corepack enable && pnpm install --frozen-lockfile",
   "buildCommand": "pnpm build:vercel",
-  "outputDirectory": ".vercel/output"
+  "outputDirectory": ".vercel/output",
+  "git": {
+    "deploymentEnabled": false
+  }
 }

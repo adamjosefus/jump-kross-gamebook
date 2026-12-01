@@ -1,4 +1,4 @@
-# JUMP Kross is a game only for logged-in teams.
+# JUMP Kross is a game for its teams and organizers, not for search results.
 # Search engines and AI agents have no business here: index and collect nothing.
 
 # AI crawlers and agents by name, for those that read only their own section.
