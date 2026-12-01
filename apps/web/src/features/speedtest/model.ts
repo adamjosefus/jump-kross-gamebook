@@ -139,7 +139,7 @@ export const toCsv = (samples: readonly Sample[]): string =>
  * The samples as GeoJSON: a point per sample that has a position (GeoJSON puts longitude first),
  * the measurement in its properties. Samples without a position are kept apart, not lost.
  */
-export const toJson = (session: Session | undefined, samples: readonly Sample[]): string => {
+export const toGeoJson = (session: Session | undefined, samples: readonly Sample[]): string => {
   const properties = (sample: Sample) => {
     const { position, sessionId: _sessionId, ...rest } = sample;
     return { ...rest, accuracyM: position?.accuracyM, positionAgeMs: position?.ageMs };

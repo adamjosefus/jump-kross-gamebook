@@ -10,6 +10,7 @@ import {
   IconRefresh,
   IconShieldLock,
   IconWifiOff,
+  IconX,
 } from '@tabler/icons-react';
 import * as React from 'react';
 import { toast } from 'sonner';
@@ -32,6 +33,7 @@ import { saveBlob } from '@/features/admin/download';
 import { cn } from '@/lib/utils';
 
 import { onWifi, type State } from './controller';
+import type { Fix } from './location';
 import {
   exportFileName,
   formatMbps,
@@ -42,7 +44,7 @@ import {
   type Session,
   summary,
   toCsv,
-  toJson,
+  toGeoJson,
 } from './model';
 import { screenLock } from './screen-lock';
 import { TrackView } from './track-view';
@@ -73,6 +75,8 @@ export interface SpeedtestActions {
   readonly resume: () => void;
   readonly stop: () => Promise<void> | void;
   readonly reset: () => Promise<void> | void;
+  /** Gives up waiting for the location; what the phone kept stays. */
+  readonly cancel: () => Promise<void> | void;
 }
 
 /** The page without the controller: what it shows comes only from the props (and Storybook). */
@@ -121,7 +125,14 @@ export const SpeedtestView = ({
       )}
 
       {speedtest.phase === 'starting' && (
-        <Waiting label='Čekám na polohu. Pokud se telefon ptá, povolte ji.' />
+        <>
+          <Waiting label='Čekám na polohu. Pokud se telefon ptá, povolte ji.' />
+          {/* iOS may leave the location prompt hanging; this is the way out without a reload. */}
+          <Button variant='outline' size='lg' onClick={() => void actions.cancel()}>
+            <IconX />
+            Zrušit
+          </Button>
+        </>
       )}
 
       {speedtest.phase === 'running' && (
@@ -135,7 +146,7 @@ export const SpeedtestView = ({
               <Live
                 samples={speedtest.samples}
                 measuring={speedtest.measuring}
-                accuracyM={speedtest.fix?.accuracyM}
+                fix={speedtest.fix}
                 screenKeptOn={screenKeptOn}
                 storageFailed={speedtest.storageFailed}
               />
@@ -410,22 +421,24 @@ const SmallStat = ({
 const Live = ({
   samples,
   measuring,
-  accuracyM,
+  fix,
   screenKeptOn,
   storageFailed,
 }: {
   readonly samples: readonly Sample[];
   readonly measuring: boolean;
-  readonly accuracyM: number | undefined;
+  /** Only a fresh fix (`MAX_FIX_AGE_MS`); without one the GPS has no signal. */
+  readonly fix: Fix | undefined;
   readonly screenKeptOn: boolean;
   readonly storageFailed: boolean;
 }) => {
   const last = samples.at(-1);
   return (
     <>
-      <div className='flex items-center justify-between gap-3'>
+      {/* With a long speed or „bez signálu“, the stats wrap below the number instead of covering it. */}
+      <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1'>
         {/* A steady number; the spinner beside it only fades, so nothing jumps or blinks. */}
-        <div className='flex min-w-0 items-center gap-2'>
+        <div className='flex items-center gap-2'>
           <span
             className={cn(
               'text-2xl leading-tight font-semibold tabular-nums',
@@ -446,12 +459,20 @@ const Live = ({
             )}
           />
         </div>
-        <div className='flex gap-3'>
+        <div className='ml-auto flex gap-3'>
           <SmallStat label='Měření' value={samples.length} />
           <SmallStat label='Medián' value={formatMbps(summary(samples).medianMbps)} />
           <SmallStat
+            label='Odezva'
+            value={last?.ttfbMs === undefined ? '–' : `${Math.round(last.ttfbMs)}${NBSP}ms`}
+          />
+          <SmallStat
             label='GPS'
-            value={accuracyM === undefined ? '–' : `±${NBSP}${Math.round(accuracyM)}${NBSP}m`}
+            value={
+              fix === undefined
+                ? `bez${NBSP}signálu`
+                : `±${NBSP}${Math.round(fix.accuracyM)}${NBSP}m`
+            }
           />
         </div>
       </div>
@@ -490,8 +511,8 @@ const ExportButtons = ({
   readonly samples: readonly Sample[];
 }) => {
   const empty = samples.length === 0;
-  const download = (extension: 'csv' | 'json') => {
-    const text = extension === 'csv' ? toCsv(samples) : toJson(session, samples);
+  const download = (extension: 'csv' | 'geojson') => {
+    const text = extension === 'csv' ? toCsv(samples) : toGeoJson(session, samples);
     const type = extension === 'csv' ? 'text/csv' : 'application/geo+json';
     saveBlob(
       new Blob([text], { type: `${type};charset=utf-8` }),
@@ -523,9 +544,9 @@ const ExportButtons = ({
         <IconDownload />
         Stáhnout CSV
       </Button>
-      <Button variant='outline' disabled={empty} onClick={() => download('json')}>
+      <Button variant='outline' disabled={empty} onClick={() => download('geojson')}>
         <IconDownload />
-        Stáhnout JSON
+        Stáhnout GeoJSON
       </Button>
       <Button variant='outline' disabled={empty} onClick={copy}>
         <IconCopy />

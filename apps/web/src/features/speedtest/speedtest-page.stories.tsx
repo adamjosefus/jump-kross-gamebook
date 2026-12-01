@@ -42,7 +42,7 @@ const meta = {
   argTypes: { headingDeg: { control: { type: 'range', min: 0, max: 359, step: 1 } } },
   args: {
     state: base,
-    actions: { start: fn(), resume: fn(), stop: fn(), reset: fn() },
+    actions: { start: fn(), resume: fn(), stop: fn(), reset: fn(), cancel: fn() },
     wifi: false,
     screenKeptOn: true,
   },
@@ -149,6 +149,7 @@ const Simulation = ({
         session: { ...session, status: 'stopped' },
       })),
     reset: () => setState(base),
+    cancel: () => setState(base),
   };
 
   return (

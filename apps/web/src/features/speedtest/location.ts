@@ -63,6 +63,8 @@ export const BrowserLocation = Layer.succeed(Location, {
         return yield* new LocationDenied({ reason: 'unsupported' });
       }
 
+      // `acquireRelease` runs the acquisition uninterruptibly; the wait for the first answer must
+      // stay interruptible, or „Zrušit“ would hang as long as the browser leaves the prompt open.
       yield* Effect.acquireRelease(
         Effect.callback<number, LocationDenied>((resume) => {
           let settled = false;
@@ -91,7 +93,7 @@ export const BrowserLocation = Layer.succeed(Location, {
           );
           // Interrupted while waiting for the first answer: the watch goes with it.
           return Effect.sync(() => navigator.geolocation.clearWatch(id));
-        }),
+        }).pipe(Effect.interruptible),
         (id) => Effect.sync(() => navigator.geolocation.clearWatch(id)),
       );
 

@@ -10,7 +10,7 @@ import {
   type Sample,
   summary,
   toCsv,
-  toJson,
+  toGeoJson,
   transferMbps,
 } from '@/features/speedtest/model';
 import {
@@ -113,9 +113,9 @@ describe('toCsv', () => {
   });
 });
 
-describe('toJson', () => {
+describe('toGeoJson', () => {
   it('is GeoJSON with longitude first and keeps samples without a position apart', () => {
-    const json = JSON.parse(toJson(undefined, [sample(0), sample(1, { position: null })]));
+    const json = JSON.parse(toGeoJson(undefined, [sample(0), sample(1, { position: null })]));
     expect(json.type).toBe('FeatureCollection');
     expect(json.features).toHaveLength(1);
     expect(json.features[0].geometry.coordinates).toEqual([14, 50]);
@@ -128,6 +128,9 @@ describe('exportFileName', () => {
   it('names the file by local date and time', () => {
     expect(exportFileName(new Date(2026, 11, 1, 9, 5), 'csv')).toBe(
       'speedtest-2026-12-01-0905.csv',
+    );
+    expect(exportFileName(new Date(2026, 11, 1, 9, 5), 'geojson')).toBe(
+      'speedtest-2026-12-01-0905.geojson',
     );
   });
 });
