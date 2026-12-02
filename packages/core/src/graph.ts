@@ -1,13 +1,16 @@
+import { nodeType, sampleTeam, segmentsOf, startNode } from './engine.ts';
 import {
-  availableChoices,
-  availableScans,
-  mergeState,
-  nodeType,
-  sampleTeam,
-  segmentsOf,
-  startNode,
-  stateKey,
-} from './engine.ts';
+  attempt,
+  exploreTeams,
+  MAX_VISITS,
+  multipleStartsProblem,
+  NO_START_PROBLEM,
+  offeredTo,
+  playingTeams,
+  truncatedProblem,
+  unreachableProblem,
+  type Offered,
+} from './explore.ts';
 import {
   choiceName,
   type AnyNode,
@@ -65,6 +68,11 @@ export interface GameGraph {
   readonly order: readonly string[];
   /** The node every team starts at; the previews are computed from it. */
   readonly start?: string;
+  /**
+   * Set when some team's exploration hit its limit of (node, state) pairs: nodes, edges and
+   * previews beyond it are missing, so a node that is not `reached` may still be reachable.
+   */
+  readonly truncated?: boolean;
   readonly nodes: Readonly<Record<string, GraphNode>>;
   /** In definition order, with whether their time counts towards the result. */
   readonly chapters: readonly Chapter[];
@@ -75,7 +83,6 @@ interface Edge {
   readonly label: string;
   readonly code: number | undefined;
   readonly goto: string;
-  readonly nextState?: (state: State) => Partial<State>;
 }
 
 /** QR edges are labelled with the code's name, the team never sees a label for them. */
@@ -99,39 +106,22 @@ const transitionsOf = (story: Story, node: AnyNode): readonly Edge[] => [
   ),
 ];
 
-/** Upper bound on explored (node, state) pairs; stories with counters could otherwise explode. */
-const MAX_VISITS = 10_000;
-
 /**
- * Edges a `choices` or `scans` function gives in `state`, for every team, each with its position
- * in the list; none when it throws, the validation reports that.
+ * Edges of a node's `choices` or `scans` functions among what it offers, each with its position in
+ * its list; fixed lists are drawn by `transitionsOf`.
  */
-const edgesFromFunction = (
+const functionEdges = (
   story: Story,
   node: AnyNode,
-  state: State,
-  teams: readonly Team[],
-): readonly { readonly edge: Edge; readonly index: number }[] =>
-  teams.flatMap((team) => {
-    try {
-      return [
-        ...(typeof node.choices === 'function'
-          ? availableChoices(node, state, team).map(({ choice, index }) => ({
-              edge: choiceEdge(choice),
-              index,
-            }))
-          : []),
-        ...(typeof node.scans === 'function'
-          ? availableScans(node, state, team).map(({ scan, index }) => ({
-              edge: scanEdge(story, scan),
-              index,
-            }))
-          : []),
-      ];
-    } catch {
-      return [];
-    }
-  });
+  { choices, scans }: Offered,
+): readonly { readonly edge: Edge; readonly index: number }[] => [
+  ...(typeof node.choices === 'function'
+    ? choices.map((choice, index) => ({ edge: choiceEdge(choice), index }))
+    : []),
+  ...(typeof node.scans === 'function'
+    ? scans.map((scan, index) => ({ edge: scanEdge(story, scan), index }))
+    : []),
+];
 
 /**
  * One edge per kind, position, code and target, so a label with the team's name draws one edge but
@@ -145,75 +135,69 @@ const edgeKey = (edge: Edge, index: number) =>
     edge.goto,
   ]);
 
+/**
+ * Keys of the edges a node's functions offer to any team in `state`; a function that throws offers
+ * none, the validation reports that.
+ */
+const offeredEdgeKeys = (
+  story: Story,
+  node: AnyNode,
+  state: State,
+  teams: readonly Team[],
+): ReadonlySet<string> =>
+  new Set(
+    teams.flatMap((team) => {
+      const offered = attempt(() => offeredTo(node, state, team));
+      return offered.ok
+        ? functionEdges(story, node, offered.value).map(({ edge, index }) => edgeKey(edge, index))
+        : [];
+    }),
+  );
+
 interface Exploration {
-  /** State on arrival at every reachable node, along the shortest path. */
+  /** State on arrival at every reachable node, from the first pair of any team that reaches it. */
   readonly states: ReadonlyMap<string, State>;
   /** Edges of `choices` and `scans` functions per node, over all states and teams, by `edgeKey`. */
   readonly edges: ReadonlyMap<string, ReadonlyMap<string, Edge>>;
+  /** Some team's exploration hit `MAX_VISITS`, so the graph may miss nodes and edges. */
+  readonly truncated: boolean;
 }
 
 /**
- * Walks the (node, state) pairs reachable from `start`, because what a `choices` or `scans`
- * function gives can depend on the state.
+ * The union of what the teams reach, each on its own, because what a `choices` or `scans` function
+ * gives can depend on the state and the team. The teams' pairs are taken in turns, each team's
+ * breadth first, so states and edges come roughly in the order of their distance from the start.
  */
-const explore = (story: Story, start: string, teams: readonly Team[]): Exploration => {
-  const initial = story.nodes[start]?.initialState;
-  if (initial === undefined) {
-    return { states: new Map(), edges: new Map() };
-  }
-
-  // Breadth-first search: the maps, the set and the queue are filled in place, an immutable version
-  // would copy them on every step.
-  const states = new Map([[start, initial]]);
+const explore = (story: Story, start: string): Exploration => {
+  const explored = exploreTeams(story, start, MAX_VISITS);
+  // The maps are filled in place, an immutable version would copy them on every pair.
+  const states = new Map<string, State>();
   const edges = new Map<string, Map<string, Edge>>();
-  const queue = [{ node: start, state: initial }];
-  const seen = new Set([JSON.stringify([start, stateKey(initial)])]);
-  // for...of reads the array's length on every step, so pairs pushed while iterating are visited too.
-  for (const [visited, { node: id, state }] of queue.entries()) {
-    if (visited >= MAX_VISITS) {
-      break;
+  const longest = Math.max(0, ...explored.map(({ played }) => played.length));
+  const inTurns = Array.from({ length: longest }, (_unused, position) =>
+    explored.flatMap(({ played }) => played.slice(position, position + 1)),
+  ).flat();
+  for (const { node: id, state, offered } of inTurns) {
+    if (!states.has(id)) {
+      states.set(id, state);
     }
 
-    const node = story.nodes[id]!;
-    const fromFunction = edgesFromFunction(story, node, state, teams);
-    for (const { edge, index } of fromFunction) {
-      const known = edges.get(id) ?? new Map<string, Edge>();
+    if (!offered.ok) {
+      continue;
+    }
+
+    const known = edges.get(id) ?? new Map<string, Edge>();
+    for (const { edge, index } of functionEdges(story, story.nodes[id]!, offered.value)) {
       const key = edgeKey(edge, index);
       if (!known.has(key)) {
         known.set(key, edge);
       }
-
-      edges.set(id, known);
     }
 
-    const transitions = [...transitionsOf(story, node), ...fromFunction.map(({ edge }) => edge)];
-    for (const { goto, nextState } of transitions) {
-      if (!Object.hasOwn(story.nodes, goto)) {
-        continue;
-      }
-
-      let next: State;
-      try {
-        next = mergeState(state, nextState?.(state));
-      } catch {
-        continue;
-      }
-
-      if (!states.has(goto)) {
-        states.set(goto, next);
-      }
-
-      const key = JSON.stringify([goto, stateKey(next)]);
-      if (seen.has(key)) {
-        continue;
-      }
-
-      seen.add(key);
-      queue.push({ node: goto, state: next });
-    }
+    edges.set(id, known);
   }
 
-  return { states, edges };
+  return { states, edges, truncated: explored.some(({ truncated }) => truncated) };
 };
 
 const previewOf = (
@@ -239,23 +223,26 @@ const previewOf = (
 /** Graph with previews computed from the start. */
 export const toGraph = (story: Story): GameGraph => {
   const from = startNode(story);
-  const teams = story.teams.length === 0 ? [sampleTeam(story)] : story.teams;
-  const explored =
+  const teams = playingTeams(story);
+  const explored: Exploration =
     from === undefined
-      ? { states: new Map<string, State>(), edges: new Map<string, never>() }
-      : explore(story, from, teams);
+      ? { states: new Map(), edges: new Map(), truncated: false }
+      : explore(story, from);
   const { states } = explored;
   return {
     introNode: story.introNode,
     outroNode: story.outroNode,
     order: story.order,
     ...(from === undefined ? {} : { start: from }),
+    ...(explored.truncated ? { truncated: true } : {}),
     chapters: story.chapters,
     nodes: Object.fromEntries(
       story.order.map((id) => {
         const node = story.nodes[id]!;
         const state = states.get(id);
         const preview = previewOf(node, state, sampleTeam(story));
+        const offered =
+          state === undefined ? undefined : offeredEdgeKeys(story, node, state, teams);
         const graphNode: GraphNode = {
           id,
           type: nodeType(story, id),
@@ -268,13 +255,7 @@ export const toGraph = (story: Story): GameGraph => {
             ...transitionsOf(story, node).map((edge) => graphChoice(edge, false)),
             ...[...(explored.edges.get(id) ?? [])].map(([key, edge]) => ({
               ...graphChoice(edge, true),
-              ...(state === undefined
-                ? {}
-                : {
-                    available: edgesFromFunction(story, node, state, teams).some(
-                      (offered) => edgeKey(offered.edge, offered.index) === key,
-                    ),
-                  }),
+              ...(offered === undefined ? {} : { available: offered.has(key) }),
             })),
           ],
         };
@@ -291,40 +272,26 @@ const graphChoice = (edge: Edge, conditional: boolean): GraphChoice => ({
   conditional,
 });
 
-/** Structural mistakes the type checker cannot see. */
+/**
+ * Structural mistakes the type checker cannot see. When the exploration was cut short, a node it
+ * did not reach may still be reachable, so unreachable nodes are not reported then.
+ */
 export const graphProblems = (graph: GameGraph): readonly string[] => {
   const starts = graph.order.filter((id) => graph.nodes[id]!.type === 'start');
   if (starts.length === 0) {
-    return ['Příběh nemá start (uzel s initialState).'];
-  }
-
-  // Breadth-first search: the set and the queue are filled in place, an immutable version would
-  // copy both on every step.
-  const reached = new Set(starts);
-  const queue = [...starts];
-  // for...of reads the array's length on every step, so ids pushed while iterating are visited too.
-  for (const id of queue) {
-    for (const { target } of graph.nodes[id]?.choices ?? []) {
-      if (reached.has(target)) {
-        continue;
-      }
-
-      reached.add(target);
-      queue.push(target);
-    }
+    return [NO_START_PROBLEM];
   }
 
   return [
-    ...(starts.length > 1
-      ? [`Příběh má víc startů (${starts.join(', ')}), smí mít jen jeden.`]
-      : []),
+    ...(starts.length > 1 ? [multipleStartsProblem(starts)] : []),
+    ...(graph.truncated === true ? [truncatedProblem(MAX_VISITS)] : []),
     ...graph.order.flatMap((id) =>
       graph.nodes[id]!.choices.flatMap(({ target }) =>
         Object.hasOwn(graph.nodes, target) ? [] : [`Uzel ${id} vede na neexistující ${target}.`],
       ),
     ),
-    ...graph.order.flatMap((id) =>
-      reached.has(id) || id === graph.introNode ? [] : [`Uzel ${id} je nedosažitelný ze startu.`],
-    ),
+    ...(graph.truncated === true
+      ? []
+      : graph.order.flatMap((id) => (graph.nodes[id]!.reached ? [] : [unreachableProblem(id)]))),
   ];
 };

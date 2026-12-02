@@ -1,17 +1,27 @@
 import {
-  availableChoices,
-  availableScans,
-  choicesOf,
   EmptyActionsError,
   introSegments,
-  mergeState,
+  nodeOf,
   sampleTeam,
-  scansOf,
   segmentsOf,
   stateKey,
   unsoundStateKeys,
   type RenderedSegment,
 } from './engine.ts';
+import {
+  attempt,
+  exploreTeams,
+  MAX_VISITS,
+  multipleStartsProblem,
+  NO_START_PROBLEM,
+  truncatedProblem,
+  unreachableProblem,
+  visitKey,
+  type Move,
+  type PlayedVisit,
+  type TeamExploration,
+  type Visit,
+} from './explore.ts';
 import { isQrId, MAX_QR_ID } from './qr.ts';
 import {
   choiceName,
@@ -25,30 +35,12 @@ import {
 import type { State } from './types.ts';
 
 export interface ValidateOptions {
-  /** Upper bound on explored (node, state) pairs; stories with counters could otherwise explode. */
+  /**
+   * Upper bound on explored (node, state) pairs per team; stories with counters could otherwise
+   * explode.
+   */
   readonly maxStates?: number;
 }
-
-/** A team at a node with a state: one explored pair. */
-interface Visit {
-  readonly node: string;
-  readonly state: State;
-}
-
-type Attempt<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: unknown };
-
-/** Runs story code, which may throw, and keeps the error instead of propagating it. */
-const attempt = <T>(compute: () => T): Attempt<T> => {
-  try {
-    return { ok: true, value: compute() };
-  } catch (error) {
-    return { ok: false, error };
-  }
-};
-
-const visitKey = ({ node, state }: Visit) => JSON.stringify([node, stateKey(state)]);
 
 const stateProblem = (where: string, state: State): readonly string[] => {
   const keys = unsoundStateKeys(state);
@@ -65,13 +57,25 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 const problemIf = (condition: boolean, problem: string): readonly string[] =>
   condition ? [problem] : [];
 
-/**
- * One whole `<svg>` element, closed or self-closing; a mistake here would otherwise show only as a
- * missing picture.
- */
-const SVG_ELEMENT = /^\s*<svg(?:[\s>][\s\S]*<\/svg>|(?:\s[^>]*)?\/>)\s*$/;
+/** A self-closing `<svg/>` element. */
+const SVG_SELF_CLOSING = /^<svg(?:\s[^>]*)?\/>$/;
 
-const hasBadSvg = ({ svg }: RenderedSegment) => svg !== undefined && !SVG_ELEMENT.test(svg);
+/**
+ * One whole `<svg>` element, closed or self-closing, and nothing beside it: no second `<svg` and no
+ * `</svg>` before the last one. A mistake here would otherwise show only as a missing picture.
+ */
+const isSvgElement = (svg: string) => {
+  const source = svg.trim();
+  return (
+    SVG_SELF_CLOSING.test(source) ||
+    (/^<svg[\s>]/.test(source) &&
+      source.endsWith('</svg>') &&
+      source.lastIndexOf('<svg') === 0 &&
+      source.indexOf('</svg>') === source.length - '</svg>'.length)
+  );
+};
+
+const hasBadSvg = ({ svg }: RenderedSegment) => svg !== undefined && !isSvgElement(svg);
 /** A picture is enough for a segment, it does not need text too. */
 const isEmptySegment = ({ content, svg }: RenderedSegment) =>
   content.trim() === '' && svg === undefined;
@@ -79,10 +83,14 @@ const isEmptySegment = ({ content, svg }: RenderedSegment) =>
 /** The intro has no team and no state and leads on by the login, not by choices. */
 const introProblems = (story: Story): readonly string[] => {
   const id = story.introNode;
-  const intro = story.nodes[id];
+  const intro = nodeOf(story, id);
   if (intro === undefined) {
     return [`Příběh nemá uzel úvodu ${id}.`];
   }
+
+  // Story code: a text written for the team, or the segments, may throw.
+  const messages = attempt(() => loginMessages(story, sampleTeam(story)));
+  const segments = attempt(() => introSegments(story));
 
   return [
     ...problemIf(id === story.outroNode, `Úvod a konec je tentýž uzel ${id}.`),
@@ -97,20 +105,24 @@ const introProblems = (story: Story): readonly string[] => {
     ),
     ...problemIf(intro.scanTitle?.trim() === '', 'Úvod má prázdný titulek skeneru.'),
     ...problemIf(intro.scanText?.trim() === '', 'Úvod má prázdný text skeneru.'),
-    ...Object.entries(loginMessages(story, sampleTeam(story))).flatMap(([key, text]) =>
-      problemIf(text.trim() === '', `Úvod má prázdný text přihlášení ${key}.`),
-    ),
-    ...introSegments(story).flatMap((segment, index) => [
-      ...problemIf(isEmptySegment(segment), `Úvod má prázdný segment č. ${index + 1}.`),
-      ...problemIf(hasBadSvg(segment), `Úvod má neplatné svg v segmentu č. ${index + 1}.`),
-    ]),
+    ...(messages.ok
+      ? Object.entries(messages.value).flatMap(([key, text]) =>
+          problemIf(text.trim() === '', `Úvod má prázdný text přihlášení ${key}.`),
+        )
+      : [`Texty přihlášení v úvodu spadly: ${message(messages.error)}`]),
+    ...(segments.ok
+      ? segments.value.flatMap((segment, index) => [
+          ...problemIf(isEmptySegment(segment), `Úvod má prázdný segment č. ${index + 1}.`),
+          ...problemIf(hasBadSvg(segment), `Úvod má neplatné svg v segmentu č. ${index + 1}.`),
+        ])
+      : [`Obsah úvodu spadl: ${message(segments.error)}`]),
   ];
 };
 
 /** The outro ends the game, so nothing leads on from it. */
 const outroProblems = (story: Story): readonly string[] => {
   const id = story.outroNode;
-  const outro = story.nodes[id];
+  const outro = nodeOf(story, id);
   if (outro === undefined) {
     return [`Příběh nemá uzel konce ${id}.`];
   }
@@ -157,8 +169,15 @@ const teamProblems = (story: Story): readonly string[] => [
   ]),
 ];
 
-/** `offered` are the codes `scans` functions gave while the story was played. */
-const codeProblems = (story: Story, offered: ReadonlySet<number>): readonly string[] => {
+/**
+ * `offered` are the codes `scans` functions gave while the story was played; unless the play was
+ * `complete`, a code it did not see may still be used, so unused codes are not reported then.
+ */
+const codeProblems = (
+  story: Story,
+  offered: ReadonlySet<number>,
+  complete: boolean,
+): readonly string[] => {
   const scanned = new Set([
     ...story.order.flatMap((id) => fixedScans(story.nodes[id]!)).map((scan) => scan.code),
     ...offered,
@@ -173,7 +192,7 @@ const codeProblems = (story: Story, offered: ReadonlySet<number>): readonly stri
       ),
     ]),
     ...story.codes.flatMap(({ id, name }) =>
-      problemIf(!scanned.has(id), `Kód ${id} („${name}“) nepoužívá žádná QR volba.`),
+      problemIf(complete && !scanned.has(id), `Kód ${id} („${name}“) nepoužívá žádná QR volba.`),
     ),
   ];
 };
@@ -286,136 +305,125 @@ const nodeProblems = (
   ...(typeof node.choices === 'function' ? [] : choiceProblems(story, id, node.choices ?? [])),
 ];
 
-/** Buttons and QR choices offered in `state`, with a name for messages. */
-const offeredAt = (node: AnyNode, state: State, team: Team) => [
-  ...availableChoices(node, state, team).map(({ choice }) => ({
-    transition: choice,
-    name: `volby „${choiceName(choice)}“`,
-  })),
-  ...availableScans(node, state, team).map(({ scan }) => ({
-    transition: scan,
-    name: `QR volby kódu ${scan.code}`,
-  })),
-];
-
-interface Step {
-  readonly problems: readonly string[];
-  /** The codes of the QR choices offered here. */
-  readonly scanned: readonly number[];
-  /** Where the offered choices lead. */
-  readonly next: readonly Visit[];
+/**
+ * A problem one team has. One found in a state names it, but the same problem in another state is
+ * the same problem: `key` is its message without the state.
+ */
+interface Problem {
+  readonly key: string;
+  /** The message, naming the state when it was found in one. */
+  readonly text: string;
+  /** The state it was found in, by `stateKey`; missing when the problem has none. */
+  readonly state?: string;
 }
+
+const plain = (text: string): Problem => ({ key: text, text });
+
+/** A problem found in `state`; `write` puts ` ve stavu …` where the message names it. */
+const inState = (state: State, write: (where: string) => string): Problem => ({
+  key: write(''),
+  text: write(` ve stavu ${show(state)}`),
+  state: stateKey(state),
+});
 
 const contentProblemsOf = (
   id: string,
   node: AnyNode,
   state: State,
   team: Team,
-): readonly string[] => {
+): readonly Problem[] => {
   const segments = attempt(() => segmentsOf(node, state, team));
   return segments.ok
     ? [
-        ...problemIf(
-          segments.value.length === 0,
-          `Uzel ${id} nemá ve stavu ${show(state)} žádný obsah.`,
-        ),
-        ...segments.value.flatMap((segment, index) => [
-          ...problemIf(isEmptySegment(segment), `Uzel ${id} má prázdný segment č. ${index + 1}.`),
-          ...problemIf(
-            hasBadSvg(segment),
-            `Uzel ${id} má neplatné svg v segmentu č. ${index + 1}.`,
-          ),
-          // After the last segment only a scan follows; buttons and the end have no „Další“.
-          ...problemIf(
-            segment.next !== undefined &&
-              index === segments.value.length - 1 &&
-              node.scans === undefined,
-            `Uzel ${id} má next „${segment.next}“ v posledním segmentu, kde žádné takové tlačítko není.`,
-          ),
-        ]),
+        ...(segments.value.length === 0
+          ? [inState(state, (where) => `Uzel ${id} nemá${where} žádný obsah.`)]
+          : []),
+        ...segments.value
+          .flatMap((segment, index) => [
+            ...problemIf(isEmptySegment(segment), `Uzel ${id} má prázdný segment č. ${index + 1}.`),
+            ...problemIf(
+              hasBadSvg(segment),
+              `Uzel ${id} má neplatné svg v segmentu č. ${index + 1}.`,
+            ),
+            // After the last segment only a scan follows; buttons and the end have no „Další“.
+            ...problemIf(
+              segment.next !== undefined &&
+                index === segments.value.length - 1 &&
+                node.scans === undefined,
+              `Uzel ${id} má next „${segment.next}“ v posledním segmentu, kde žádné takové tlačítko není.`,
+            ),
+          ])
+          .map(plain),
       ]
-    : [`Obsah uzlu ${id} ve stavu ${show(state)} spadl: ${message(segments.error)}`];
+    : [inState(state, (where) => `Obsah uzlu ${id}${where} spadl: ${message(segments.error)}`)];
 };
 
-/** Checks one (node, state) pair and lists the pairs it leads to. */
+/** How a button or a QR choice is named in messages. */
+const moveName = ({ transition }: Move) =>
+  'code' in transition ? `QR volby kódu ${transition.code}` : `volby „${choiceName(transition)}“`;
+
+/** Checks one played (node, state) pair: its content and what it offers. */
 const step = (
   story: Story,
   known: ReadonlySet<number>,
   team: Team,
-  { node: id, state }: Visit,
-): Step => {
+  { node: id, state, offered, moves }: PlayedVisit,
+): readonly Problem[] => {
   const node = story.nodes[id]!;
   const contentProblems = contentProblemsOf(id, node, state, team);
   if (id === story.outroNode) {
-    return { problems: contentProblems, scanned: [], next: [] };
+    return contentProblems;
   }
 
-  const offered = attempt(() => offeredAt(node, state, team));
   if (!offered.ok) {
-    return {
-      problems: [
-        ...contentProblems,
-        offered.error instanceof EmptyActionsError
-          ? `Volby uzlu ${id} jsou ve stavu ${show(state)} prázdné: ${offered.error.list} musí dát aspoň jednu možnost.`
-          : `Volby uzlu ${id} ve stavu ${show(state)} spadly: ${message(offered.error)}`,
-      ],
-      scanned: [],
-      next: [],
-    };
+    const { error } = offered;
+    return [
+      ...contentProblems,
+      error instanceof EmptyActionsError
+        ? inState(
+            state,
+            (where) =>
+              `Volby uzlu ${id} jsou${where} prázdné: ${error.list} musí dát aspoň jednu možnost.`,
+          )
+        : inState(state, (where) => `Volby uzlu ${id}${where} spadly: ${message(error)}`),
+    ];
   }
 
-  const available = offered.value;
-  const codes = available.flatMap(({ transition }) =>
-    'code' in transition ? [transition.code] : [],
-  );
-  const moves = available.flatMap(({ transition, name }) =>
-    Object.hasOwn(story.nodes, transition.goto)
+  const { choices, scans } = offered.value;
+  const codes = scans.map(({ code }) => code);
+  return [
+    ...contentProblems,
+    ...(typeof node.choices === 'function' ? choiceProblems(story, id, choices) : []).map(plain),
+    ...(typeof node.scans === 'function' ? scanProblems(story, known, id, scans) : []).map(plain),
+    ...(moves.length === 0
       ? [
-          {
-            name,
-            target: transition.goto,
-            result: attempt(() => mergeState(state, transition.nextState?.(state))),
-          },
+          inState(
+            state,
+            (where) => `Uzel ${id} je${where} slepá ulička: žádná volba není dostupná.`,
+          ),
         ]
-      : [],
-  );
-  return {
-    problems: [
-      ...contentProblems,
-      ...(typeof node.choices === 'function'
-        ? choiceProblems(story, id, choicesOf(node, state, team))
-        : []),
-      ...(typeof node.scans === 'function'
-        ? scanProblems(story, known, id, scansOf(node, state, team))
-        : []),
-      ...problemIf(
-        available.length === 0,
-        `Uzel ${id} je ve stavu ${show(state)} slepá ulička: žádná volba není dostupná.`,
-      ),
-      ...codes.flatMap((code, index) =>
-        problemIf(
-          codes.slice(0, index).includes(code),
-          `Uzel ${id} má ve stavu ${show(state)} dvě QR volby pro kód ${code}.`,
-        ),
-      ),
-      ...moves.flatMap(({ name, result }) =>
-        result.ok
-          ? stateProblem(`nextState ${name} v uzlu ${id}`, result.value)
-          : [`nextState ${name} v uzlu ${id} spadl: ${message(result.error)}`],
-      ),
-    ],
-    scanned: codes,
-    // A state with a bad value is not followed: it would be found again at every step after it.
-    next: moves.flatMap(({ target, result }) =>
-      result.ok && unsoundStateKeys(result.value).length === 0
-        ? [{ node: target, state: result.value }]
+      : []),
+    ...codes.flatMap((code, index) =>
+      codes.slice(0, index).includes(code)
+        ? [inState(state, (where) => `Uzel ${id} má${where} dvě QR volby pro kód ${code}.`)]
         : [],
     ),
-  };
+    ...moves
+      .flatMap((move) =>
+        move.result === undefined
+          ? []
+          : move.result.ok
+            ? stateProblem(`nextState ${moveName(move)} v uzlu ${id}`, move.result.value)
+            : [`nextState ${moveName(move)} v uzlu ${id} spadl: ${message(move.result.error)}`],
+      )
+      .map(plain),
+  ];
 };
 
-interface Exploration {
-  readonly problems: readonly string[];
+interface TeamCheck {
+  readonly team: Team;
+  /** In the order found, a problem of several states once for each. */
+  readonly problems: readonly Problem[];
   /** Nodes reached in at least one state and checked there. */
   readonly reached: ReadonlySet<string>;
   /** The codes of the QR choices offered in at least one reached state. */
@@ -424,99 +432,34 @@ interface Exploration {
   readonly truncated: boolean;
 }
 
-/**
- * A problem of a node repeated for every state it has is one problem: the first state is named,
- * the others counted. The key is the message without the state.
- */
-const collapseStates = (problems: readonly string[]): readonly string[] => {
-  const keyOf = (problem: string) => problem.replace(/ ve stavu \{.*?\}/, '');
-  const firsts = new Map<string, string>();
-  const counts = new Map<string, number>();
-  for (const problem of problems) {
-    const key = keyOf(problem);
-    if (key === problem) {
-      firsts.set(problem, problem);
-      continue;
-    }
-
-    if (!firsts.has(key)) {
-      firsts.set(key, problem);
-    }
-
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-
-  return [...firsts].map(([key, first]) => {
-    const more = (counts.get(key) ?? 1) - 1;
-    return more > 0 ? `${first} (a v dalších ${more} stavech)` : first;
-  });
-};
-
-/**
- * Plays every (node, state) pair `team` can reach from `start`, breadth first, at most `maxStates`
- * of them.
- */
-const explore = (
+/** Checks every pair one team played, and what its way through the story leads to. */
+const checkTeam = (
   story: Story,
   known: ReadonlySet<number>,
-  team: Team,
-  start: Visit,
+  { team, played, truncated }: TeamExploration,
   maxStates: number,
-): Exploration => {
-  // Breadth-first search: the queue, the seen keys and the problems are filled in place, an
-  // immutable version would copy them on every step.
-  const queue: Visit[] = [start];
-  const seen = new Set([visitKey(start)]);
-  const scanned = new Set<number>();
-  const reached = new Set<string>();
-  const problems: string[] = [];
-  // Every pair played, with the pairs its choices lead to: the trap check walks them backwards.
-  const played = new Map<string, Visit>();
-  const edges = new Map<string, readonly string[]>();
-  let truncated = false;
-  // for...of reads the array's length on every step, so pairs pushed while iterating are visited too.
-  for (const [explored, visit] of queue.entries()) {
-    if (explored >= maxStates) {
-      problems.push(
-        `Příběh má pro jeden tým víc než ${maxStates} kombinací uzlu a stavu, kontrola prošla jen část.`,
-      );
-      truncated = true;
-      break;
-    }
-
-    const result = step(story, known, team, visit);
-    reached.add(visit.node);
-    problems.push(...result.problems);
-    for (const code of result.scanned) {
-      scanned.add(code);
-    }
-
-    const from = visitKey(visit);
-    played.set(from, visit);
-    edges.set(from, result.next.map(visitKey));
-    for (const next of result.next) {
-      const key = visitKey(next);
-      if (seen.has(key)) {
-        continue;
-      }
-
-      seen.add(key);
-      queue.push(next);
-    }
-  }
-
+): TeamCheck => {
   // Within the limit every pair was played, so what cannot reach the end from here never will.
-  const traps = truncated ? [] : trappedVisits(story, played, edges);
+  const traps = truncated ? [] : trappedVisits(story, played);
   return {
-    problems: collapseStates([
-      ...problems,
-      ...traps.map(
-        ({ node, state }) =>
-          `Uzel ${node} je ve stavu ${show(state)} past: odtud se nedá dojít na konec ${story.outroNode}.`,
+    team,
+    problems: [
+      ...played.flatMap((visit) => step(story, known, team, visit)),
+      ...(truncated ? [plain(truncatedProblem(maxStates))] : []),
+      ...traps.map(({ node, state }) =>
+        inState(
+          state,
+          (where) =>
+            `Uzel ${node} je${where} past: odtud se nedá dojít na konec ${story.outroNode}.`,
+        ),
       ),
-    ]),
-    reached,
-    scanned,
+    ],
+    reached: new Set(played.map(({ node }) => node)),
+    scanned: new Set(
+      played
+        .flatMap(({ offered }) => (offered.ok ? offered.value.scans : []))
+        .map(({ code }) => code),
+    ),
     truncated,
   };
 };
@@ -526,20 +469,19 @@ const explore = (
  * dead end (no way on) has its own problem, and when no pair reaches the end at all the end itself
  * is reported as unreachable, so neither is a trap.
  */
-const trappedVisits = (
-  story: Story,
-  played: ReadonlyMap<string, Visit>,
-  edges: ReadonlyMap<string, readonly string[]>,
-): readonly Visit[] => {
+const trappedVisits = (story: Story, played: readonly PlayedVisit[]): readonly Visit[] => {
+  const keys = new Map(played.map((visit) => [visit, visitKey(visit)]));
   const incoming = new Map<string, string[]>();
-  for (const [from, targets] of edges) {
-    for (const target of targets) {
-      incoming.set(target, [...(incoming.get(target) ?? []), from]);
+  for (const visit of played) {
+    for (const target of visit.next.map(visitKey)) {
+      incoming.set(target, [...(incoming.get(target) ?? []), keys.get(visit)!]);
     }
   }
 
   // Breadth-first search backwards from the end: the set and the queue are filled in place.
-  const finishing = [...played.keys()].filter((key) => played.get(key)!.node === story.outroNode);
+  const finishing = played
+    .filter(({ node }) => node === story.outroNode)
+    .map((visit) => keys.get(visit)!);
   if (finishing.length === 0) {
     return [];
   }
@@ -558,21 +500,41 @@ const trappedVisits = (
     }
   }
 
-  return [...played]
-    .filter(([key]) => !canFinish.has(key) && (edges.get(key)?.length ?? 0) > 0)
-    .map(([, visit]) => visit);
+  return played.filter((visit) => !canFinish.has(keys.get(visit)!) && visit.next.length > 0);
 };
 
-/** Each problem once, in the order found; one that not every team has names the teams it has. */
-const mergeTeamProblems = (
-  explored: readonly { readonly team: Team; readonly exploration: Exploration }[],
-): readonly string[] => {
-  const problems = [...new Set(explored.flatMap(({ exploration }) => exploration.problems))];
-  return problems.map((problem) => {
-    const teams = explored.filter(({ exploration }) => exploration.problems.includes(problem));
-    return teams.length === explored.length
-      ? problem
-      : `${problem} (týká se: ${teams.map(({ team }) => team.name).join(', ')})`;
+/**
+ * Each problem once, in the order found, whichever states and teams have it: the first state is
+ * named and the other distinct states counted, and one that not every team has names the teams it
+ * has.
+ */
+const mergeProblems = (checks: readonly TeamCheck[]): readonly string[] => {
+  // Filled in place, an immutable version would copy the map for every problem.
+  const merged = new Map<
+    string,
+    { readonly text: string; readonly states: Set<string>; readonly teams: Set<Team> }
+  >();
+  for (const { team, problems } of checks) {
+    for (const { key, text, state } of problems) {
+      const entry = merged.get(key) ?? { text, states: new Set<string>(), teams: new Set<Team>() };
+      if (state !== undefined) {
+        entry.states.add(state);
+      }
+
+      entry.teams.add(team);
+      merged.set(key, entry);
+    }
+  }
+
+  return [...merged.values()].map(({ text, states, teams }) => {
+    const more = states.size - 1;
+    const counted = more > 0 ? `${text} (a v dalších ${more} stavech)` : text;
+    return teams.size === checks.length
+      ? counted
+      : `${counted} (týká se: ${checks
+          .filter(({ team }) => teams.has(team))
+          .map(({ team }) => team.name)
+          .join(', ')})`;
   });
 };
 
@@ -580,11 +542,13 @@ const mergeTeamProblems = (
  * Mistakes the type checker cannot see. Plays every (node, state) pair each team can reach from the
  * start and reports nodes nobody reaches, choices nobody can take, dead ends, traps (pairs from
  * which the end cannot be reached any more), empty segments and labels, segments that throw, bad team
- * and code numbers and two QR choices for one code.
+ * and code numbers and two QR choices for one code. When some team has more pairs than
+ * `maxStates`, what it did not play may still be reachable, so unreachable nodes and unused codes
+ * are not reported.
  */
 export const validateStory = (
   story: Story,
-  { maxStates = 10_000 }: ValidateOptions = {},
+  { maxStates = MAX_VISITS }: ValidateOptions = {},
 ): readonly string[] => {
   // Everything below looks nodes up by `order`, so a story whose order names no node gets only
   // that reported.
@@ -596,31 +560,21 @@ export const validateStory = (
   const starts = story.order.filter((id) => story.nodes[id]!.initialState !== undefined);
   const start = starts[0];
   if (start === undefined) {
-    return ['Příběh nemá start (uzel s initialState).'];
+    return [NO_START_PROBLEM];
   }
 
   const known = new Set(story.codes.map((qrCode) => qrCode.id));
   // The intro is played by nobody: the login leads from it to the start.
   const played = story.order.filter((id) => id !== story.introNode);
-  // Content and conditions may depend on the team, so every team plays the story on its own.
-  const teams = story.teams.length === 0 ? [sampleTeam(story)] : story.teams;
-  const explored = teams.map((team) => ({
-    team,
-    exploration: explore(
-      story,
-      known,
-      team,
-      { node: start, state: story.nodes[start]!.initialState! },
-      maxStates,
-    ),
-  }));
-  const reached = new Set(explored.flatMap(({ exploration }) => [...exploration.reached]));
-  const scanned = new Set(explored.flatMap(({ exploration }) => [...exploration.scanned]));
+  const checks = exploreTeams(story, start, maxStates).map((exploration) =>
+    checkTeam(story, known, exploration, maxStates),
+  );
+  const truncated = checks.some((check) => check.truncated);
+  const reached = new Set(checks.flatMap((check) => [...check.reached]));
+  const scanned = new Set(checks.flatMap((check) => [...check.scanned]));
   // A team that cannot reach the end while another can; an end nobody reaches is reported with
   // the other unreachable nodes.
-  const stuck = explored.filter(
-    ({ exploration }) => !exploration.truncated && !exploration.reached.has(story.outroNode),
-  );
+  const stuck = checks.filter((check) => !check.truncated && !check.reached.has(story.outroNode));
   const endProblems =
     stuck.length === 0 || !reached.has(story.outroNode)
       ? []
@@ -628,23 +582,20 @@ export const validateStory = (
           `Konec ${story.outroNode} je ze startu nedosažitelný: tým nemůže hru dohrát. (týká se: ${stuck.map(({ team }) => team.name).join(', ')})`,
         ];
   const problems = [
-    ...problemIf(
-      starts.length > 1,
-      `Příběh má víc startů (${starts.join(', ')}), smí mít jen jeden.`,
-    ),
+    ...problemIf(starts.length > 1, multipleStartsProblem(starts)),
     ...stateProblem(`Start ${start}`, story.nodes[start]!.initialState!),
     ...introProblems(story),
     ...outroProblems(story),
     ...teamProblems(story),
-    ...codeProblems(story, scanned),
+    ...codeProblems(story, scanned, !truncated),
     ...chapterProblems(story),
     ...played.flatMap((id) => nodeProblems(story, known, id, story.nodes[id]!)),
-    ...mergeTeamProblems(explored),
+    ...mergeProblems(checks),
     ...endProblems,
-    ...played.flatMap((id) =>
-      problemIf(!reached.has(id), `Uzel ${id} je nedosažitelný ze startu.`),
-    ),
+    ...(truncated
+      ? []
+      : played.flatMap((id) => problemIf(!reached.has(id), unreachableProblem(id)))),
   ];
-  // Several states can raise the same problem; the first occurrence keeps its place.
+  // Several checks can raise the same problem; the first occurrence keeps its place.
   return [...new Set(problems)];
 };

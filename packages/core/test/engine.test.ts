@@ -794,6 +794,78 @@ describe('graph', () => {
     });
     expect(graphProblems(toGraph(orphan))).toEqual(['Uzel C je nedosažitelný ze startu.']);
   });
+
+  it('follows each team with its own choices, so a state of one team is not played by another', () => {
+    // Only the wolves get to X with v = 1, and only the foxes would go on from there to Y.
+    const graph = toGraph(
+      defineStory<{ v: number }>()({
+        teams: { 1: 'Vlci', 2: 'Lišky' },
+        codes: {},
+        introNode: 'INTRO',
+        outroNode: 'OUTRO',
+        nodes: {
+          INTRO: { segments: ['Úvod'] },
+          S: {
+            initialState: { v: 0 },
+            segments: ['S'],
+            choices: (_state, team) =>
+              team.id === 1
+                ? [{ label: 'Do X', goto: 'X', nextState: () => ({ v: 1 }) }]
+                : [{ label: 'Konec', goto: 'OUTRO' }],
+          },
+          X: {
+            segments: ['X'],
+            choices: (state, team) =>
+              team.id === 2 && state.v === 1
+                ? [{ label: 'Do Y', goto: 'Y' }]
+                : [{ label: 'Konec', goto: 'OUTRO' }],
+          },
+          Y: { segments: ['Y'], choices: [{ label: 'Konec', goto: 'OUTRO' }] },
+          OUTRO: { segments: ['Konec'] },
+        },
+      }),
+    );
+    expect(graph.nodes['X']!.reached).toBe(true);
+    expect(graph.nodes['X']!.choices.map(({ target }) => target)).toEqual(['OUTRO']);
+    expect(graph.nodes['Y']!.reached).toBe(false);
+    expect(graphProblems(graph)).toEqual(['Uzel Y je nedosažitelný ze startu.']);
+  });
+
+  it('says the graph is partial when the exploration is cut short, and reports no unreachable node', () => {
+    const graph = toGraph(
+      defineStory<{ n: number }>()({
+        teams: { 1: 'Tým' },
+        codes: {},
+        introNode: 'INTRO',
+        outroNode: 'OUTRO',
+        nodes: {
+          INTRO: { segments: ['Úvod'] },
+          A: {
+            initialState: { n: 0 },
+            segments: ['A'],
+            choices: (state) => {
+              if (state.n >= 20_000) {
+                return [{ label: 'Dál', goto: 'LATE' }];
+              }
+
+              return [
+                { label: 'Znovu', goto: 'A', nextState: () => ({ n: state.n + 1 }) },
+                { label: 'Konec', goto: 'OUTRO' },
+              ];
+            },
+          },
+          LATE: { segments: ['Pozdě'], choices: [{ label: 'Konec', goto: 'OUTRO' }] },
+          OUTRO: { segments: ['Konec'] },
+        },
+      }),
+    );
+    expect(graph.truncated).toBe(true);
+    expect(graph.nodes['LATE']!.reached).toBe(false);
+    expect(graphProblems(graph)).toEqual([
+      'Příběh má pro jeden tým víc než 10000 kombinací uzlu a stavu, kontrola prošla jen část.',
+    ]);
+    expect(toGraph(story).truncated).toBeUndefined();
+  });
 });
 
 // Never called: `pnpm typecheck` verifies that each mistake below is a type error.
