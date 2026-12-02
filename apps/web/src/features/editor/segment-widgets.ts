@@ -100,7 +100,7 @@ class DividerWidget extends WidgetType {
     }
 
     dom.classList.add('cm-divider-themed');
-    // The default theme's picker hidden till wanted, a dot in its place.
+    // The default theme's picker hidden till wanted, a tiny ring in its place.
     if (this.theme === undefined || this.theme === 'default') {
       dom.classList.add('cm-divider-default');
     }

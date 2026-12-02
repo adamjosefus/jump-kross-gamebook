@@ -533,7 +533,7 @@ export const Field = ({
  * The first segment's note and theme, on the line between the summary and the text, where the
  * editor would draw the segment's divider: a button with the note in a popover, then the theme's
  * picker. The default theme's picker and a missing note show only under the pointer or the
- * keyboard's focus, a dot in their place otherwise, as on the editor's dividers.
+ * keyboard's focus, a tiny ring in their place otherwise, as on the editor's dividers.
  */
 export const FirstSegmentTools = ({
   theme,
@@ -550,7 +550,7 @@ export const FirstSegmentTools = ({
   return (
     <div className='group/first absolute right-14 bottom-0 z-10 flex translate-y-1/2 items-center justify-end gap-1 text-muted-foreground'>
       {plain && note === undefined && (
-        <span className='pointer-events-none absolute right-0 size-1 rounded-full bg-muted-foreground transition-opacity group-focus-within/first:opacity-0 group-hover/first:opacity-0' />
+        <span className='pointer-events-none absolute right-0 size-[7px] rounded-full border border-muted-foreground bg-background transition-opacity group-focus-within/first:opacity-0 group-hover/first:opacity-0' />
       )}
       <Popover>
         <PopoverTrigger asChild>
