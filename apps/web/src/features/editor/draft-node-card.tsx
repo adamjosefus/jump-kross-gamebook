@@ -124,7 +124,7 @@ export const DOT_SHAPE =
   'flex size-5 shrink-0 items-center justify-center font-sans text-2xs leading-none font-semibold';
 
 /** The colors of a choice's dot leading to no node of the draft. */
-export const DOT_GREY = 'bg-muted text-muted-foreground';
+const DOT_GREY = 'bg-muted text-muted-foreground';
 
 /**
  * The circles in the corners, to draw a new edge from: small and solid in the text's color, white

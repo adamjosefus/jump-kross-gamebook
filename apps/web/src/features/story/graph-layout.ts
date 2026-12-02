@@ -195,7 +195,7 @@ export const spacedGaps = (spacing: number): Readonly<Record<string, string>> =>
   );
 
 /** Every node of the result, nested ones included; coordinates are absolute (`ROOT`). */
-export const flatten = (node: ElkNode): readonly ElkNode[] =>
+const flatten = (node: ElkNode): readonly ElkNode[] =>
   (node.children ?? []).flatMap((child) => [child, ...flatten(child)]);
 
 /** Group boxes get ids of their own, so a group may share its id with a node. */

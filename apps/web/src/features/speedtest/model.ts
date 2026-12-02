@@ -113,8 +113,7 @@ export const SPEED_BANDS = [
   },
 ] as const;
 
-export const speedBand = (mbps: number) =>
-  SPEED_BANDS.find((band) => mbps < band.below) ?? SPEED_BANDS[3];
+const speedBand = (mbps: number) => SPEED_BANDS.find((band) => mbps < band.below) ?? SPEED_BANDS[3];
 
 export const speedColor = (mbps: number): string => speedBand(mbps).color;
 

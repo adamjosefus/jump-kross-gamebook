@@ -237,7 +237,7 @@ export const bezierPath = (points: readonly XYPosition[], through?: XYPosition) 
  * The short piece across the line around the focused node, where the route's arrow ends: a path,
  * and, for a scaled line, the CSS transform that puts the path drawn around the arrow's end there.
  */
-export const focusLineGap = (
+const focusLineGap = (
   points: readonly XYPosition[],
   line: FocusLine = SCREEN_FOCUS_LINE,
 ): { readonly d: string; readonly transform?: string } | undefined => {

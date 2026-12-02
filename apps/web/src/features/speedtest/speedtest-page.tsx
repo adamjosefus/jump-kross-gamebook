@@ -259,7 +259,7 @@ const formatTime = (date: Date) =>
   date.toLocaleTimeString('cs-CZ', { hour: 'numeric', minute: '2-digit' });
 
 /** When the kept measurement ran: „1. 12. 2026, 10:00–10:42“, or across days with both dates. */
-export const measuredWhen = (
+const measuredWhen = (
   session: Session | undefined,
   samples: readonly Sample[],
 ): string | undefined => {
