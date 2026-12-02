@@ -13,11 +13,18 @@ import type { DraftSegment } from './draft';
  * „Ven!“
  * ```
  *
+ * A line of a segment's own text that reads like a divider (`===`, `=== red`) gets one backslash
+ * before it, `\===`, and loses it again when read back; a line that already starts with backslashes
+ * before such a divider gets one more. The text of the segments thus comes back as it was.
+ *
  * The segments' notes are no part of the text; the editor keeps them by their dividers.
  */
 
 /** A divider line: `===`, optionally followed by a theme. */
 const DIVIDER = /^===(?:[ \t]+(\S+))?[ \t]*$/;
+
+/** A divider line after any number of backslashes, as a segment's text escapes it. */
+const DIVIDER_LIKE = /^\\*===(?:[ \t]+\S+)?[ \t]*$/;
 
 const THEME_NAMES: ReadonlySet<string> = new Set(THEMES);
 
@@ -45,6 +52,13 @@ export const dividerTheme = (line: string): Theme | undefined => {
   return name;
 };
 
+/** A line of a segment's text as the editor holds it: one more backslash before a divider. */
+const escapeLine = (line: string): string => (DIVIDER_LIKE.test(line) ? `\\${line}` : line);
+
+/** A line of the editor's text as the segment's own: the backslash before a divider dropped. */
+const unescapeLine = (line: string): string =>
+  line.startsWith('\\') && DIVIDER_LIKE.test(line) ? line.slice(1) : line;
+
 /** Blank lines at the start and the end are not part of the text. */
 const trimLines = (lines: readonly string[]): string =>
   lines
@@ -57,7 +71,8 @@ export const segmentsToDoc = (segments: readonly DraftSegment[]): string =>
   segments
     .map((segment) => {
       // An empty segment keeps an empty line to write in.
-      return `${dividerLine(segment.theme)}\n${segment.text}`;
+      const text = segment.text.split('\n').map(escapeLine).join('\n');
+      return `${dividerLine(segment.theme)}\n${text}`;
     })
     .join('\n');
 
@@ -90,7 +105,7 @@ export const docToSegments = (
       open.push({ theme: undefined, lines: [] });
     }
 
-    open.at(-1)!.lines.push(line);
+    open.at(-1)!.lines.push(unescapeLine(line));
   }
 
   if (open.length === 0) {

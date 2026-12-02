@@ -86,4 +86,25 @@ describe('segmentsToDoc and docToSegments', () => {
   it('keep the indentation of the first line', () => {
     expect(docToSegments('===\n\n    kód')).toEqual([{ text: '    kód' }]);
   });
+  it('escape a line of the text that reads like a divider, and read it back as it was', () => {
+    const tricky: readonly DraftSegment[] = [
+      { text: 'Nadpis\n===\nText', note: 'n1' },
+      { theme: 'red', text: '=== red\n\\===\n\\\\=== x\n=== red green', note: 'n2' },
+    ];
+    const doc = segmentsToDoc(tricky);
+    expect(doc).toBe(
+      [
+        '===',
+        'Nadpis',
+        '\\===',
+        'Text',
+        '=== red',
+        '\\=== red',
+        '\\\\===',
+        '\\\\\\=== x',
+        '=== red green',
+      ].join('\n'),
+    );
+    expect(docToSegments(doc, notesOf(tricky))).toEqual(tricky);
+  });
 });
