@@ -115,7 +115,7 @@ describe('fromMermaid', () => {
     ]);
   });
 
-  it('keeps chapters, dotted arrows as choices and the lines of a label', () => {
+  it('keeps chapters, dotted arrows as choices and all lines of a label as the summary', () => {
     const read = draftOf(
       [
         'flowchart TB',
@@ -133,9 +133,9 @@ describe('fromMermaid', () => {
     expect(read.nodes).toEqual([
       {
         id: 'probuzeni_prazdny',
-        summary: 'Probuzení: prázdný dormitář,',
+        summary: 'Probuzení: prázdný dormitář, dohořívající lampa',
         note: 'Kapitola: Matutinum → Prima',
-        segments: [{ text: 'dohořívající lampa' }],
+        segments: [{ text: '' }],
         choices: [
           { label: '', to: 'kostel' },
           { label: 'zaspal schválně', to: 'kostel' },

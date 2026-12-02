@@ -296,8 +296,8 @@ const oneLine = (text: string) => text.replaceAll(/[ \t\r\n]+/g, ' ').replaceAll
 /**
  * A node's fields from its label. The label `toMermaid` writes with the full detail is read back
  * whole: the summary in bold, the note in italics, then the segments, each a paragraph. Any other
- * label is the summary; a node with no label, as `toMermaid` writes one without a summary, has
- * none.
+ * label is the summary, all its lines; a node with no label, as `toMermaid` writes one without a
+ * summary, has none.
  */
 const fieldsOf = (label: string | undefined): Pick<DraftNode, 'summary' | 'note' | 'segments'> => {
   const empty: readonly DraftSegment[] = [{ text: '' }];
@@ -305,17 +305,11 @@ const fieldsOf = (label: string | undefined): Pick<DraftNode, 'summary' | 'note'
     return { summary: '', segments: empty };
   }
 
-  // A label of several lines, as a hand-written diagram has: the first is the summary, the rest
-  // the node's text.
+  // Any other label, on several lines too, as a hand-written diagram has, is the summary whole:
+  // its lines joined into one, and the node's text left for the author.
   const full = /^\s*<b>([^]*?)<\/b>([^]*)$/i.exec(label);
   if (full === null) {
-    const [first = '', ...rest] = plain(unmarked(label))
-      .split('\n')
-      .filter((line) => {
-        return line !== '';
-      });
-    const text = rest.join('\n');
-    return { summary: oneLine(first), segments: [{ text }] };
+    return { summary: oneLine(plain(unmarked(label))), segments: empty };
   }
 
   const summary = oneLine(plain(full[1]!));
