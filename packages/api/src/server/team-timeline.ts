@@ -1,5 +1,6 @@
 import type { Story } from '@gamebook/core';
 
+import { gapKey } from '../wire.ts';
 import type { MoveRow, PauseRow, TeamRow } from './store.ts';
 import { runningMs } from './team-time.ts';
 
@@ -31,9 +32,6 @@ export interface TeamTimeline {
   /** Missing before the first login and after the end. */
   readonly phase: Phase | undefined;
 }
-
-/** The key of a gap in `TeamTimeline.gaps`, the same as the API's `gapKey`. */
-export const gapKey = ({ from, to }: Gap) => `${from}>${to}`;
 
 /** A stretch of the team's time in one chapter, or between chapters (`chapter` ""). */
 interface Stretch {

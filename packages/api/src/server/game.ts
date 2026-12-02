@@ -46,9 +46,11 @@ import {
   type TeamStatus,
   type TimeBreakdown,
 } from '../api.ts';
+import { gapKey } from '../wire.ts';
 import { ServerConfig } from './config.ts';
 import {
   LOCK_LEASE_MS,
+  newTeamRow,
   Store,
   type BanRow,
   type GameSettingsRow,
@@ -60,7 +62,7 @@ import {
   type TeamRow,
 } from './store.ts';
 import { runningMs } from './team-time.ts';
-import { gapKey, teamTimeline, type Gap } from './team-timeline.ts';
+import { teamTimeline, type Gap } from './team-timeline.ts';
 
 const MOVE_MESSAGES: Readonly<Record<MoveError | 'not-started' | 'broken-state', string>> = {
   'wrong-code': 'Tento kód vás teď nikam nevede.',
@@ -751,15 +753,8 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
       return result;
     });
 
-    const notStarted = (id: number): TeamRow => ({
-      id,
-      node: undefined,
-      state: {},
-      revision: 0,
-      startedAt: undefined,
-      finishedAt: undefined,
-      updatedAt: new Date(0),
-    });
+    /** A team of the story that never logged in and has no row yet. */
+    const notStarted = (id: number) => newTeamRow(id, new Date(0));
 
     const requireTeam = Effect.fn('Game.requireTeam')(function* (id: number) {
       if (!story.teams.some((team) => team.id === id)) {
@@ -990,8 +985,6 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
       overview,
       timeBreakdown,
       startGame,
-      singleTeamStatus,
-      requireTeam,
       resetTeam,
       resetTeamTime,
       resetAll,

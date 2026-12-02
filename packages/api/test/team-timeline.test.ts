@@ -1,8 +1,9 @@
 import { defineStory } from '@gamebook/core';
 import { describe, expect, it } from 'vitest';
 
+import { gapKey } from '../src/api.ts';
 import type { MoveRow, TeamRow } from '../src/server/store.ts';
-import { gapKey, teamTimeline } from '../src/server/team-timeline.ts';
+import { teamTimeline } from '../src/server/team-timeline.ts';
 
 // The introduction does not count; the way between the two chapters belongs to none.
 const story = defineStory<{ readonly n: number }>()({

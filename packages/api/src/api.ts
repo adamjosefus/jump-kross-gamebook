@@ -220,6 +220,9 @@ export const PlayerSessionCookie = HttpApiSecurity.apiKey({ key: 'gb_session', i
  */
 export const DeviceCookie = HttpApiSecurity.apiKey({ key: 'gb_device', in: 'cookie' });
 
+/** The header naming the build that answered; the client reloads when it runs another one. */
+export const APP_VERSION_HEADER = 'x-app-version';
+
 export class CurrentTeam extends Context.Service<
   CurrentTeam,
   {
@@ -382,8 +385,7 @@ export type TeamPhase = typeof TeamPhase.Type;
 export const ChapterGap = Schema.Struct({ from: Schema.String, to: Schema.String });
 export type ChapterGap = typeof ChapterGap.Type;
 
-/** The key of a gap in the teams' times: `from>to`. */
-export const gapKey = ({ from, to }: ChapterGap) => `${from}>${to}`;
+export { gapKey } from './wire.ts';
 
 /** The times of every team by chapter and between chapters. */
 export const TimeBreakdown = Schema.Struct({

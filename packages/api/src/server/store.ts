@@ -19,6 +19,17 @@ export interface TeamRow {
   readonly updatedAt: Date;
 }
 
+/** A team's row before its first move: on no node, at revision 0, not started. */
+export const newTeamRow = (id: number, updatedAt: Date): TeamRow => ({
+  id,
+  node: undefined,
+  state: {},
+  revision: 0,
+  startedAt: undefined,
+  finishedAt: undefined,
+  updatedAt,
+});
+
 export interface LogRow {
   readonly teamId: number;
   readonly at: Date;

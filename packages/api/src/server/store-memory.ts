@@ -2,6 +2,7 @@ import { Effect, Layer } from 'effect';
 
 import {
   LOCK_RENEW_MS,
+  newTeamRow,
   Store,
   type AdminFailures,
   type BanRow,
@@ -101,15 +102,7 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
       return existing;
     }
 
-    const team: TeamRow = {
-      id,
-      node: undefined,
-      state: {},
-      revision: 0,
-      startedAt: undefined,
-      finishedAt: undefined,
-      updatedAt: new Date(),
-    };
+    const team = newTeamRow(id, new Date());
     teams.set(id, team);
     return team;
   };

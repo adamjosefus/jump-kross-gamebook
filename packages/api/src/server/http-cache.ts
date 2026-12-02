@@ -1,7 +1,6 @@
-type WebHandler = (request: Request) => Promise<Response>;
+import { APP_VERSION_HEADER } from '../api.ts';
 
-/** The header naming the build that answered; the client reloads when it runs another one. */
-export const APP_VERSION_HEADER = 'x-app-version';
+type WebHandler = (request: Request) => Promise<Response>;
 
 const base64Url = (bytes: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes)))
