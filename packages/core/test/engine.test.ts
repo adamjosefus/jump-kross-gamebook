@@ -9,6 +9,7 @@ import {
   EmptyActionsError,
   graphProblems,
   introSegments,
+  nodeOf,
   renderNode,
   scansOf,
   startPosition,
@@ -311,6 +312,15 @@ describe('engine', () => {
     expect(applyChoice(story, end, VLCI, 0)).toEqual({ ok: false, error: 'finished' });
     expect(applyScan(story, end, VLCI, 32)).toEqual({ ok: false, error: 'finished' });
     expect(renderNode(story, { ...end, node: 'X' }, VLCI)).toBeUndefined();
+  });
+
+  it('finds no node by a name every object inherits', () => {
+    const inherited = { node: 'toString', state: {} };
+    expect(nodeOf(story, 'toString')).toBeUndefined();
+    expect(nodeOf(story, 'A1')).toBe(story.nodes['A1']);
+    expect(renderNode(story, inherited, VLCI)).toBeUndefined();
+    expect(applyChoice(story, inherited, VLCI, 0)).toEqual({ ok: false, error: 'unknown-node' });
+    expect(applyScan(story, inherited, VLCI, 32)).toEqual({ ok: false, error: 'unknown-node' });
   });
 });
 

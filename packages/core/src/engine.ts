@@ -74,20 +74,23 @@ export const stateKey = (state: State) =>
       .map((key) => [key, state[key]]),
   );
 
+/**
+ * The node named `id`, if the story has one. Ids come from teams and the database too, so a name
+ * the object inherits, such as `toString`, is no node.
+ */
+export const nodeOf = (story: Story, id: string): AnyNode | undefined =>
+  Object.hasOwn(story.nodes, id) ? story.nodes[id] : undefined;
+
 export const nodeType = (story: Story, id: string): NodeType =>
   id === story.introNode
     ? 'intro'
     : id === story.outroNode
       ? 'end'
-      : story.nodes[id]?.initialState === undefined
+      : nodeOf(story, id)?.initialState === undefined
         ? 'passage'
         : 'start';
 
-export const segmentEntriesOf = (
-  node: AnyNode,
-  state: State,
-  team: Team,
-): readonly SegmentEntry[] =>
+const segmentEntriesOf = (node: AnyNode, state: State, team: Team): readonly SegmentEntry[] =>
   (typeof node.segments === 'function' ? node.segments(state, team) : node.segments).filter(
     (segment): segment is SegmentEntry =>
       segment !== false && segment !== null && segment !== undefined,
@@ -178,7 +181,7 @@ export const sampleTeam = (story: Story): Team => story.teams[0] ?? { id: 0, nam
 
 /** Screens shown before login: the intro node, which has no team and no state. */
 export const introSegments = (story: Story): readonly RenderedSegment[] => {
-  const intro = story.nodes[story.introNode];
+  const intro = nodeOf(story, story.introNode);
   return intro === undefined ? [] : segmentsOf(intro, {}, sampleTeam(story));
 };
 
@@ -213,7 +216,7 @@ export const renderNode = (
   position: Position,
   team: Team,
 ): RenderedNode | undefined => {
-  const node = story.nodes[position.node];
+  const node = nodeOf(story, position.node);
   if (node === undefined) {
     return undefined;
   }
@@ -252,7 +255,7 @@ export const applyChoice = (
   team: Team,
   index: number,
 ): MoveResult => {
-  const node = story.nodes[position.node];
+  const node = nodeOf(story, position.node);
   if (node === undefined) {
     return { ok: false, error: 'unknown-node' };
   }
@@ -282,7 +285,7 @@ export const applyScan = (
   team: Team,
   codeId: number,
 ): MoveResult => {
-  const node = story.nodes[position.node];
+  const node = nodeOf(story, position.node);
   if (node === undefined) {
     return { ok: false, error: 'unknown-node' };
   }
