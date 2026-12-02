@@ -556,12 +556,14 @@ export const PlaytestPage = () => {
     });
   }, [moves, urlPath, pathParam, urlPanel, navigate]);
 
-  if (intro.isPending || (opened !== '' && replay.isPending)) {
-    return <IconLoader2 className='m-8 size-6 animate-spin' />;
-  }
-
+  // The error first: a replay waiting for an intro that failed would never start, and its query,
+  // disabled, would stay pending for good.
   if (intro.isError) {
     return <p className='p-8 text-destructive'>{errorMessage(intro.error)}</p>;
+  }
+
+  if (intro.isPending || replay.isLoading) {
+    return <IconLoader2 className='m-8 size-6 animate-spin' />;
   }
 
   return (
