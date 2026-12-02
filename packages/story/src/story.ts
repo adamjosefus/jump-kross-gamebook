@@ -1,4 +1,4 @@
-import { defineStory } from '@gamebook/core';
+import { defineStory, type ScanChoice } from '@gamebook/core';
 
 /** What a team carries through the story: the start sets it, choices and scans change it. */
 type State = {
@@ -12,6 +12,39 @@ const coinsText = (count: number): string => {
   }
 
   return `${count} mincí`;
+};
+
+/**
+ * The QR choices of the way home from a shop to `goto`: the bus is a scan only a team with the
+ * fare can take, the park pays the finder a coin. One function gives the codes for the state, so
+ * the park is always there to go on by.
+ */
+const wayHome = <K extends string>(goto: K) => {
+  return (
+    state: State,
+  ): readonly [ScanChoice<State, K, 4 | 5>, ...ScanChoice<State, K, 4 | 5>[]] => {
+    const park: ScanChoice<State, K, 5> = {
+      code: 5,
+      goto,
+      nextState: ({ coins }) => {
+        return { coins: coins + 1 };
+      },
+    };
+    if (state.coins >= 2) {
+      return [
+        {
+          code: 4,
+          goto,
+          nextState: ({ coins }) => {
+            return { coins: coins - 2 };
+          },
+        },
+        park,
+      ];
+    }
+
+    return [park];
+  };
 };
 
 /**
@@ -244,38 +277,7 @@ Autobus stojí 2 mince a jste doma hned. Parkem je to zadarmo a déle, ale p
       `,
         ];
       },
-      // The bus is a scan only a team with the fare can take; the park pays the finder a coin. One
-      // function gives the codes for the state, so the park is always there to go on by.
-      scans: (state) => {
-        if (state.coins >= 2) {
-          return [
-            {
-              code: 4,
-              goto: 'PEKARNA_VARENI',
-              nextState: ({ coins }) => {
-                return { coins: coins - 2 };
-              },
-            },
-            {
-              code: 5,
-              goto: 'PEKARNA_VARENI',
-              nextState: ({ coins }) => {
-                return { coins: coins + 1 };
-              },
-            },
-          ];
-        }
-
-        return [
-          {
-            code: 5,
-            goto: 'PEKARNA_VARENI',
-            nextState: ({ coins }) => {
-              return { coins: coins + 1 };
-            },
-          },
-        ];
-      },
+      scans: wayHome('PEKARNA_VARENI'),
     },
     PEKARNA_VARENI: {
       chapter: 'dinner',
@@ -360,36 +362,7 @@ Autobus stojí 2 mince a jste doma hned. Parkem je to zadarmo a déle, ale p
       `,
         ];
       },
-      scans: (state) => {
-        if (state.coins >= 2) {
-          return [
-            {
-              code: 4,
-              goto: 'ZELINAR_VARENI',
-              nextState: ({ coins }) => {
-                return { coins: coins - 2 };
-              },
-            },
-            {
-              code: 5,
-              goto: 'ZELINAR_VARENI',
-              nextState: ({ coins }) => {
-                return { coins: coins + 1 };
-              },
-            },
-          ];
-        }
-
-        return [
-          {
-            code: 5,
-            goto: 'ZELINAR_VARENI',
-            nextState: ({ coins }) => {
-              return { coins: coins + 1 };
-            },
-          },
-        ];
-      },
+      scans: wayHome('ZELINAR_VARENI'),
     },
     ZELINAR_VARENI: {
       chapter: 'dinner',
@@ -491,36 +464,7 @@ Autobus stojí 2 mince a jste doma hned. Parkem je to zadarmo a déle, ale p
       `,
         ];
       },
-      scans: (state) => {
-        if (state.coins >= 2) {
-          return [
-            {
-              code: 4,
-              goto: 'REZNICTVI_VARENI',
-              nextState: ({ coins }) => {
-                return { coins: coins - 2 };
-              },
-            },
-            {
-              code: 5,
-              goto: 'REZNICTVI_VARENI',
-              nextState: ({ coins }) => {
-                return { coins: coins + 1 };
-              },
-            },
-          ];
-        }
-
-        return [
-          {
-            code: 5,
-            goto: 'REZNICTVI_VARENI',
-            nextState: ({ coins }) => {
-              return { coins: coins + 1 };
-            },
-          },
-        ];
-      },
+      scans: wayHome('REZNICTVI_VARENI'),
     },
     REZNICTVI_VARENI: {
       chapter: 'dinner',
