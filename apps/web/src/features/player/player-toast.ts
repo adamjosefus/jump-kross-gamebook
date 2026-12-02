@@ -1,7 +1,7 @@
 import { toast, type ExternalToast } from 'sonner';
 
 /** Class of the player's toasts, sized as the story text (index.css); the admin keeps the small ones. */
-export const PLAYER_TOAST = 'player-toast';
+const PLAYER_TOAST = 'player-toast';
 
 const options = (extra?: ExternalToast): ExternalToast => ({
   ...extra,

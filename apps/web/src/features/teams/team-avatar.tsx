@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
  * Twenty fixed clan colors, ordered so that neighbouring ids get clearly different hues. Teams take
  * them in turn by id and the palette starts over after the twentieth.
  */
-export const TEAM_COLORS = [
+const TEAM_COLORS = [
   '#dc2626', // red
   '#2563eb', // blue
   '#16a34a', // green
@@ -27,11 +27,11 @@ export const TEAM_COLORS = [
   '#166534', // forest
 ] as const;
 
-export const teamColor = (id: number) =>
+const teamColor = (id: number) =>
   TEAM_COLORS[(((id - 1) % TEAM_COLORS.length) + TEAM_COLORS.length) % TEAM_COLORS.length]!;
 
 /** Short clan label shown in avatars: K1, K2, … */
-export const teamLabel = (id: number) => `K${id}`;
+const teamLabel = (id: number) => `K${id}`;
 
 export interface TeamAvatarProps {
   readonly id: number;
