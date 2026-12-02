@@ -256,6 +256,11 @@ export interface Story {
   readonly chapters: readonly Chapter[];
   /** Every timer some chapter's time goes to, in the order of their first chapter. */
   readonly timers: readonly Timer[];
+  /**
+   * The timer names of the definition, by key as written, so the validation can find a name no
+   * chapter's timer uses; missing in a story built without `defineStory`.
+   */
+  readonly timerNames?: Readonly<Record<string, string>>;
   /** The node anyone sees before scanning a team's login code; the same for every team. */
   readonly introNode: string;
   /** The node the game ends at. */
@@ -378,6 +383,7 @@ export const defineStory =
           key: chapter.timer,
           name: Object.hasOwn(timers, chapter.timer) ? timers[chapter.timer]! : chapter.name,
         })),
+      timerNames: timers,
       introNode,
       outroNode,
       order: Object.keys(nodes),

@@ -240,6 +240,29 @@ const chapterProblems = (story: Story): readonly string[] => {
   ];
 };
 
+/**
+ * A chapter's timer that is another chapter's id measures the two together, though nothing at the
+ * other chapter says so; a shared timer gets a key of its own. Every name in `timers` belongs to a
+ * timer some chapter uses, so a mistyped key does not leave the timer named after its chapter.
+ */
+const timerProblems = (story: Story): readonly string[] => [
+  ...story.chapters.flatMap(({ id, name, timer }) =>
+    story.chapters
+      .filter((other) => other.id !== id && other.id === timer)
+      .map(
+        (other) =>
+          `Kapitola „${name}“ má stopky „${timer}“, což je id kapitoly „${other.name}“; sdíleným stopkám dejte vlastní klíč a uveďte ho u všech kapitol, které je sdílejí.`,
+      ),
+  ),
+  ...Object.entries(story.timerNames ?? {}).flatMap(([key, name]) => [
+    ...problemIf(name.trim() === '', `Stopky „${key}“ mají prázdný název.`),
+    ...problemIf(
+      !story.chapters.some((chapter) => chapter.timer === key),
+      `Stopky „${key}“ z timers nepoužívá žádná kapitola.`,
+    ),
+  ]),
+];
+
 /** A node's QR choices written as a list; a function's are known only when played. */
 const fixedScans = (node: AnyNode): readonly ScanChoice<State, string>[] =>
   typeof node.scans === 'function' ? [] : (node.scans ?? []);
@@ -589,6 +612,7 @@ export const validateStory = (
     ...teamProblems(story),
     ...codeProblems(story, scanned, !truncated),
     ...chapterProblems(story),
+    ...timerProblems(story),
     ...played.flatMap((id) => nodeProblems(story, known, id, story.nodes[id]!)),
     ...mergeProblems(checks),
     ...endProblems,

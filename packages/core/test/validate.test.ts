@@ -875,6 +875,40 @@ describe('validateStory', () => {
     );
   });
 
+  it('reports a timer named after another chapter, an empty timer name and an unused one', () => {
+    const story = define({
+      teams: { 1: 'Tým' },
+      codes: {},
+      // „Pekárna“ measures into „butcher“, which has no timer of its own, so the two are summed
+      // up together without „Řeznictví“ saying so.
+      chapters: {
+        bakery: { name: 'Pekárna', timer: 'butcher' },
+        butcher: 'Řeznictví',
+        way: { name: 'Cesta', timer: 'road' },
+      },
+      timers: { butcher: ' ', road: 'Cesta domů', raod: 'Překlep' },
+      introNode: 'INTRO',
+      outroNode: 'OUTRO',
+      nodes: {
+        INTRO: { segments: ['Úvod'] },
+        A: {
+          chapter: 'bakery',
+          initialState: { n: 0 },
+          segments: ['A'],
+          choices: [{ goto: 'B' }],
+        },
+        B: { chapter: 'butcher', segments: ['B'], choices: [{ goto: 'C' }] },
+        C: { chapter: 'way', segments: ['C'], choices: [{ goto: 'OUTRO' }] },
+        OUTRO: { segments: ['Konec'] },
+      },
+    });
+    expect(validateStory(story)).toEqual([
+      'Kapitola „Pekárna“ má stopky „butcher“, což je id kapitoly „Řeznictví“; sdíleným stopkám dejte vlastní klíč a uveďte ho u všech kapitol, které je sdílejí.',
+      'Stopky „butcher“ mají prázdný název.',
+      'Stopky „raod“ z timers nepoužívá žádná kapitola.',
+    ]);
+  });
+
   it('reports login texts and intro segments that throw instead of throwing', () => {
     const story = define({
       teams: { 1: 'Tým' },
