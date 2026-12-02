@@ -1,55 +1,19 @@
-import { PGlite } from '@electric-sql/pglite';
 import { Effect } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { makeMemoryStore } from '../src/server/store-memory.ts';
-import { makePostgresStore } from '../src/server/store-postgres.ts';
-import { LOCK_LEASE_MS, type SessionClient, type StoreShape } from '../src/server/store.ts';
-import { pgliteClient } from './pglite.ts';
+import {
+  LOCK_LEASE_MS,
+  type AdminFailures,
+  type SessionClient,
+  type StoreShape,
+} from '../src/server/store.ts';
+import { storeBackends } from './stores.ts';
 
 /**
- * What every store has to do the same way: the memory store of development and tests, and the
- * Postgres store of the deployment (on an embedded Postgres here). Each test starts from an empty
+ * What every store has to do the same way (see `storeBackends`). Each test starts from an empty
  * store. Times are not set back by hand, which only one of the stores would allow: a lease of a
  * millisecond, with a short wait, stands for a lease that ran out.
  */
-interface Backend {
-  readonly name: string;
-  readonly setup: () => Promise<void>;
-  readonly open: () => Promise<StoreShape>;
-  readonly teardown: () => Promise<void>;
-}
-
-const memory: Backend = {
-  name: 'memory store',
-  setup: async () => undefined,
-  open: async () => makeMemoryStore(),
-  teardown: async () => undefined,
-};
-
-const postgres = (): Backend => {
-  let db: PGlite | undefined;
-  return {
-    name: 'postgres store',
-    setup: async () => {
-      db = new PGlite();
-      await db.waitReady;
-    },
-    open: async () => {
-      const store = makePostgresStore(pgliteClient(db!));
-      // The first query applies the schema; the tables are then emptied for the test.
-      await Effect.runPromise(store.listTeams());
-      await db!.exec(
-        'truncate team, action_log, session, game, game_pause, admin_login, device_ban restart identity cascade',
-      );
-      return store;
-    },
-    teardown: async () => {
-      await db?.close();
-    },
-  };
-};
-
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
 const LEASE = LOCK_LEASE_MS;
@@ -61,7 +25,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const anonymous: SessionClient = { ip: undefined, userAgent: undefined, deviceId: undefined };
 const deviceClient = (deviceId: string): SessionClient => ({ ...anonymous, deviceId });
 
-describe.each([memory, postgres()])('$name', (backend) => {
+describe.each(storeBackends())('$name', (backend) => {
   let store: StoreShape;
   beforeAll(() => backend.setup());
   afterAll(() => backend.teardown());
@@ -406,16 +370,39 @@ describe.each([memory, postgres()])('$name', (backend) => {
   });
 
   describe('admin logins', () => {
-    it('counts the failed logins per address until a success', async () => {
-      expect(await run(store.adminFailures('1.2.3.4'))).toBeUndefined();
-      await run(store.recordAdminFailure('1.2.3.4'));
-      await run(store.recordAdminFailure('1.2.3.4'));
-      const failures = await run(store.adminFailures('1.2.3.4'));
-      expect(failures?.failures).toBe(2);
-      expect(failures?.lastAt).toBeInstanceOf(Date);
-      expect(await run(store.adminFailures('10.0.0.2'))).toBeUndefined();
+    it('counts the logins per address until a success', async () => {
+      const adminFailures = (key: string) => run(store.adminFailures(key));
+      const count = (seen: AdminFailures | undefined) =>
+        run(store.countAdminAttempt('1.2.3.4', seen));
+      expect(await adminFailures('1.2.3.4')).toBeUndefined();
+      expect(await count(undefined)).toBe(true);
+      const once = await adminFailures('1.2.3.4');
+      expect(once?.failures).toBe(1);
+      expect(once?.lastAt).toBeInstanceOf(Date);
+      expect(await count(once)).toBe(true);
+      expect((await adminFailures('1.2.3.4'))?.failures).toBe(2);
+      expect(await adminFailures('10.0.0.2')).toBeUndefined();
       await run(store.clearAdminFailures('1.2.3.4'));
-      expect(await run(store.adminFailures('1.2.3.4'))).toBeUndefined();
+      expect(await adminFailures('1.2.3.4')).toBeUndefined();
+    });
+
+    it('counts a login only from the count its caller saw', async () => {
+      expect(await run(store.countAdminAttempt('1.2.3.4', undefined))).toBe(true);
+      // Another login was counted since: a first login, and one that saw none, are not counted.
+      expect(await run(store.countAdminAttempt('1.2.3.4', undefined))).toBe(false);
+      const seen = await run(store.adminFailures('1.2.3.4'));
+      expect(await run(store.countAdminAttempt('1.2.3.4', seen))).toBe(true);
+      expect(await run(store.countAdminAttempt('1.2.3.4', seen))).toBe(false);
+      expect((await run(store.adminFailures('1.2.3.4')))?.failures).toBe(2);
+    });
+
+    it('counts one of the logins sent at once from the same count', async () => {
+      const seen = await run(store.adminFailures('1.2.3.4'));
+      const counted = await Promise.all(
+        Array.from({ length: 10 }, () => run(store.countAdminAttempt('1.2.3.4', seen))),
+      );
+      expect(counted.filter(Boolean)).toHaveLength(1);
+      expect((await run(store.adminFailures('1.2.3.4')))?.failures).toBe(1);
     });
   });
 });

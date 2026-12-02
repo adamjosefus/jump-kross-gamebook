@@ -237,9 +237,18 @@ export interface StoreShape {
   /** Every pause of the game, the earliest first. */
   readonly listPauses: () => Effect.Effect<readonly PauseRow[], StoreError>;
 
-  /** Failed admin logins from `key` (the client's address) since the last success. */
+  /** Admin logins from `key` (the client's address) counted since the last success. */
   readonly adminFailures: (key: string) => Effect.Effect<AdminFailures | undefined, StoreError>;
-  readonly recordAdminFailure: (key: string) => Effect.Effect<void, StoreError>;
+  /**
+   * Counts a login from `key` before its password is checked, so parallel guesses cannot all get
+   * past the lockout: only while the count is still what the caller `seen` (undefined: none), in
+   * one write. False when another login was counted first; nothing changed then, and the caller
+   * reads the count again.
+   */
+  readonly countAdminAttempt: (
+    key: string,
+    seen: AdminFailures | undefined,
+  ) => Effect.Effect<boolean, StoreError>;
   readonly clearAdminFailures: (key: string) => Effect.Effect<void, StoreError>;
 
   readonly recentLog: (limit: number) => Effect.Effect<readonly LogRow[], StoreError>;

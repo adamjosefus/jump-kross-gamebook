@@ -481,13 +481,19 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
         yield* store.dropLock(previousSession);
       }
 
-      const touched = yield* store.touchSession(
-        sessionId,
-        new Date(Date.now() - PLAYER_SESSION_TTL_MS),
-        LOCK_LEASE_MS,
-      );
+      const touched = yield* resolveSession(sessionId);
       return { sessionId, view: yield* playerView(team.id, touched?.holdsLock ?? false) };
     });
+
+    /**
+     * The team of a device's session, and whether the team plays on it; undefined when the session
+     * expired, was logged out or its device banned. The session takes the team's lock when free.
+     */
+    const resolveSession = (sessionId: string) =>
+      store.touchSession(sessionId, new Date(Date.now() - PLAYER_SESSION_TTL_MS), LOCK_LEASE_MS);
+
+    /** Logs the device out; the team's lock it may hold is free at once. */
+    const logout = (sessionId: string) => store.deleteSession(sessionId);
 
     // -------------------------------------------------------------------------------------------
     // Admin
@@ -972,6 +978,8 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
 
     return {
       login,
+      resolveSession,
+      logout,
       playerView,
       choose,
       scan,

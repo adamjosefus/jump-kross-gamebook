@@ -1051,7 +1051,7 @@ describe('server failures', () => {
       isBanned: fail,
       listBans: fail,
       adminFailures: fail,
-      recordAdminFailure: fail,
+      countAdminAttempt: fail,
       clearAdminFailures: fail,
       recentLog: fail,
       listMoves: fail,

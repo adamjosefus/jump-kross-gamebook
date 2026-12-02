@@ -510,13 +510,22 @@ export const makePostgresStore = (client: SqlClient) => {
         const [row] = await run(sql`select failures, last_at from admin_login where key = ${key}`);
         return row === undefined ? undefined : toFailures(row);
       }),
-    recordAdminFailure: (key) =>
-      query(
-        async () =>
-          void (await run(sql`
-            insert into admin_login (key, failures, last_at) values (${key}, 1, now())
-            on conflict (key) do update set failures = admin_login.failures + 1, last_at = now()`)),
-      ),
+    countAdminAttempt: (key, seen) =>
+      query(async () => {
+        // Compared by the count alone: the time comes back rounded to milliseconds.
+        const rows = await run(
+          seen === undefined
+            ? sql`
+                insert into admin_login (key, failures, last_at) values (${key}, 1, now())
+                on conflict (key) do nothing
+                returning key`
+            : sql`
+                update admin_login set failures = failures + 1, last_at = now()
+                where key = ${key} and failures = ${seen.failures}
+                returning key`,
+        );
+        return rows.length > 0;
+      }),
     clearAdminFailures: (key) =>
       query(async () => void (await run(sql`delete from admin_login where key = ${key}`))),
 

@@ -375,10 +375,15 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
     listPauses: () => Effect.sync(() => data.pauses),
 
     adminFailures: (key) => Effect.sync(() => adminFailures.get(key)),
-    recordAdminFailure: (key) =>
+    countAdminAttempt: (key, seen) =>
       Effect.sync(() => {
         const current = adminFailures.get(key);
+        if (current?.failures !== seen?.failures) {
+          return false;
+        }
+
         adminFailures.set(key, { failures: (current?.failures ?? 0) + 1, lastAt: new Date() });
+        return true;
       }),
     clearAdminFailures: (key) => Effect.sync(() => void adminFailures.delete(key)),
 
