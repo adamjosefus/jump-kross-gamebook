@@ -511,7 +511,14 @@ export type MermaidDetail = 'summaries' | 'full';
  * which Mermaid then names by its id: a summary that is the same as the id is still read back.
  */
 const mermaidLabel = (node: DraftNode, detail: MermaidDetail): string | undefined => {
-  const summary = mermaidText(node.summary);
+  // A summary of several lines keeps them, each a line of the label.
+  const summary = node.summary
+    .split('\n')
+    .map(mermaidText)
+    .filter((line) => {
+      return line !== '';
+    })
+    .join('<br>');
   const texts = node.segments.filter((segment) => {
     return segment.text.trim() !== '';
   });

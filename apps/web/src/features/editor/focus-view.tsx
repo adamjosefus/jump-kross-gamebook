@@ -95,7 +95,7 @@ export const FocusView = ({
   const node = draft.nodes.find((candidate) => {
     return candidate.id === id;
   });
-  const summaryField = React.useRef<HTMLInputElement>(null);
+  const summaryField = React.useRef<HTMLTextAreaElement>(null);
   /**
    * Whether the node had no summary yet, spaces alone being none, when it was opened: then it is
    * summed up first, and the text editor does not take the focus. Kept for the opening, so writing
@@ -318,9 +318,6 @@ export const FocusView = ({
                     edit('summary', (current) => ({ ...current, summary }));
                   })
                 }
-                // One line, so the summary keeps as high as the panel's id beside it; a longer one
-                // scrolls in the field.
-                singleLine
                 inputRef={summaryField}
                 className='text-base leading-6'
               />

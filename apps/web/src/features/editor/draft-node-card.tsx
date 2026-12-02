@@ -37,7 +37,8 @@ export const FAR_SUMMARY_FONT = `min(calc(${FAR_SUMMARY_SIZE}px * var(--zoom-out
 const NO_SUMMARY = '—';
 
 /** The summary as it covers the card from afar; the same in the room kept for it. */
-const FAR_SUMMARY = 'p-5 leading-tight font-normal wrap-break-word hyphens-auto';
+const FAR_SUMMARY =
+  'p-5 leading-tight font-normal whitespace-pre-line wrap-break-word hyphens-auto';
 
 /** How far a card can be resized, in pixels. */
 const SIZE_LIMITS = { width: [240, 800], height: [120, 2000] } as const;
@@ -609,7 +610,7 @@ export const DraftNodeCard = ({
           <div className='flex flex-col gap-1 px-3 pt-1'>
             <p
               className={cn(
-                'text-sm leading-snug font-medium',
+                'text-sm leading-snug font-medium whitespace-pre-line',
                 node.summary === '' && 'text-foreground/20',
               )}
             >

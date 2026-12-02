@@ -133,7 +133,7 @@ describe('fromMermaid', () => {
     expect(read.nodes).toEqual([
       {
         id: 'probuzeni_prazdny',
-        summary: 'Probuzení: prázdný dormitář, dohořívající lampa',
+        summary: 'Probuzení: prázdný dormitář,\ndohořívající lampa',
         note: 'Kapitola: Matutinum → Prima',
         segments: [{ text: '' }],
         choices: [
@@ -191,6 +191,23 @@ describe('fromMermaid', () => {
       ],
     };
     expect(draftOf(toMermaid(draft, 'full'))).toEqual(draft);
+  });
+
+  it('keeps a summary of several lines through both diagrams', () => {
+    const draft: Draft = {
+      version: 1,
+      starts: ['pekarna'],
+      nodes: [
+        {
+          id: 'pekarna',
+          summary: 'Pekárna\nVoní to',
+          segments: [{ text: 'Pekařka čeká.' }],
+          choices: [],
+        },
+      ],
+    };
+    expect(draftOf(toMermaid(draft, 'full'))).toEqual(draft);
+    expect(draftOf(toMermaid(draft)).nodes[0]!.summary).toBe('Pekárna\nVoní to');
   });
 
   it('reads an arrow with its text written without spaces', () => {

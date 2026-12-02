@@ -489,17 +489,13 @@ export const Section = ({
   </section>
 );
 
-/**
- * A text field without a frame that grows with its text, or keeps to one line when `singleLine`;
- * read-only without `onChange`.
- */
+/** A text field without a frame that grows with its text; read-only without `onChange`. */
 export const Field = ({
   value,
   placeholder,
   onChange,
   onFocus,
   onBlur,
-  singleLine = false,
   inputRef,
   className,
 }: {
@@ -508,9 +504,8 @@ export const Field = ({
   readonly onChange: ((value: string) => void) | undefined;
   readonly onFocus?: () => void;
   readonly onBlur?: () => void;
-  readonly singleLine?: boolean;
-  /** The one-line field, to be focused from outside. */
-  readonly inputRef?: React.Ref<HTMLInputElement>;
+  /** The field, to be focused from outside. */
+  readonly inputRef?: React.Ref<HTMLTextAreaElement>;
   readonly className?: string;
 }) => {
   const props = {
@@ -521,22 +516,10 @@ export const Field = ({
     ...(onBlur === undefined ? {} : { onBlur }),
   };
   const look = 'w-full bg-transparent outline-none placeholder:text-muted-foreground/60';
-  if (singleLine) {
-    return (
-      <input
-        {...props}
-        ref={inputRef}
-        onChange={(event) => {
-          onChange?.(event.target.value);
-        }}
-        className={cn(look, 'truncate', className)}
-      />
-    );
-  }
-
   return (
     <textarea
       {...props}
+      ref={inputRef}
       rows={1}
       onChange={(event) => {
         onChange?.(event.target.value);

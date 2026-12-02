@@ -290,13 +290,23 @@ const plain = (label: string) =>
 /** A label in Mermaid's markdown, in backticks inside its quotes, without them. */
 const unmarked = (label: string) => /^`([^]*)`$/.exec(label.trim())?.[1] ?? label;
 
-/** A text on one line, for a summary or a choice; a no-break space stays. */
+/** A text on one line, for a choice; a no-break space stays. */
 const oneLine = (text: string) => text.replaceAll(/[ \t\r\n]+/g, ' ').replaceAll(/^ | $/g, '');
+
+/** A summary: its lines, each on one line, without the empty ones. */
+const summaryOf = (text: string) =>
+  text
+    .split('\n')
+    .map(oneLine)
+    .filter((line) => {
+      return line !== '';
+    })
+    .join('\n');
 
 /**
  * A node's fields from its label. The label `toMermaid` writes with the full detail is read back
  * whole: the summary in bold, the note in italics, then the segments, each a paragraph. Any other
- * label is the summary, all its lines; a node with no label, as `toMermaid` writes one without a
+ * label is the summary, with all its lines; a node with no label, as `toMermaid` writes one without a
  * summary, has none.
  */
 const fieldsOf = (label: string | undefined): Pick<DraftNode, 'summary' | 'note' | 'segments'> => {
@@ -305,14 +315,14 @@ const fieldsOf = (label: string | undefined): Pick<DraftNode, 'summary' | 'note'
     return { summary: '', segments: empty };
   }
 
-  // Any other label, on several lines too, as a hand-written diagram has, is the summary whole:
-  // its lines joined into one, and the node's text left for the author.
+  // Any other label, on several lines too, as a hand-written diagram has, is the summary whole,
+  // with its lines; the node's text is left for the author.
   const full = /^\s*<b>([^]*?)<\/b>([^]*)$/i.exec(label);
   if (full === null) {
-    return { summary: oneLine(plain(unmarked(label))), segments: empty };
+    return { summary: summaryOf(plain(unmarked(label))), segments: empty };
   }
 
-  const summary = oneLine(plain(full[1]!));
+  const summary = summaryOf(plain(full[1]!));
   // The note in italics first, taken whole: a paragraph break inside it is no segment's.
   const italic = /^(?:\s*<br\s*\/?>)*\s*<i>([^]*?)<\/i>([^]*)$/i.exec(full[2]!);
   const note = italic === null ? undefined : plain(italic[1]!);
