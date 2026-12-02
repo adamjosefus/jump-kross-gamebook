@@ -7,6 +7,7 @@ import {
   startPosition,
   unsoundStateKeys,
   type MoveResult,
+  nodeOf,
 } from '@gamebook/core';
 import { Effect } from 'effect';
 
@@ -49,7 +50,7 @@ const clip = (value: string | undefined, length: number) => {
 export const makePlayerGame = (context: GameContext) => {
   const { store, story, gameSettings, identityOf, isEnd, teamOf, qrCodeOf } = context;
 
-  const introNode = story.nodes[story.introNode];
+  const introNode = nodeOf(story, story.introNode);
   const introContent = {
     segments: introSegments(story),
     ...(introNode?.scanTitle === undefined ? {} : { scanTitle: introNode.scanTitle }),

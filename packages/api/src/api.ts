@@ -328,6 +328,8 @@ export const StoryGraph = Schema.Struct({
   order: Schema.Array(Schema.String),
   /** The node every team starts at; the previews are computed from it. */
   start: Schema.optionalKey(Schema.String),
+  /** Set when the exploration hit its limit, so nodes not marked `reached` may still be. */
+  truncated: Schema.optionalKey(Schema.Boolean),
   nodes: Schema.Record(
     Schema.String,
     Schema.Struct({

@@ -7,6 +7,7 @@ import {
   startPosition,
   unsoundStateKeys,
   type MoveResult,
+  nodeOf,
 } from '@gamebook/core';
 import { Effect } from 'effect';
 
@@ -41,7 +42,7 @@ export const makePlaytest = (context: GameContext) => {
     const team =
       scanned ?? story.teams.find((known) => known.id === input.team) ?? sampleTeam(story);
     if (input.position !== undefined) {
-      if (!Object.hasOwn(story.nodes, input.position.node)) {
+      if (nodeOf(story, input.position.node) === undefined) {
         return yield* notFound(`Uzel ${input.position.node}`);
       }
 
@@ -74,7 +75,7 @@ export const makePlaytest = (context: GameContext) => {
     }
 
     const { position } = result;
-    const node = story.nodes[position.node];
+    const node = nodeOf(story, position.node);
     const rendered = renderNode(story, position, team);
     if (node === undefined || rendered === undefined) {
       return yield* notFound(`Uzel ${position.node}`);

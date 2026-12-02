@@ -1,4 +1,4 @@
-import { startPosition, unsoundStateKeys, type State } from '@gamebook/core';
+import { nodeOf, startPosition, unsoundStateKeys, type State } from '@gamebook/core';
 import { Effect } from 'effect';
 
 import {
@@ -64,7 +64,7 @@ export const makeTeamAdmin = (context: GameContext) => {
       id: team.id,
       name: teamName(team.id),
       ...(team.node === undefined ? {} : { node: team.node }),
-      nodeExists: team.node === undefined || Object.hasOwn(story.nodes, team.node),
+      nodeExists: team.node === undefined || nodeOf(story, team.node) !== undefined,
       state: team.state,
       revision: team.revision,
       finished: team.finishedAt !== undefined,
@@ -268,8 +268,7 @@ export const makeTeamAdmin = (context: GameContext) => {
 
   const moveTeam = Effect.fn('Game.moveTeam')(function* (id: number, node: string, given: State) {
     const team = yield* requireTeam(id);
-    // `story.nodes[node]` alone would find `toString` and the like on the prototype.
-    if (!Object.hasOwn(story.nodes, node)) {
+    if (nodeOf(story, node) === undefined) {
       return yield* notFound(`Uzel ${node}`);
     }
 
