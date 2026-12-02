@@ -345,11 +345,12 @@ const RAISED_SOURCE_Z_INDEX = 1002;
 const RAISED_LABEL_Z_INDEX = 1003;
 
 /**
- * The selected edge: in the text's color like the line around a selected card, white on the dark
- * canvas; twice as thick, over the other edges.
+ * The selected edge: in the text's color, white on the dark canvas; twice as thick, over the other
+ * edges, with the thin yellow line along it that a selected card has around it.
  */
 const SELECTED_COLOR = 'var(--foreground)';
-const SELECTED_STROKE = 'calc(2 * var(--xy-edge-stroke-width, 1))';
+const SELECTED_WIDTH = 2;
+const SELECTED_STROKE = `calc(${SELECTED_WIDTH} * var(--xy-edge-stroke-width, 1))`;
 const SELECTED_EDGE_Z_INDEX = 1000;
 
 /** Whether an event is in the room around a card, which only shows its dots sooner. */
@@ -1036,7 +1037,12 @@ const Canvas = ({
           markerEnd: { ...ARROW_HEAD, color: SELECTED_COLOR },
           style: { stroke: SELECTED_COLOR, strokeWidth: SELECTED_STROKE },
           zIndex: SELECTED_EDGE_Z_INDEX,
-          data: { ...data, color: SELECTED_COLOR, labelZIndex: RAISED_LABEL_Z_INDEX },
+          data: {
+            ...data,
+            color: SELECTED_COLOR,
+            labelZIndex: RAISED_LABEL_Z_INDEX,
+            outlined: SELECTED_WIDTH,
+          },
         };
       }
 

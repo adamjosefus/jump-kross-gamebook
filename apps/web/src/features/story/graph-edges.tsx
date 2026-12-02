@@ -53,6 +53,17 @@ export const SCREEN_FOCUS_LINE: FocusLine = {
 export const SELECTED_OUTLINE =
   'outline-[length:var(--line,1px)] outline-offset-[calc(3*var(--line,1px))] outline-yellow-500 dark:outline-yellow-400';
 
+/**
+ * The same yellow line along both sides of a selected edge, as far off it as `SELECTED_OUTLINE` is
+ * off a card: drawn as a wide yellow stroke under a narrower one in the canvas's color, so of the
+ * yellow only a line each side shows; in screen pixels, at any zoom of the canvas.
+ */
+const SELECTED_EDGE_LINE = 'stroke-yellow-500 dark:stroke-yellow-400';
+const selectedEdgeOutline = (edgeWidth: number) => ({
+  line: `calc(${edgeWidth + 8} * var(--line, 1px))`,
+  gap: `calc(${edgeWidth + 6} * var(--line, 1px))`,
+});
+
 /** How much of the zoom `--zoom-out-soft` takes back: text that grows as the canvas shrinks, slower. */
 const SOFT_ZOOM_OUT = 0.4;
 
@@ -103,6 +114,11 @@ export type RouteEdge = Edge<
     /** The edge is a QR choice, or a button's; missing, the label has no icon. */
     readonly qr?: boolean;
     readonly label?: Box;
+    /**
+     * The edge is selected: a thin yellow line runs along it on both sides, as around a selected
+     * card; the number is how wide the edge itself is, in screen pixels.
+     */
+    readonly outlined?: number;
     /** Of the label; the theme's text color when missing. */
     readonly color?: string;
     /** The edge leads to the focused node, so its arrow clears a gap in the line around it. */
@@ -410,6 +426,7 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
   const line = data.focusLine ?? SCREEN_FOCUS_LINE;
   const drawn = data.lineHidden !== true;
   const gap = drawn && data.focusTarget === true ? focusLineGap(data.points, line) : undefined;
+  const outline = data.outlined === undefined ? undefined : selectedEdgeOutline(data.outlined);
   return (
     <>
       {gap !== undefined && (
@@ -420,6 +437,22 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
           strokeWidth={line.width}
           {...(gap.transform === undefined ? {} : { style: { transform: gap.transform } })}
         />
+      )}
+      {drawn && outline !== undefined && (
+        <>
+          <path
+            d={path}
+            fill='none'
+            className={SELECTED_EDGE_LINE}
+            style={{ strokeWidth: outline.line }}
+          />
+          <path
+            d={path}
+            fill='none'
+            stroke='var(--graph-canvas)'
+            style={{ strokeWidth: outline.gap }}
+          />
+        </>
       )}
       {drawn && (
         <BaseEdge
