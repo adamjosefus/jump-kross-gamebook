@@ -1,7 +1,6 @@
 import {
   IconAlertTriangle,
   IconBraces,
-  IconChevronDown,
   IconClipboardText,
   IconSchema,
   IconUpload,
@@ -25,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ToolbarMenu } from '@/features/story/graph-toolbar';
 
 import { choicesText, nodesText, type Draft } from './draft';
@@ -90,11 +90,16 @@ export const ImportMenu = ({ onImport }: { readonly onImport: (source: ImportSou
   return (
     <>
       <ToolbarMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant='ghost' size='sm'>
-            <IconUpload /> Import <IconChevronDown className='opacity-60' />
-          </Button>
-        </DropdownMenuTrigger>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button variant='ghost' size='icon-sm' aria-label='Import'>
+                <IconUpload />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent sideOffset={6}>Import</TooltipContent>
+        </Tooltip>
         <DropdownMenuContent align='end' className='w-72'>
           <DropdownMenuItem
             onSelect={() => {

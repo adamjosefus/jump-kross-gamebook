@@ -3,11 +3,10 @@ import {
   IconArrowsDiagonalMinimize2,
   IconArrowBackUp,
   IconArrowForwardUp,
-  IconChevronDown,
   IconBraces,
+  IconDeviceGamepad2,
   IconDownload,
   IconFileText,
-  IconPlayerPlay,
   IconSchema,
   IconSearch,
 } from '@tabler/icons-react';
@@ -21,7 +20,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { saveBlob } from '@/features/admin/download';
+import { Hint } from '@/features/admin/tool-hint';
 import {
   GraphToolbar,
   ToolbarMenu,
@@ -101,11 +102,16 @@ const download = (text: string, name: string, type: string) => {
  */
 const ExportMenu = ({ draft, name }: { readonly draft: Draft; readonly name: string }) => (
   <ToolbarMenu>
-    <DropdownMenuTrigger asChild>
-      <Button variant='ghost' size='sm'>
-        <IconDownload /> Export <IconChevronDown className='opacity-60' />
-      </Button>
-    </DropdownMenuTrigger>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <DropdownMenuTrigger asChild>
+          <Button variant='ghost' size='icon-sm' aria-label='Export'>
+            <IconDownload />
+          </Button>
+        </DropdownMenuTrigger>
+      </TooltipTrigger>
+      <TooltipContent sideOffset={6}>Export</TooltipContent>
+    </Tooltip>
     <DropdownMenuContent align='end' className='w-72'>
       <DropdownMenuItem
         onSelect={() => {
@@ -526,17 +532,19 @@ const Editor = ({
                   writeEdgeStyle(next);
                 }}
               />
-              <Button
-                variant='ghost'
-                size='sm'
-                disabled={start === undefined}
-                onClick={() => {
-                  setPlay(start === undefined ? undefined : startPlay(draft, start));
-                }}
-                title='Zahrát příběh od začátku. P na vybraném uzlu hraje od něj.'
-              >
-                <IconPlayerPlay /> Hrát
-              </Button>
+              <Hint text='Hrát příběh od začátku. P na vybraném uzlu hraje od něj.'>
+                <Button
+                  variant='ghost'
+                  size='icon-sm'
+                  disabled={start === undefined}
+                  onClick={() => {
+                    setPlay(start === undefined ? undefined : startPlay(draft, start));
+                  }}
+                  aria-label='Hrát'
+                >
+                  <IconDeviceGamepad2 />
+                </Button>
+              </Hint>
               <ToolbarSeparator />
               <ImportMenu onImport={setImporting} />
               <ExportMenu draft={draft} name={file.handle.name} />
