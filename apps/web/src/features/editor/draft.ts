@@ -1,5 +1,7 @@
 import type { Theme } from '@gamebook/core';
 
+import { czechPlural } from '@/lib/czech-plural';
+
 /**
  * A story draft from the editor: the text and the shape of the story, without its logic. It is
  * turned into a `defineStory` script by hand or by an LLM; `docs/story-draft.md` says how.
@@ -61,14 +63,9 @@ export interface DraftChoice {
   readonly to: string;
 }
 
-/** A count with the Czech word in the right form: `one` for 1, `few` for 2 to 4, else `many`. */
-const countText = (count: number, one: string, few: string, many: string) => {
-  if (count === 1) {
-    return `1 ${one}`;
-  }
-
-  return `${count} ${count >= 2 && count <= 4 ? few : many}`;
-};
+/** A count with the Czech word in the right form, e.g. „3 uzly“. */
+const countText = (count: number, one: string, few: string, many: string) =>
+  `${count} ${czechPlural(count, one, few, many)}`;
 
 /** The number of nodes, e.g. „3 uzly“. */
 export const nodesText = (count: number): string => countText(count, 'uzel', 'uzly', 'uzlů');

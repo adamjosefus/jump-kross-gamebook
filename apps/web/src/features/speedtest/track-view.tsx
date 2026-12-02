@@ -2,18 +2,12 @@ import { IconZoomReset } from '@tabler/icons-react';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
+import { czechPlural } from '@/lib/czech-plural';
 import { cn } from '@/lib/utils';
 
 import { compass } from './compass';
 import type { Fix } from './location';
-import {
-  czechPlural,
-  formatMbps,
-  OUTCOME_LABEL,
-  type Sample,
-  SPEED_BANDS,
-  speedColor,
-} from './model';
+import { formatMbps, OUTCOME_LABEL, type Sample, SPEED_BANDS, speedColor } from './model';
 import {
   drawDurationMs,
   type Fitted,

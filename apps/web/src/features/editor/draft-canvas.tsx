@@ -57,6 +57,7 @@ import {
   type BoxLayout,
 } from '@/features/story/graph-layout';
 import { tagColor, type TagColor } from '@/features/story/tag-colors';
+import { czechPlural } from '@/lib/czech-plural';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -366,15 +367,6 @@ const rangeText = ({ min, max }: Range) => {
   return min === max ? number(min) : `${number(min)}–${number(max)}`;
 };
 
-/** The Czech word after a number, e.g. „1 uzel“, „3 uzly“, „5 uzlů“. */
-const counted = (count: number, one: string, few: string, many: string) => {
-  if (count === 1) {
-    return one;
-  }
-
-  return count >= 2 && count <= 4 ? few : many;
-};
-
 /**
  * How much the numbers under the end rings resist the zoom: 0 zooms them with the canvas, 1 keeps
  * them as large on the screen at any zoom. At 0.75 they are 8 px high at the zoom of 0.3 against
@@ -411,7 +403,7 @@ const EndRing = ({ data: { routes, difference } }: NodeProps<EndFlowNode>) => {
           style={{ transform: `scale(${scale})`, transformOrigin: 'top center' }}
         >
           <div>
-            {rangeText(routes.steps)} {counted(routes.steps.max, 'uzel', 'uzly', 'uzlů')}
+            {rangeText(routes.steps)} {czechPlural(routes.steps.max, 'uzel', 'uzly', 'uzlů')}
           </div>
           {difference !== undefined && (
             <div
@@ -1931,9 +1923,9 @@ const Canvas = ({
     const arrows = choices.length + starts.length;
     const parts = [
       ...(removedNodes.length > 0
-        ? [`${removedNodes.length} ${counted(removedNodes.length, 'uzel', 'uzly', 'uzlů')}`]
+        ? [`${removedNodes.length} ${czechPlural(removedNodes.length, 'uzel', 'uzly', 'uzlů')}`]
         : []),
-      ...(arrows > 0 ? [`${arrows} ${counted(arrows, 'šipku', 'šipky', 'šipek')}`] : []),
+      ...(arrows > 0 ? [`${arrows} ${czechPlural(arrows, 'šipku', 'šipky', 'šipek')}`] : []),
     ];
     return {
       question: `Smazat ${parts.join(' a ')}?`,

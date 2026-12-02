@@ -39,6 +39,7 @@ import {
   type EdgeStyle,
   type Spacing,
 } from '@/features/story/graph-view';
+import { czechPlural } from '@/lib/czech-plural';
 
 import {
   draftProblems,
@@ -138,13 +139,8 @@ const ExportMenu = ({ draft, name }: { readonly draft: Draft; readonly name: str
 );
 
 /** „1 problém“, „3 problémy“, „5 problémů“. */
-const problemsText = (count: number) => {
-  if (count === 1) {
-    return '1 problém';
-  }
-
-  return count >= 2 && count <= 4 ? `${count} problémy` : `${count} problémů`;
-};
+const problemsText = (count: number) =>
+  `${count} ${czechPlural(count, 'problém', 'problémy', 'problémů')}`;
 
 /**
  * How many problems the draft has, as a button that brings the first node with one to the middle

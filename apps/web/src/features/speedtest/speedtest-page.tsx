@@ -31,12 +31,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { saveBlob } from '@/features/admin/download';
+import { czechPlural } from '@/lib/czech-plural';
 import { cn } from '@/lib/utils';
 
 import { MAX_RUN_HOURS, onWifi, type State } from './controller';
 import type { Fix } from './location';
 import {
-  czechPlural,
   exportFileName,
   formatMbps,
   mailtoHref,
