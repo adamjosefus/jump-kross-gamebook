@@ -182,13 +182,15 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
           teams.set(id, { ...team, startedAt: team.startedAt ?? new Date() });
         }
       }),
-    clearTiming: (id) =>
+    resetTeam: (id, start) =>
       Effect.sync(() => {
         const team = teams.get(id);
-        if (team !== undefined) {
-          teams.set(id, { ...team, startedAt: undefined });
+        if (team === undefined) {
+          return undefined;
         }
 
+        const reset = { ...move(team, start, new Date()), startedAt: undefined };
+        teams.set(id, reset);
         for (const [sessionId, session] of sessions) {
           if (session.teamId === id) {
             sessions.delete(sessionId);
@@ -197,6 +199,7 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
 
         locks.delete(id);
         releases.delete(id);
+        return reset;
       }),
     resetTiming: (id) =>
       Effect.sync(() => {

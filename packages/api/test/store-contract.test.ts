@@ -211,23 +211,54 @@ describe.each([memory, postgres()])('$name', (backend) => {
   });
 
   describe('timing', () => {
-    it('records the first login once and clears it with the sessions and the lock', async () => {
+    it('records the first login once', async () => {
       await run(store.ensureTeam(1));
-      await run(store.createSession('a', 1, deviceClient('device-a')));
       await run(store.markStarted(1));
       const started = (await run(store.getTeam(1)))!.startedAt;
       expect(started).toBeInstanceOf(Date);
       await run(store.markStarted(1));
       expect((await run(store.getTeam(1)))!.startedAt).toEqual(started);
+    });
 
+    it('resets a team to the start with its first login, sessions and lock in one go', async () => {
+      const team = await run(store.ensureTeam(1));
+      await run(
+        store.moveTeam(1, team.revision, {
+          node: 'B1',
+          state: { gold: 5 },
+          finished: true,
+          action: 'choice:0',
+        }),
+      );
+      await run(store.markStarted(1));
+      await run(store.createSession('a', 1, deviceClient('device-a')));
+      await run(store.createSession('b', 1, deviceClient('device-b')));
       expect((await touch('a'))?.holdsLock).toBe(true);
       await run(store.releaseLock('a'));
-      await run(store.clearTiming(1));
-      expect((await run(store.getTeam(1)))!.startedAt).toBeUndefined();
+
+      const reset = await run(
+        store.resetTeam(1, { node: 'A1', state: { gold: 100 }, finished: false, action: 'reset' }),
+      );
+      expect(reset).toMatchObject({ node: 'A1', state: { gold: 100 }, revision: 2 });
+      expect(reset?.startedAt).toBeUndefined();
+      expect(reset?.finishedAt).toBeUndefined();
+      expect(await run(store.getTeam(1))).toEqual(reset);
       expect(await touch('a')).toBeUndefined();
+      expect(await touch('b')).toBeUndefined();
+      expect((await run(store.recentLog(1)))[0]).toMatchObject({
+        teamId: 1,
+        action: 'reset',
+        fromNode: 'B1',
+        toNode: 'A1',
+      });
       // The release went with the lock: the device logs in again and plays.
       await run(store.createSession('again', 1, deviceClient('device-a')));
       expect((await touch('again'))?.holdsLock).toBe(true);
+      // A team without a row is not created.
+      expect(
+        await run(store.resetTeam(9, { node: 'A1', state: {}, finished: false, action: 'reset' })),
+      ).toBeUndefined();
+      expect(await run(store.getTeam(9))).toBeUndefined();
     });
 
     it('resets the timing of a team on its way only', async () => {

@@ -1032,7 +1032,7 @@ describe('server failures', () => {
       moveTeam: fail,
       resetTeams: fail,
       markStarted: fail,
-      clearTiming: fail,
+      resetTeam: fail,
       resetTiming: fail,
       gameStartedAt: fail,
       startGame: fail,

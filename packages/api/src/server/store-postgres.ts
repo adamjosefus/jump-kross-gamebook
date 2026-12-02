@@ -265,21 +265,35 @@ export const makePostgresStore = (client: SqlClient) => {
             sql`update team set started_at = coalesce(started_at, now()) where id = ${id}`,
           )),
       ),
-    clearTiming: (id) =>
-      query(() =>
-        transaction([
-          sql`
+    resetTeam: (id, start) =>
+      query(async () => {
+        // One statement, like `moveTeam`; `previous` holds the node the team left.
+        const [row] = await run(sql`
+          with previous as (select node from team where id = ${id}),
+          updated as (
             update team set
+              node = ${start.node ?? null},
+              state = ${JSON.stringify(start.state)}::jsonb,
+              revision = revision + 1,
+              finished_at = case when ${start.finished} then coalesce(finished_at, now()) else null end,
               started_at = null,
               lock_session = null,
               lock_seen_at = null,
               lock_released_session = null,
               lock_released_device = null,
-              lock_released_at = null
-            where id = ${id}`,
-          sql`delete from session where team_id = ${id}`,
-        ]),
-      ),
+              lock_released_at = null,
+              updated_at = now()
+            where id = ${id}
+            returning *
+          ),
+          logged as (
+            insert into action_log (team_id, action, from_node, to_node, state)
+            select updated.id, ${start.action}, (select node from previous), updated.node, updated.state from updated
+          ),
+          logged_out as (delete from session where team_id in (select id from updated))
+          select * from updated`);
+        return row === undefined ? undefined : toTeam(row);
+      }),
     resetTiming: (id) =>
       query(async () => {
         // One statement, so the check of the end and the clearing cannot be split by a move.

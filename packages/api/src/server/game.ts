@@ -778,15 +778,18 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
     const resetTeam = Effect.fn('Game.resetTeam')(function* (id: number) {
       const team = yield* requireTeam(id);
       const start = startPosition(story);
-      const moved = yield* adminMove(team, {
+      // Whatever the team's devices do meanwhile, like `adminMove`.
+      const reset = yield* store.resetTeam(team.id, {
         node: start?.node,
         state: start?.state ?? {},
         finished: false,
         action: 'reset',
       });
-      yield* store.clearTiming(id);
-      // The row from the move still has the old first login.
-      return yield* singleTeamStatus({ ...moved, startedAt: undefined });
+      if (reset === undefined) {
+        return yield* Effect.die(new Error(`Tým ${team.id} zmizel.`));
+      }
+
+      return yield* singleTeamStatus(reset);
     });
 
     /**

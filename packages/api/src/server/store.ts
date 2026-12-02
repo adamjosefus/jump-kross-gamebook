@@ -156,16 +156,20 @@ export interface StoreShape {
   /** Records the team's first login; later calls change nothing. */
   readonly markStarted: (id: number) => Effect.Effect<void, StoreError>;
   /**
-   * Forgets the first login, logs the team's devices out and frees its lock with any release of
-   * it, whatever the team's state, as after its move back to the start: its next login starts its
-   * clock and plays.
+   * Moves the team to `start` at whatever revision it is, forgets its first login, logs its
+   * devices out and frees its lock with any release of it, in one write: its next login starts its
+   * clock and plays, and a device's move at the same moment cannot come between the move and the
+   * rest. Returns the team as it is then, or undefined when the team has no row.
    */
-  readonly clearTiming: (id: number) => Effect.Effect<void, StoreError>;
+  readonly resetTeam: (
+    id: number,
+    start: TeamMove,
+  ) => Effect.Effect<TeamRow | undefined, StoreError>;
   /**
-   * The same for a team on its way, which keeps where it is: in one write, so a team that reaches
-   * the end at the same moment keeps its times. The action log gets a `reset-time` row with no
-   * target node, which is not a visit. False when the team is at the end or does not exist, and
-   * nothing changed.
+   * Forgets the first login, logs the devices out and frees the lock of a team on its way, which
+   * keeps where it is: in one write, so a team that reaches the end at the same moment keeps its
+   * times. The action log gets a `reset-time` row with no target node, which is not a visit. False
+   * when the team is at the end or does not exist, and nothing changed.
    */
   readonly resetTiming: (id: number) => Effect.Effect<boolean, StoreError>;
 
