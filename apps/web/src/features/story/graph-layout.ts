@@ -1,6 +1,10 @@
 import type { XYPosition } from '@xyflow/react';
-import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
-import ELK from 'elkjs/lib/elk.bundled.js';
+import ELK, {
+  type ELK as LayoutEngine,
+  type ElkExtendedEdge,
+  type ElkNode,
+} from 'elkjs/lib/elk-api';
+import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
 
 /** Filled dot with an arrow into the first nodes, like the initial state of a state machine. */
 export const INITIAL_SIZE = 14;
@@ -102,7 +106,25 @@ export interface LayoutInput {
   readonly options?: Readonly<Record<string, string>>;
 }
 
-export const elk = new ELK();
+/**
+ * The ELK layout engine, in a Web Worker of its own: the engine is about 1.5 MB of code and a large
+ * story takes it a while, so it neither weighs on the page's bundle nor holds up the page. Made on
+ * the first layout and kept for the next ones.
+ */
+let engine: LayoutEngine | undefined;
+
+/**
+ * Lays out with `next` from now on instead of the engine in a Web Worker. Tests run in Node, which
+ * has no Web Workers, and give the engine running in their own thread.
+ */
+export const setLayoutEngine = (next: LayoutEngine): void => {
+  engine = next;
+};
+
+const layoutEngine = (): LayoutEngine => {
+  engine ??= new ELK({ workerUrl: elkWorkerUrl });
+  return engine;
+};
 
 /** Longest line of a label, in characters; a longer word keeps its own line. */
 const LABEL_LINE_LENGTH = 14;
@@ -318,7 +340,7 @@ export const layoutBoxes = async ({
       })),
     ],
   };
-  const result = await elk.layout(input);
+  const result = await layoutEngine().layout(input);
   const all = flatten(result);
   const groupOf = new Map(boxes.map(({ id, group }) => [id, group]));
   return {

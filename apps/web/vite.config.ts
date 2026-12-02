@@ -152,8 +152,9 @@ export default defineConfig({
   server: { host: true },
   build: {
     target: ['safari16.4', 'chrome111'],
-    // The story graph in the admin is about 1.7 MB minified, nearly all of it the ELK layout engine.
-    // It loads only when an organizer opens the graph, so it is allowed; anything bigger still warns.
-    chunkSizeWarningLimit: 2000,
+    // The story editor, with CodeMirror and React Flow, is about 650 kB minified. It loads only when
+    // an author opens it, so it is allowed; anything bigger still warns. The ELK layout engine,
+    // about 1.6 MB, is no chunk: it is a Web Worker's script, loaded when a graph is laid out.
+    chunkSizeWarningLimit: 800,
   },
 });
