@@ -485,6 +485,8 @@ export interface DraftNodeCardProps {
   readonly maxHeight?: number;
   /** What writing into the card changes; without it the card is only read. */
   readonly edit?: CardEdit;
+  /** A handle is dragged now (`true`), or it was let go (`false`). */
+  readonly onResizing?: (resizing: boolean) => void;
   /**
    * The dot of a choice, or a plus, a plain dot by default; `x` from the card's left only for the
    * plus, a choice's dot sits in its pill.
@@ -518,7 +520,8 @@ export const DraftNodeCard = ({
   problems = [],
   maxHeight,
   edit,
-  dot = (key, x, dotColor) => <PlainDot dot={key} x={x} color={dotColor} />,
+  onResizing,
+  dot =(key, x, dotColor) => <PlainDot dot={key} x={x} color={dotColor} />,
   color,
   choiceColors = [],
   ref,
@@ -680,7 +683,10 @@ export const DraftNodeCard = ({
             className={place}
             card={own}
             size={node.size}
-            onLive={setLive}
+            onLive={(next) => {
+              setLive(next);
+              onResizing?.(next !== undefined);
+            }}
             onResize={edit.onResize}
           />
         ))}
