@@ -70,7 +70,11 @@ export const SlideButton = ({
     onConfirm();
   };
 
+  // Whether the click that comes next ends a press of a finger or a mouse on the thumb.
+  const pressedByPointer = React.useRef(false);
+
   const onPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    pressedByPointer.current = true;
     if (disabled || stage !== 'idle' || track.current === null) {
       return;
     }
@@ -107,6 +111,23 @@ export const SlideButton = ({
     if (drag.offset >= drag.max * THRESHOLD) {
       confirm();
     }
+  };
+
+  /**
+   * A screen reader cannot slide: VoiceOver's and TalkBack's double tap activates the button, and
+   * so do Enter and Space. Such a click comes without a press on the thumb, or with no clicks
+   * counted (`detail` 0), and confirms; the click that follows a real tap or a slide is left to the
+   * pointer handlers, so a stray tap still confirms nothing.
+   */
+  const onClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const fromPointer = pressedByPointer.current;
+    pressedByPointer.current = false;
+    if ((fromPointer && event.detail !== 0) || disabled || stage !== 'idle') {
+      return;
+    }
+
+    hapticStrong();
+    confirm();
   };
 
   // Keyboards cannot slide; the right arrow or End is the deliberate equivalent.
@@ -174,8 +195,12 @@ export const SlideButton = ({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => setDrag(undefined)}
+        onPointerCancel={() => {
+          pressedByPointer.current = false;
+          setDrag(undefined);
+        }}
         onKeyDown={onKeyDown}
+        onClick={onClick}
       >
         <IconChevronRight
           className={cn('size-5 transition-opacity duration-150', active && 'opacity-0')}
