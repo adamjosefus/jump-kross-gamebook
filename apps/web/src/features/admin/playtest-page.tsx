@@ -31,7 +31,8 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { NodeSegments } from '@/features/player/node-segments';
-import { ACCEPTED_MS, type ScanOutcome } from '@/features/player/qr-scanner';
+import type { ScanOutcome } from '@/features/player/qr-scanner';
+import { useScanAnswer } from '@/features/player/scan-answer';
 import { GraphToolbar } from '@/features/story/graph-toolbar';
 import { useGraphView } from '@/features/story/graph-view';
 import { GraphViewPickers, StoryGraph } from '@/features/story/story-graph';
@@ -419,7 +420,8 @@ export const PlaytestPage = () => {
   // Steps after the intro; undefined until the first move, while the replayed path stands.
   // The URL follows the moves (see the effect below).
   const [moves, setMoves] = React.useState<readonly PlaytestVisit[]>();
-  const visits = moves ?? (opened === '' ? [] : (replay.data ?? []));
+  const replayed = opened === '' ? [] : (replay.data ?? []);
+  const visits = moves ?? replayed;
   const path: readonly PlaytestVisit[] = start === undefined ? [] : [start, ...visits];
   const current = path.at(-1);
   const scans = current?.view.scans ?? [];
@@ -433,10 +435,19 @@ export const PlaytestPage = () => {
       playFrom(from, move),
     onError: (error) => toast.error(errorMessage(error)),
   });
-  const advance = (next: PlaytestVisit) => setMoves([...visits, next]);
+  const scanAnswer = useScanAnswer();
+  // Built on the path as it is when the answer lands, not as it was when the move was sent.
+  const advance = (next: PlaytestVisit) =>
+    setMoves((before) => [...(before ?? replayed), next]);
 
-  /** Keeps the path up to and including the visit with this index. */
-  const backTo = (index: number) => setMoves(visits.slice(0, index));
+  /**
+   * Keeps the path up to and including the visit with this index. A scanned code still showing its
+   * check mark is dropped: it would land on the path the tester has just left.
+   */
+  const backTo = (index: number) => {
+    scanAnswer.cancel();
+    setMoves(visits.slice(0, index));
+  };
 
   const take = (move: Move | undefined) => {
     if (current !== undefined) {
@@ -448,18 +459,12 @@ export const PlaytestPage = () => {
   };
 
   /** As in the game: a code taken shows its check mark first, a refused one an exclamation mark. */
-  const scan = async (code: string): Promise<ScanOutcome> => {
+  const scan = (code: string): ScanOutcome | Promise<ScanOutcome> => {
     if (current === undefined) {
       return undefined;
     }
 
-    try {
-      const next = await play.mutateAsync({ from: current, move: { code } });
-      setTimeout(() => advance(next), ACCEPTED_MS);
-      return 'accepted';
-    } catch {
-      return 'rejected';
-    }
+    return scanAnswer.answer(play.mutateAsync({ from: current, move: { code } }), advance);
   };
 
   const logContent = (
@@ -646,7 +651,7 @@ export const PlaytestPage = () => {
               size='icon-sm'
               aria-label='Znovu od začátku'
               disabled={visits.length === 0 || play.isPending}
-              onClick={() => setMoves([])}
+              onClick={() => backTo(0)}
             >
               <IconRotate />
             </Button>
