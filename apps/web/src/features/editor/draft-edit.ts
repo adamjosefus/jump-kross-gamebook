@@ -53,30 +53,47 @@ export const startInNew = (draft: Draft): { readonly draft: Draft; readonly targ
   return { draft: addStart({ ...draft, nodes: [...draft.nodes, emptyNode(id)] }, id), target: id };
 };
 
-/** The draft with the start dot no longer pointing at the node `id`. */
-export const removeStart = (draft: Draft, id: string): Draft =>
-  withStarts(
+/** The draft with the start dot no longer pointing at the node `id`; the same draft when it does not. */
+export const removeStart = (draft: Draft, id: string): Draft => {
+  const ids = startsOf(draft).map((node) => node.id);
+  if (!ids.includes(id)) {
+    return draft;
+  }
+
+  return withStarts(
     draft,
-    startsOf(draft).flatMap((node) => {
-      return node.id === id ? [] : [node.id];
+    ids.filter((start) => {
+      return start !== id;
     }),
   );
+};
 
-/** The draft with the node `id` changed by `change`. */
+/**
+ * The draft with the node `id` changed by `change`; the same draft when `change` gives back the
+ * same node, so an edit that changes nothing is no step to undo and no write of the file.
+ */
 export const updateNode = (
   draft: Draft,
   id: string,
   change: (node: DraftNode) => DraftNode,
-): Draft => ({
-  ...draft,
-  nodes: draft.nodes.map((node) => {
+): Draft => {
+  const nodes = draft.nodes.map((node) => {
     if (node.id !== id) {
       return node;
     }
 
     return change(node);
-  }),
-});
+  });
+  if (
+    nodes.every((node, index) => {
+      return node === draft.nodes[index];
+    })
+  ) {
+    return draft;
+  }
+
+  return { ...draft, nodes };
+};
 
 /** The draft with the node `from` named `to`, and every choice leading to it too. */
 export const renameNode = (draft: Draft, from: string, to: string): Draft => {
@@ -203,11 +220,26 @@ export const linkInto = (
   };
 };
 
-/** The draft with the card of `id` sized as the author set it; without a size it follows its text. */
+/**
+ * The draft with the card of `id` sized as the author set it; without a size it follows its text.
+ * The same draft when the card is sized so already.
+ */
 export const setSize = (draft: Draft, id: string, size: DraftSize | undefined): Draft =>
   updateNode(draft, id, (node) => {
     if (size !== undefined && (size.width !== undefined || size.height !== undefined)) {
+      if (
+        node.size !== undefined &&
+        node.size.width === size.width &&
+        node.size.height === size.height
+      ) {
+        return node;
+      }
+
       return { ...node, size };
+    }
+
+    if (node.size === undefined) {
+      return node;
     }
 
     // Everything else kept as it was, the time of the last change too.
@@ -228,7 +260,10 @@ export const fitAllSizes = (draft: Draft): Draft =>
     return setSize(fitted, node.id, undefined);
   }, draft);
 
-/** The draft with a choice of `id` moved by `offset` places, as far as the list goes. */
+/**
+ * The draft with a choice of `id` moved by `offset` places, as far as the list goes; the same draft
+ * when it cannot move.
+ */
 export const moveChoice = (draft: Draft, id: string, index: number, offset: number): Draft =>
   updateNode(draft, id, (node) => {
     const to = Math.max(0, Math.min(node.choices.length - 1, index + offset));
