@@ -8,13 +8,23 @@ export const formatDateTime = (iso: string, { seconds = false } = {}) =>
     ...(seconds ? { second: '2-digit' } : {}),
   });
 
-/** A time of day, such as „09:51“, for what happened today; with seconds when they matter. */
-export const formatTime = (iso: string, { seconds = false } = {}) =>
-  new Date(iso).toLocaleTimeString('cs-CZ', {
+/**
+ * A time of day, such as „09:51“, for what happened today; with seconds when they matter. Takes
+ * an ISO date or epoch milliseconds.
+ */
+export const formatTime = (at: string | number, { seconds = false } = {}) =>
+  new Date(at).toLocaleTimeString('cs-CZ', {
     hour: '2-digit',
     minute: '2-digit',
     ...(seconds ? { second: '2-digit' } : {}),
   });
+
+/**
+ * When the data on the screen were fetched, such as „09:51:07“, from epoch milliseconds. Always
+ * with seconds: the admin's pages ask every few seconds, so minutes alone would not tell data a
+ * few seconds old from data almost a minute old.
+ */
+export const formatFetchedAt = (at: number) => formatTime(at, { seconds: true });
 
 const isToday = (date: Date, now: Date) =>
   date.getFullYear() === now.getFullYear() &&
