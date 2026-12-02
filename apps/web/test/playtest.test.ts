@@ -5,6 +5,7 @@ import {
   backTo,
   choose,
   playerNode,
+  playTo,
   startPlay,
   walkCharacters,
   walkEdges,
@@ -76,6 +77,34 @@ describe('a play through the draft', () => {
       '',
     );
     expect(playerNode(node('c')).type).toBe('end');
+  });
+});
+
+describe('a node picked on the graph during a play', () => {
+  const ids = (play: Parameters<typeof walkPlay>[1] | undefined) =>
+    play === undefined ? undefined : walkPlay(draft, play).nodes.map((step) => step.id);
+  const atB = choose(startPlay(draft, 'a')!, walkPlay(draft, startPlay(draft, 'a')!), 0);
+
+  it('goes back to it when it is on the way', () => {
+    expect(ids(playTo(draft, atB, walkPlay(draft, atB), 'a'))).toEqual(['a']);
+  });
+
+  it('goes on to it from where the play stands', () => {
+    expect(ids(playTo(draft, atB, walkPlay(draft, atB), 'c'))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('goes to it anew from the start when the play cannot go on there', () => {
+    const atC = { start: 'a', startIndex: 0, choices: [1] };
+    expect(ids(playTo(draft, atC, walkPlay(draft, atC), 'b'))).toEqual(['a', 'b']);
+  });
+
+  it('starts at it when the start does not lead there', () => {
+    const loose: Draft = { ...draft, nodes: [...draft.nodes, node('d', ['c'])] };
+    const play = startPlay(loose, 'a')!;
+    const moved = playTo(loose, play, walkPlay(loose, play), 'd');
+    expect(
+      moved === undefined ? undefined : walkPlay(loose, moved).nodes.map((step) => step.id),
+    ).toEqual(['d']);
   });
 });
 

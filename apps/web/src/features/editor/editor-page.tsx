@@ -66,7 +66,7 @@ import { readEdgeStyle, readSpacing, writeEdgeStyle, writeSpacing } from './edit
 import { FocusDialog } from './focus-dialog';
 import { startTrail, type FocusTrail } from './focus-trail';
 import { ImportDialog, ImportMenu, type ImportSource } from './import-dialog';
-import { startPlay, walkEdges, walkPlay, type Play } from './playtest';
+import { playTo, startPlay, walkEdges, walkPlay, type Play } from './playtest';
 import { PlaytestPanel, PlayWayBar } from './playtest-panel';
 
 /** Whether a key press belongs to a text being written, which has its own undo. */
@@ -340,6 +340,13 @@ const Editor = ({
     };
   }, [draft, start, play, trail, importing]);
 
+  /** A node picked on the graph, during a play, moves the play there. */
+  const playThere = (id: string) => {
+    if (play !== undefined && walk !== undefined && id !== playing) {
+      setPlay(playTo(draft, play, walk, id) ?? play);
+    }
+  };
+
   return (
     <div className='flex h-full flex-col'>
       {/* In the column, so the canvas under it shrinks instead of the page scrolling. */}
@@ -368,6 +375,7 @@ const Editor = ({
           onOpen={(id) => {
             setTrail(startTrail(id));
           }}
+          onPick={playThere}
         />
         {/* The draft's file and its menu on the left, the tools on the right; on a narrow canvas
           the tools wrap under them, so neither covers the other. Only the bars catch the mouse,
