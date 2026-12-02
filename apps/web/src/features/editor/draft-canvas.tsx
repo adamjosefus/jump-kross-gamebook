@@ -211,10 +211,16 @@ const DraftFlowCard = ({ id, data, selected }: NodeProps<DraftFlowNode>) => {
   // Only its size changes on the canvas; the node is written in the detail.
   const edit = editOf?.(id);
   const card = React.useRef<HTMLDivElement>(null);
+  /**
+   * A handle of the card is dragged now. Its height is not reported meanwhile: each one would lay
+   * the whole graph anew on every move of the pointer. It is reported once, when the handle is let
+   * go, and the graph is laid out then.
+   */
+  const [resizing, setResizing] = React.useState(false);
 
   React.useLayoutEffect(() => {
     const element = card.current;
-    if (element === null) {
+    if (element === null || resizing) {
       return undefined;
     }
 
@@ -228,7 +234,7 @@ const DraftFlowCard = ({ id, data, selected }: NodeProps<DraftFlowNode>) => {
     return () => {
       observer.disconnect();
     };
-  }, [id, onHeight]);
+  }, [id, onHeight, resizing]);
 
   // With Alt held, a press anywhere on the card is a press on its bottom right plus: the drag
   // draws a choice out of this node, dropped on a node it leads there, elsewhere to a new one.
@@ -312,6 +318,7 @@ const DraftFlowCard = ({ id, data, selected }: NodeProps<DraftFlowNode>) => {
         selected={selected}
         maxHeight={data.maxHeight}
         {...(edit === undefined ? {} : { edit })}
+        onResizing={setResizing}
         dot={dotOfCard}
       />
     </>
@@ -379,6 +386,8 @@ export interface DraftCanvasProps {
   readonly onChange?: (draft: Draft, field?: string) => void;
   /** Opens a node in the detail. */
   readonly onOpen?: (id: string) => void;
+  /** A node clicked alone on the graph, without Shift; also when it is selected already. */
+  readonly onPick?: (id: string) => void;
   /** How many times the gaps between the cards grow; 1 by default. */
   readonly spacing?: number;
   /** The arrows as smooth curves along their routes, not with right angles. */
@@ -418,6 +427,7 @@ const Canvas = ({
   draft,
   onChange,
   onOpen,
+  onPick,
   spacing = 1,
   smoothEdges = false,
   played,
@@ -1289,6 +1299,9 @@ const Canvas = ({
           <ReactFlow
             // On the graph's element, where `ScreenLines` sets `--zoom-out-soft` it is worked from.
             style={LABEL_MAX_STYLE}
+            // Cards and edges off the screen are not drawn. A card not measured yet is drawn
+            // anyway, so its height reaches the layout; one drawn before keeps its height.
+            onlyRenderVisibleElements
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -1316,6 +1329,11 @@ const Canvas = ({
               if (node.id !== selected) {
                 selectOne(node.id);
                 center(node.id);
+              }
+
+              const picked = draft.nodes[indexOf(node.id)]?.id;
+              if (picked !== undefined) {
+                onPick?.(picked);
               }
             }}
             onNodeDoubleClick={(event, node) => {
