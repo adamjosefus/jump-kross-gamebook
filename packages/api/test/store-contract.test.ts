@@ -281,6 +281,20 @@ describe.each([memory, postgres()])('$name', (backend) => {
       expect(await run(store.resetTiming(99))).toBe(false);
     });
 
+    it('frees the lock and its release with the timing of a team on its way', async () => {
+      await run(store.ensureTeam(1));
+      await run(store.createSession('phone', 1, deviceClient('device-phone')));
+      await run(store.createSession('tablet', 1, deviceClient('device-tablet')));
+      expect((await touch('phone'))?.holdsLock).toBe(true);
+      // The organisers took the lock from the phone, then the tablet is put away.
+      await run(store.releaseLock('phone'));
+      expect((await touch('tablet'))?.holdsLock).toBe(true);
+      expect(await run(store.resetTiming(1))).toBe(true);
+      // The phone, now the team's only device, logs in again and plays at once.
+      await run(store.createSession('phone-again', 1, deviceClient('device-phone')));
+      expect((await touch('phone-again'))?.holdsLock).toBe(true);
+    });
+
     it('resets several teams in one go', async () => {
       await run(store.ensureTeam(1));
       await run(

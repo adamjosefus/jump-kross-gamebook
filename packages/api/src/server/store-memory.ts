@@ -223,6 +223,8 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
           }
         }
 
+        locks.delete(id);
+        releases.delete(id);
         return true;
       }),
 

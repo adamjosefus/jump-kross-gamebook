@@ -156,8 +156,9 @@ export interface StoreShape {
   /** Records the team's first login; later calls change nothing. */
   readonly markStarted: (id: number) => Effect.Effect<void, StoreError>;
   /**
-   * Forgets the first login and logs the team's devices out, whatever the team's
-   * state, as after its move back to the start: its next login starts its clock.
+   * Forgets the first login, logs the team's devices out and frees its lock with any release of
+   * it, whatever the team's state, as after its move back to the start: its next login starts its
+   * clock and plays.
    */
   readonly clearTiming: (id: number) => Effect.Effect<void, StoreError>;
   /**

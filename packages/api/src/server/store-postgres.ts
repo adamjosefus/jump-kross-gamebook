@@ -285,7 +285,13 @@ export const makePostgresStore = (client: SqlClient) => {
         // One statement, so the check of the end and the clearing cannot be split by a move.
         const rows = await run(sql`
           with cleared as (
-            update team set started_at = null
+            update team set
+              started_at = null,
+              lock_session = null,
+              lock_seen_at = null,
+              lock_released_session = null,
+              lock_released_device = null,
+              lock_released_at = null
             where id = ${id} and finished_at is null
             returning id, node, state
           ),
