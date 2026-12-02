@@ -42,12 +42,21 @@ const PLAYER_POLL_MS = 30_000;
  */
 const LOCKED_POLL_MS = 60_000;
 
+/**
+ * A phone at the end still asks, as seldom as a locked one: the organizers may move the team back
+ * or restart the game, and the phone has to follow. It has nothing to read meanwhile, so a minute
+ * is soon enough, and a team that finished costs the server half as much as one playing.
+ */
+const FINISHED_POLL_MS = LOCKED_POLL_MS;
+
 const refetchInterval = (view: PlayerView | null | undefined) =>
-  view == null || view.status === 'finished'
+  view == null
     ? false
-    : view.status === 'locked'
-      ? LOCKED_POLL_MS
-      : PLAYER_POLL_MS;
+    : view.status === 'finished'
+      ? FINISHED_POLL_MS
+      : view.status === 'locked'
+        ? LOCKED_POLL_MS
+        : PLAYER_POLL_MS;
 
 /** After a failed request (no signal in the field) the next try comes soon. */
 const RETRY_MS = 10_000;
