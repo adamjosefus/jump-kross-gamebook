@@ -34,7 +34,9 @@ import {
   closestOnRoute,
   LABEL_FONT_SIZE,
   labelsOnLines,
+  onSmoothLine,
   RouteEdgeView,
+  smoothLine,
   SCREEN_FOCUS_LINE,
   ScreenLines,
   type InitialFlowNode,
@@ -654,17 +656,19 @@ const Canvas = ({
 
     // Flipped by the cleanup so a layout finishing after the draft changed is not applied.
     let current = true;
-    void layoutDraft(latest.current.keyed, { heights: latest.current.heights, spacing }).then(
-      ({ layout, out }) => {
-        if (current) {
-          setLaidOut({ key: structure, layout, out });
-        }
-      },
-    );
+    void layoutDraft(latest.current.keyed, {
+      heights: latest.current.heights,
+      spacing,
+      smooth: smoothEdges,
+    }).then(({ layout, out }) => {
+      if (current) {
+        setLaidOut({ key: structure, layout, out });
+      }
+    });
     return () => {
       current = false;
     };
-  }, [structure, measured, spacing]);
+  }, [structure, measured, spacing, smoothEdges]);
 
   /** The card at a point of the canvas, if any: where a dragged edge points or is dropped. */
   const keyAt = React.useCallback(
@@ -948,8 +952,7 @@ const Canvas = ({
           own === undefined
             ? { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 }
             : { x: own.x + own.width / 2, y: own.y + own.height / 2 };
-        // A smooth edge passes through its label's middle, so its labels stay there.
-        const anchor = smoothEdges && own !== undefined ? near : closestOnRoute(points, near);
+        const anchor = closestOnRoute(smoothEdges ? smoothLine(points) : points, near);
         // The text's own height, without the room the layout keeps for it to grow.
         const textHeight = (label: Box) => label.height / LABEL_GROW;
         const height = labels.reduce(
@@ -971,30 +974,33 @@ const Canvas = ({
       }
     }
 
-    /**
-     * The labels on their lines, apart from the cards and each other; a smooth edge passes through
-     * its label where ELK placed it, so its labels stay there.
-     */
+    /** The labels on their lines, apart from the cards and each other. */
+    const alongRoutes = labelsOnLines(
+      keyed.nodes.flatMap((node) =>
+        node.choices.flatMap((choice, index) => {
+          const id = edgeId(node.id, index);
+          const laid = route(id);
+          return laid?.label === undefined || choice.to === NOWHERE
+            ? []
+            : [{ id, points: laid.points, label: laid.label }];
+        }),
+      ),
+      keyed.nodes.flatMap((node) => {
+        const at = laidOut?.layout.nodes.get(node.id);
+        const height = heights.get(node.id);
+        return at === undefined || height === undefined
+          ? []
+          : [{ ...at, width: widthOf(node), height }];
+      }),
+    );
+    /** A smooth edge's labels moved from its route onto its curve, which does not follow the route. */
     const onLines = smoothEdges
-      ? new Map<string, Box>()
-      : labelsOnLines(
-          keyed.nodes.flatMap((node) =>
-            node.choices.flatMap((choice, index) => {
-              const id = edgeId(node.id, index);
-              const laid = route(id);
-              return laid?.label === undefined || choice.to === NOWHERE
-                ? []
-                : [{ id, points: laid.points, label: laid.label }];
-            }),
+      ? new Map(
+          [...alongRoutes].map(
+            ([id, box]) => [id, onSmoothLine(route(id)?.points ?? [], box)] as const,
           ),
-          keyed.nodes.flatMap((node) => {
-            const at = laidOut?.layout.nodes.get(node.id);
-            const height = heights.get(node.id);
-            return at === undefined || height === undefined
-              ? []
-              : [{ ...at, width: widthOf(node), height }];
-          }),
-        );
+        )
+      : alongRoutes;
 
     /**
      * Close up every label shows; from afar those of the edge or card under the pointer, of the

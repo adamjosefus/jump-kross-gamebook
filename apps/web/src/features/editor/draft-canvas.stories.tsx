@@ -12,13 +12,20 @@ import { SAMPLE_DRAFT } from './sample-draft';
 const Editing = ({
   initial,
   onOpen,
+  smoothEdges = false,
 }: {
   readonly initial: Draft;
   readonly onOpen?: (id: string) => void;
+  readonly smoothEdges?: boolean;
 }) => {
   const [draft, setDraft] = React.useState(initial);
   return (
-    <DraftCanvas draft={draft} onChange={setDraft} {...(onOpen === undefined ? {} : { onOpen })} />
+    <DraftCanvas
+      draft={draft}
+      onChange={setDraft}
+      smoothEdges={smoothEdges}
+      {...(onOpen === undefined ? {} : { onOpen })}
+    />
   );
 };
 
@@ -92,4 +99,115 @@ export const Problems: Story = {
 export const Empty: Story = {
   name: 'Prázdný koncept',
   args: { initial: { version: 1, starts: [], nodes: [] } },
+};
+
+/** A story that branches, merges and skips levels, so the arrows run far and cross. */
+const BRANCHING = (
+  [
+    [
+      'vyslech',
+      'Výslech u inkvizitora',
+      [
+        ['Jít dál', 'chodba'],
+        ['Zůstat', 'cela'],
+      ],
+    ],
+    [
+      'chodba',
+      'Chodbou k bratru Vilémovi',
+      [
+        ['Zeptat se', 'tak_tedy_ty'],
+        ['Mlčet', 'kaple'],
+        ['Utéct', 'brana'],
+      ],
+    ],
+    [
+      'cela',
+      'Noc v cele',
+      [
+        ['', 'tak_tedy_ty'],
+        ['Přiznat se', 'zpoved'],
+      ],
+    ],
+    [
+      'tak_tedy_ty',
+      'Inkvizitor: „Tak tedy ty.“',
+      [
+        ['Zapřít', 'obvineni'],
+        ['Obvinit druhého', 'obvineni'],
+        ['Mlčet', 'obvineni'],
+        ['Utéct', 'soud'],
+      ],
+    ],
+    [
+      'kaple',
+      'V kapli se modlí mnich',
+      [
+        ['', 'obvineni'],
+        ['Jít ke zpovědi', 'zpovednice'],
+      ],
+    ],
+    [
+      'zpoved',
+      'Zpověď před převorem',
+      [
+        ['Pokání', 'zpovednice'],
+        ['Odejít', 'les'],
+      ],
+    ],
+    ['obvineni', 'Obviňují mě z vraždy. Co teď?', [['Bránit se', 'soud']]],
+    [
+      'brana',
+      'U brány stojí stráž',
+      [
+        ['Vrátit se', 'soud'],
+        ['Utéct přes zeď', 'hranice'],
+      ],
+    ],
+    [
+      'soud',
+      'Soud',
+      [
+        ['Očistili mě', 'konec_ocisteni'],
+        ['Pravda', 'konec_pravda'],
+        ['Hranice', 'hranice'],
+        ['Utéct s františkánem', 'konec_utek'],
+        ['Prošlo mi to', 'konec_proslo'],
+      ],
+    ],
+    [
+      'zpovednice',
+      'Ve zpovědnici',
+      [
+        ['Upálili ji', 'konec_upalena'],
+        ['Pravda', 'konec_pravda'],
+      ],
+    ],
+    [
+      'les',
+      'Bloudím lesem',
+      [
+        ['', 'konec_upalena'],
+        ['', 'konec_proslo'],
+      ],
+    ],
+    ['hranice', 'Konec: Hranice', []],
+    ['konec_ocisteni', 'Konec: Očistili mě', []],
+    ['konec_pravda', 'Pravda: zabil jsem ho já', []],
+    ['konec_utek', 'Konec: Utíkám s františkánem', []],
+    ['konec_proslo', 'Konec: Prošlo mi to', []],
+    ['konec_upalena', 'Konec: Upálili ji jako čarodějnici', []],
+  ] as const
+).map(([id, summary, choices]) => ({
+  id,
+  summary,
+  segments: [{ text: '' }],
+  choices: choices.map(([label, to]) => ({ label, to })),
+}));
+
+const BRANCHING_DRAFT: Draft = { version: 1, starts: ['vyslech'], nodes: BRANCHING };
+
+export const SmoothEdges: Story = {
+  name: 'Plynulé šipky',
+  args: { initial: BRANCHING_DRAFT, smoothEdges: true },
 };

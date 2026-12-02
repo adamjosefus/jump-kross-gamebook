@@ -128,4 +128,60 @@ describe('layoutDraft', () => {
     expect([...(out.get('n0') ?? [])].toSorted()).toEqual(['n1', 'n2']);
     expect(out.get('n2')).toEqual([]);
   });
+
+  it('for smooth edges, has the edges enter each card in the order of where they start', async () => {
+    // A graph where the routes come into some cards in another order than their starts lie in.
+    const links: Readonly<Record<string, readonly string[]>> = {
+      uzel_0: ['uzel_1', 'uzel_1'],
+      uzel_1: ['uzel_3'],
+      uzel_2: ['uzel_3', 'uzel_7', 'uzel_3'],
+      uzel_3: ['uzel_5'],
+      uzel_4: ['uzel_7', 'uzel_7', 'uzel_9'],
+      uzel_5: ['uzel_6', 'uzel_8'],
+      uzel_6: ['uzel_8', 'uzel_8', 'uzel_10'],
+      uzel_7: ['uzel_12'],
+      uzel_8: ['uzel_13', 'uzel_11'],
+      uzel_9: ['uzel_12'],
+      uzel_10: ['uzel_12', 'uzel_12', 'uzel_12'],
+      uzel_11: [],
+      uzel_12: [],
+      uzel_13: [],
+    };
+    const tangled = keyedDraft({
+      version: 1,
+      starts: ['uzel_0'],
+      nodes: Object.entries(links).map(([id, targets]) => ({
+        id,
+        summary: id,
+        segments: [{ text: '' }],
+        choices: targets.map((to) => ({ label: to, to })),
+      })),
+    });
+    const heights = new Map(tangled.nodes.map((node) => [node.id, 80]));
+    /** The starts of the edges into each card, in the order they enter it, from the left. */
+    const startsInto = async (smooth: boolean) => {
+      const { layout } = await layoutDraft(tangled, { heights, spacing: 1, smooth });
+      const into = new Map<string, (readonly { readonly x: number; readonly y: number }[])[]>();
+      for (const [id, route] of layout.edges) {
+        const [source, index] = id.split('-');
+        const choice = tangled.nodes[indexOf(source ?? '')]?.choices[Number(index)];
+        if (choice !== undefined) {
+          into.set(choice.to, [...(into.get(choice.to) ?? []), route.points]);
+        }
+      }
+
+      return [...into.values()].map((routes) =>
+        routes
+          .toSorted((left, right) => left.at(-1)!.x - right.at(-1)!.x)
+          .map((points) => points[0]!.x),
+      );
+    };
+
+    const ordered = (starts: readonly number[]) =>
+      starts.every((start, index) => index === 0 || starts[index - 1]! <= start);
+
+    // Along their routes they come in crossed; as curves straight from their starts, they do not.
+    expect((await startsInto(false)).every(ordered)).toBe(false);
+    expect((await startsInto(true)).every(ordered)).toBe(true);
+  });
 });

@@ -131,8 +131,8 @@ export type RouteEdge = Edge<
      */
     readonly labelZIndex?: number;
     /**
-     * Drawn as a Bézier curve from the start to the end, not along the route with right angles;
-     * the curve passes through the middle of the label, where ELK placed it.
+     * Drawn as one Bézier curve from the start to the end, not along the route with right angles;
+     * the label is moved onto the curve.
      */
     readonly smooth?: boolean;
     /** Only the label is drawn: the line is merged into a parallel edge between the same nodes. */
@@ -190,63 +190,77 @@ export const roundedPath = (points: readonly XYPosition[]) =>
     })
     .join(' ');
 
-/** How far a Bézier edge at least leaves its start before it turns, in pixels. */
-const BEZIER_MIN_PULL = 40;
+/**
+ * How long a smooth edge's handles are, as a share of how far down, or up, it runs: long enough
+ * that it leaves its card and comes into the next one upright, and bends in one sweep between.
+ */
+const HANDLE_SHARE = 0.7;
 
-/** Which way a route goes from `from` to `to`, along the axis it mostly runs on, as a unit step. */
-const heading = (from: XYPosition, to: XYPosition): XYPosition => {
-  const across = to.x - from.x;
-  const along = to.y - from.y;
-  if (Math.abs(along) >= Math.abs(across)) {
-    return { x: 0, y: along < 0 ? -1 : 1 };
-  }
-
-  return { x: across < 0 ? -1 : 1, y: 0 };
-};
-
-/** A cubic Bézier piece from `from` to `to`, leaving along `leaving` and coming in along `coming`. */
-const bezierPiece = (
-  from: XYPosition,
-  to: XYPosition,
-  leaving: XYPosition,
-  coming: XYPosition,
-  minPull: number,
-) => {
-  const pull = Math.max(Math.abs(to.y - from.y) / 2, minPull);
-  const first = { x: from.x + leaving.x * pull, y: from.y + leaving.y * pull };
-  const last = { x: to.x - coming.x * pull, y: to.y - coming.y * pull };
-  return `C ${first.x} ${first.y} ${last.x} ${last.y} ${to.x} ${to.y}`;
-};
+/** How long a smooth edge's handles are at least, in pixels, so a short one still bends softly. */
+const MIN_HANDLE = 40;
 
 /**
- * A Bézier curve from the route's start to its end, leaving and coming in the way the route does:
- * down out of a card's bottom and into the next one's top, or, for a choice back up to a node
- * before, up out of a card's top and into the other's bottom. The bends between are not followed;
- * with `through`, the middle of the label ELK placed, the curve passes there, so the label sits on
- * it in the room ELK kept for it, apart from the labels of other choices between the same cards.
+ * A smooth edge as one Bézier curve from the route's start to its end, its two handles straight
+ * down out of the start and straight up from the end: it leaves a card's bottom and comes into
+ * the next one's top upright. The bends of the route between are not followed.
  */
-export const bezierPath = (points: readonly XYPosition[], through?: XYPosition) => {
+const curveOf = (points: readonly XYPosition[]) => {
   const start = points[0];
-  const second = points[1];
   const end = points.at(-1);
-  const beforeEnd = points.at(-2);
   if (start === undefined || end === undefined) {
+    return undefined;
+  }
+
+  const pull = Math.max(Math.abs(end.y - start.y) * HANDLE_SHARE, MIN_HANDLE);
+  return {
+    start,
+    first: { x: start.x, y: start.y + pull },
+    second: { x: end.x, y: end.y - pull },
+    end,
+  };
+};
+
+/** The smooth edge's path; see `curveOf`. */
+export const smoothPath = (points: readonly XYPosition[]) => {
+  const curve = curveOf(points);
+  if (curve === undefined) {
     return '';
   }
 
-  const leaving = second === undefined ? { x: 0, y: 1 } : heading(start, second);
-  const coming = beforeEnd === undefined ? { x: 0, y: 1 } : heading(beforeEnd, end);
-  if (through === undefined) {
-    return `M ${start.x} ${start.y} ${bezierPiece(start, end, leaving, coming, BEZIER_MIN_PULL)}`;
+  const { start, first, second, end } = curve;
+  return `M ${start.x} ${start.y} C ${first.x} ${first.y} ${second.x} ${second.y} ${end.x} ${end.y}`;
+};
+
+/** How many points of the curve `smoothLine` takes. */
+const CURVE_SAMPLES = 48;
+
+/** The curve of `smoothPath` as a line through many of its points, to put labels on it. */
+export const smoothLine = (points: readonly XYPosition[]): readonly XYPosition[] => {
+  const curve = curveOf(points);
+  if (curve === undefined) {
+    return [];
   }
 
-  // Through the label the way the whole edge goes, as a route through a label runs there.
-  const onward = heading(start, end);
-  return [
-    `M ${start.x} ${start.y}`,
-    bezierPiece(start, through, leaving, onward, BEZIER_MIN_PULL / 2),
-    bezierPiece(through, end, onward, coming, BEZIER_MIN_PULL / 2),
-  ].join(' ');
+  const { start, first, second, end } = curve;
+  return Array.from({ length: CURVE_SAMPLES + 1 }, (_, step) => {
+    const at = step / CURVE_SAMPLES;
+    const rest = 1 - at;
+    const weights = [rest ** 3, 3 * rest ** 2 * at, 3 * rest * at ** 2, at ** 3] as const;
+    return {
+      x: weights[0] * start.x + weights[1] * first.x + weights[2] * second.x + weights[3] * end.x,
+      y: weights[0] * start.y + weights[1] * first.y + weights[2] * second.y + weights[3] * end.y,
+    };
+  });
+};
+
+/**
+ * The label moved so its middle lies on the smooth curve, at the point nearest to where it lay:
+ * the layout kept room for it along the route, and the curve runs close by.
+ */
+export const onSmoothLine = (points: readonly XYPosition[], label: Box): Box => {
+  const middle = { x: label.x + label.width / 2, y: label.y + label.height / 2 };
+  const on = closestOnRoute(smoothLine(points), middle);
+  return { ...label, x: on.x - label.width / 2, y: on.y - label.height / 2 };
 };
 
 /**
@@ -415,14 +429,7 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
 
   const smooth = data.smooth === true;
   const label = data.label;
-  const path = smooth
-    ? bezierPath(
-        data.points,
-        label === undefined
-          ? undefined
-          : { x: label.x + label.width / 2, y: label.y + label.height / 2 },
-      )
-    : roundedPath(data.points);
+  const path = smooth ? smoothPath(data.points) : roundedPath(data.points);
   const line = data.focusLine ?? SCREEN_FOCUS_LINE;
   const drawn = data.lineHidden !== true;
   const gap = drawn && data.focusTarget === true ? focusLineGap(data.points, line) : undefined;
