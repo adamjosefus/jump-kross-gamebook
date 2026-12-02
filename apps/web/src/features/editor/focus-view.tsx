@@ -926,8 +926,10 @@ export const FocusView = ({
                       rename(
                         updateNode(draft, id, (current) => ({ ...current, summary })),
                         draftNodeId(summary, others, following.current),
-                        // One step of the history while the id follows, though it changes each time.
-                        'focus:following-summary',
+                        // One step of the history while the id follows, though it changes each
+                        // time: keyed by the numbered id the node had when the summary was focused,
+                        // which stays the same, so another node's summary is a step of its own.
+                        `focus:${following.current}:following-summary`,
                       );
                       return;
                     }
