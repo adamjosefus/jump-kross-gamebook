@@ -363,6 +363,17 @@ describe.each([memory, postgres()])('$name', (backend) => {
     });
   });
 
+  describe('pauses at once', () => {
+    it('starts one pause when the game is closed twice at once', async () => {
+      await Promise.all([run(store.setGameClosed(true)), run(store.setGameClosed(true))]);
+      expect((await run(store.listPauses())).map(({ endedAt }) => endedAt)).toEqual([undefined]);
+      await Promise.all([run(store.setGameClosed(false)), run(store.setGameClosed(false))]);
+      const [ended, ...rest] = await run(store.listPauses());
+      expect(rest).toEqual([]);
+      expect(ended!.endedAt).toBeInstanceOf(Date);
+    });
+  });
+
   describe('admin logins', () => {
     it('counts the failed logins per address until a success', async () => {
       expect(await run(store.adminFailures('1.2.3.4'))).toBeUndefined();

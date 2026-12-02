@@ -463,7 +463,8 @@ export const makePostgresStore = (client: SqlClient) => {
       }),
     setGameClosed: (closed) =>
       query(async () => {
-        // One statement: the setting and its pause change together or not at all.
+        // One statement: the setting and its pause change together or not at all. Two closings at
+        // once both find no running pause; the index on the running pause lets one of them in.
         const [row] = await run(sql`
           with settings as (
             insert into game (id, closed, closed_changed_at) values (1, ${closed}, now())
@@ -475,6 +476,7 @@ export const makePostgresStore = (client: SqlClient) => {
             insert into game_pause (started_at)
             select now() where ${closed}::boolean
               and not exists (select from game_pause where ended_at is null)
+            on conflict do nothing
           ),
           resumed as (
             update game_pause set ended_at = now() where not ${closed}::boolean and ended_at is null

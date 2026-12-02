@@ -365,6 +365,45 @@ describe('the api on postgres', () => {
 });
 
 describe('postgres schema', () => {
+  it('keeps the earliest of several running pauses and lets no second one start', async () => {
+    const db = new PGlite();
+    await db.waitReady;
+    // Two closings at once on an earlier deploy each started a pause.
+    await db.exec(`
+      create table game (id int primary key check (id = 1), started_at timestamptz);
+      alter table game add column closed boolean not null default false;
+      alter table game add column closed_changed_at timestamptz;
+      insert into game (id, closed, closed_changed_at) values (1, true, '2026-05-15T09:00:00Z');
+      create table game_pause (
+        id bigserial primary key,
+        started_at timestamptz not null,
+        ended_at timestamptz
+      );
+      insert into game_pause (started_at, ended_at) values
+        ('2026-05-15T08:00:00Z', '2026-05-15T08:30:00Z'),
+        ('2026-05-15T09:00:00.020Z', null),
+        ('2026-05-15T09:00:00Z', null);
+    `);
+    const migrated = makePostgresStore(pgliteClient(db));
+    expect(await run(migrated.listPauses())).toEqual([
+      { startedAt: new Date('2026-05-15T08:00:00Z'), endedAt: new Date('2026-05-15T08:30:00Z') },
+      { startedAt: new Date('2026-05-15T09:00:00Z'), endedAt: undefined },
+    ]);
+    await expect(db.query(`insert into game_pause (started_at) values (now())`)).rejects.toThrow(
+      /game_pause_running/,
+    );
+    // Closing the closed game again keeps its pause; opening it ends it, and the next one may run.
+    await run(migrated.setGameClosed(true));
+    await run(migrated.setGameClosed(false));
+    await run(migrated.setGameClosed(true));
+    expect((await run(migrated.listPauses())).map(({ endedAt }) => endedAt === undefined)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    await db.close();
+  });
+
   it('moves a database of the old schema to the new names and keeps its rows', async () => {
     const db = new PGlite();
     await db.waitReady;
