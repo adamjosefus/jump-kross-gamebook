@@ -9,6 +9,7 @@ import {
   IconFileText,
   IconPlayerPlay,
   IconSchema,
+  IconSearch,
 } from '@tabler/icons-react';
 import { useBlocker } from '@tanstack/react-router';
 import * as React from 'react';
@@ -66,6 +67,7 @@ import { readEdgeStyle, readSpacing, writeEdgeStyle, writeSpacing } from './edit
 import { FocusDialog } from './focus-dialog';
 import { startTrail, type FocusTrail } from './focus-trail';
 import { ImportDialog, ImportMenu, type ImportSource } from './import-dialog';
+import { NodeSearchDialog } from './node-search-dialog';
 import { playTo, startPlay, walkEdges, walkPlay, type Play } from './playtest';
 import { PlaytestPanel, PlayWayBar } from './playtest-panel';
 
@@ -207,6 +209,8 @@ const Editor = ({
   const [trail, setTrail] = React.useState<FocusTrail>();
   /** An import about to replace the draft, in its dialog; closed without one. */
   const [importing, setImporting] = React.useState<ImportSource>();
+  /** Whether the search through the nodes is open. */
+  const [searching, setSearching] = React.useState(false);
   /** A play through the draft in the panel beside the canvas; closed without one. */
   const [play, setPlay] = React.useState<Play>();
   const draft = history.present;
@@ -340,7 +344,31 @@ const Editor = ({
     };
   }, [draft, start, play, trail, importing]);
 
-  /** A node picked on the graph, during a play, moves the play there. */
+  // ⌘K opens the search through the nodes, while writing too; not over the detail or the import,
+  // which cover the graph the search shows a node on.
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== 'k' ||
+        trail !== undefined ||
+        importing !== undefined
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      setSearching(true);
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [trail, importing]);
+
+  /** A node picked on the graph or found by the search, during a play, moves the play there. */
   const playThere = (id: string) => {
     if (play !== undefined && walk !== undefined && id !== playing) {
       setPlay(playTo(draft, play, walk, id) ?? play);
@@ -398,6 +426,18 @@ const Editor = ({
               </span>
             </GraphToolbar>
             <GraphToolbar label='Nástroje editoru' className='ml-auto max-w-full overflow-x-auto'>
+              <Button
+                variant='ghost'
+                size='icon-sm'
+                disabled={draft.nodes.length === 0}
+                onClick={() => {
+                  setSearching(true);
+                }}
+                title='Hledat uzel podle id, shrnutí nebo textu (⌘K)'
+                aria-label='Hledat uzel'
+              >
+                <IconSearch />
+              </Button>
               <ProblemsIndicator
                 problems={problems}
                 onReveal={(id) => {
@@ -503,6 +543,16 @@ const Editor = ({
           />
         )}
         <FocusDialog draft={draft} trail={trail} onTrail={setTrail} onChange={change} />
+        <NodeSearchDialog
+          draft={draft}
+          open={searching}
+          onOpenChange={setSearching}
+          onPick={(id) => {
+            // Selected and brought to the middle, so Enter opens it; a play goes to it too.
+            canvas.current?.reveal(id);
+            playThere(id);
+          }}
+        />
         <ImportDialog
           source={importing}
           fileName={file.handle.name}

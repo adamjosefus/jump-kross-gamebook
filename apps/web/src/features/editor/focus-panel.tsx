@@ -29,7 +29,7 @@ import {
 import { RemoveButton } from './draft-node-card';
 
 /** A node's id as a tag in its color, as on its card. */
-const IdTag = ({
+export const IdTag = ({
   id,
   color,
   quiet = false,
