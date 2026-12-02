@@ -218,6 +218,9 @@ export const useDraftFile = (
 
     brokenLooks.current = 0;
     stamp.current = now;
+    // The file reads as a draft again: whatever follows, it is no longer broken, so the bar goes
+    // and writing resumes, even when the file is back at exactly what the editor last wrote.
+    setIssue((issueNow) => (issueNow === 'broken' ? undefined : issueNow));
     // Written again as it was, e.g. by a sync or a program that saved it unchanged: nothing to take.
     if (draftFileText(read) === draftFileText(saved.current)) {
       return 'same';
