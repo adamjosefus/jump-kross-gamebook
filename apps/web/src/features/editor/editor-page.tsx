@@ -41,6 +41,7 @@ import {
   type Spacing,
 } from '@/features/story/graph-view';
 import { czechPlural } from '@/lib/czech-plural';
+import { cn } from '@/lib/utils';
 
 import {
   draftProblems,
@@ -63,9 +64,17 @@ import {
   useFileChoice,
   FileStart,
 } from './editor-file';
-import { readEdgeStyle, readSpacing, writeEdgeStyle, writeSpacing } from './editor-view';
-import { FocusDialog } from './focus-dialog';
-import { startTrail, type FocusTrail } from './focus-trail';
+import {
+  readEdgeStyle,
+  readFocusLayout,
+  readSpacing,
+  writeEdgeStyle,
+  writeFocusLayout,
+  writeSpacing,
+  type FocusLayout,
+} from './editor-view';
+import { FocusDetail } from './focus-detail';
+import { goTo, startTrail, type FocusTrail } from './focus-trail';
 import { ImportDialog, ImportMenu, type ImportSource } from './import-dialog';
 import { NodeSearchDialog } from './node-search-dialog';
 import { playTo, startPlay, walkEdges, walkPlay, type Play } from './playtest';
@@ -205,8 +214,22 @@ const Editor = ({
   readonly onSaveAs: (draft: Draft) => void;
 }) => {
   const [history, dispatch] = React.useReducer(historyReducer, file.draft, startHistory);
-  /** The nodes walked in the focus dialog; closed without one. */
+  /** The nodes walked in the detail; closed without one. */
   const [trail, setTrail] = React.useState<FocusTrail>();
+  /** Where the detail opens; kept in this browser, it is no part of the draft. */
+  const [focusLayout, setFocusLayout] = React.useState<FocusLayout>(readFocusLayout);
+  /** How wide the detail floating over the graph is, in pixels; none while it is not there. */
+  const [sideWidth, setSideWidth] = React.useState<number>();
+  /** The node open in the detail. */
+  const focused = trail?.ids[trail.at];
+  /**
+   * Opens a node in the detail; with another one open already, as in the panel beside the graph,
+   * it walks on from it, so the way back stays.
+   */
+  const openNode = (id: string) => {
+    setTrail((current) => (current === undefined ? startTrail(id) : goTo(current, id)));
+  };
+
   /** An import about to replace the draft, in its dialog; closed without one. */
   const [importing, setImporting] = React.useState<ImportSource>();
   /** Whether the search through the nodes is open. */
@@ -227,6 +250,16 @@ const Editor = ({
   );
   /** The node the play stands on, which the canvas brings to the middle at every step. */
   const playing = walk?.nodes.at(-1)?.id;
+  /**
+   * How much of the canvas on the right the floating panels cover, in pixels: the play's, and the
+   * detail left of it, each with a gap of 1 rem.
+   */
+  const rightInset = (() => {
+    const playInset = play === undefined ? 0 : PANEL_INSET_REM * remPx();
+    return sideWidth === undefined
+      ? playInset
+      : (play === undefined ? remPx() : playInset) + sideWidth + remPx();
+  })();
   /** The node the story starts at, where „Hrát“ starts. */
   const start = startsOf(draft)[0]?.id;
   // What another program wrote into the file is one step of the history, with its own times.
@@ -307,8 +340,29 @@ const Editor = ({
     }
   }, [playing]);
 
+  /** Whether the floating detail is measured, so the room it leaves is known. */
+  const sideShown = sideWidth !== undefined;
+  /** Whether the floating detail was there the last time the effect below ran. */
+  const sideShownBefore = React.useRef(false);
+  // The node open in the floating detail is selected on the graph and brought to the middle of the
+  // room the panel leaves, as it opens or walks on; not as it is dragged wider.
+  React.useEffect(() => {
+    const appeared = sideShown && !sideShownBefore.current;
+    sideShownBefore.current = sideShown;
+    // A node opened by selecting it is where the author clicked: the view stays.
+    if (
+      focusLayout === 'side' &&
+      sideShown &&
+      focused !== undefined &&
+      (appeared || canvas.current?.selectedNode() !== focused)
+    ) {
+      canvas.current?.reveal(focused);
+    }
+  }, [focusLayout, sideShown, focused]);
+
   // P plays from the node selected, or from the start; Esc ends the play. Not while writing, nor
-  // over the detail or the import, which have their own keys.
+  // over the detail in a dialog or the import, which have their own keys; the panel beside the
+  // graph leaves the graph's keys working.
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (
@@ -317,7 +371,7 @@ const Editor = ({
         event.ctrlKey ||
         event.altKey ||
         inText(event.target) ||
-        trail !== undefined ||
+        (trail !== undefined && focusLayout !== 'side') ||
         importing !== undefined
       ) {
         return;
@@ -342,17 +396,17 @@ const Editor = ({
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [draft, start, play, trail, importing]);
+  }, [draft, start, play, trail, focusLayout, importing]);
 
-  // ⌘K opens the search through the nodes, while writing too; not over the detail or the import,
-  // which cover the graph the search shows a node on.
+  // ⌘K opens the search through the nodes, while writing too; not over the detail in a dialog or
+  // the import, which cover the graph the search shows a node on.
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (
         event.defaultPrevented ||
         !(event.metaKey || event.ctrlKey) ||
         event.key.toLowerCase() !== 'k' ||
-        trail !== undefined ||
+        (trail !== undefined && focusLayout !== 'side') ||
         importing !== undefined
       ) {
         return;
@@ -366,7 +420,7 @@ const Editor = ({
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [trail, importing]);
+  }, [trail, focusLayout, importing]);
 
   /** A node picked on the graph or found by the search, during a play, moves the play there. */
   const playThere = (id: string) => {
@@ -397,13 +451,19 @@ const Editor = ({
           spacing={SPACING_FACTOR[spacing]}
           smoothEdges={edgeStyle === 'smooth'}
           played={played}
-          // The node the play stands on is brought to the middle of the room the panel leaves.
-          rightInset={play === undefined ? 0 : PANEL_INSET_REM * remPx()}
+          // The node the play stands on, or the one open in the floating detail, is brought to
+          // the middle of the room the panels leave.
+          rightInset={rightInset}
           onChange={change}
-          onOpen={(id) => {
-            setTrail(startTrail(id));
-          }}
+          onOpen={openNode}
           onPick={playThere}
+          // With the detail floating beside the graph, the node selected is the node open in it:
+          // one click, an arrow key or a card drawn out opens it, no Enter needed.
+          onSelectNode={(id) => {
+            if (focusLayout === 'side' && trail !== undefined && id !== undefined) {
+              openNode(id);
+            }
+          }}
         />
         {/* The draft's file and its menu on the left, the tools on the right; on a narrow canvas
           the tools wrap under them, so neither covers the other. Only the bars catch the mouse,
@@ -517,7 +577,10 @@ const Editor = ({
           </div>
         </ToolbarMenus>
         {play !== undefined && walk !== undefined && walk.nodes.length > 0 && (
-          <div className='pointer-events-none absolute right-[25rem] bottom-4 left-4 z-10 flex justify-center'>
+          <div
+            className='pointer-events-none absolute bottom-4 left-4 z-10 flex justify-center'
+            style={{ right: rightInset }}
+          >
             <PlayWayBar play={play} walk={walk} onPlay={setPlay} />
           </div>
         )}
@@ -534,22 +597,24 @@ const Editor = ({
                   (start === undefined ? undefined : startPlay(draft, start)),
               );
             }}
-            onEdit={(id) => {
-              setTrail(startTrail(id));
-            }}
+            onEdit={openNode}
             onClose={() => {
               setPlay(undefined);
             }}
           />
         )}
-        <FocusDialog draft={draft} trail={trail} onTrail={setTrail} onChange={change} />
         <NodeSearchDialog
           draft={draft}
           open={searching}
           onOpenChange={setSearching}
           onPick={(id) => {
-            // Selected and brought to the middle, so Enter opens it; a play goes to it too.
+            // Selected and brought to the middle, so Enter opens it; the panel beside the graph
+            // and a play go to it too.
             canvas.current?.reveal(id);
+            if (trail !== undefined && focusLayout === 'side') {
+              openNode(id);
+            }
+
             playThere(id);
           }}
         />
@@ -578,6 +643,24 @@ const Editor = ({
           }}
           onCancel={() => {
             setImporting(undefined);
+          }}
+        />
+        <FocusDetail
+          // Floats over the canvas under the tools, as the play's panel does, left of it when
+          // both are open.
+          className={cn(
+            'absolute top-[4.25rem] bottom-4 z-10',
+            play === undefined ? 'right-4' : 'right-[25rem]',
+          )}
+          onSideWidth={setSideWidth}
+          draft={draft}
+          trail={trail}
+          onTrail={setTrail}
+          onChange={change}
+          layout={focusLayout}
+          onLayout={(next) => {
+            setFocusLayout(next);
+            writeFocusLayout(next);
           }}
         />
       </div>

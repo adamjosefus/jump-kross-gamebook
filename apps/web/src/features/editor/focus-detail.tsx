@@ -1,0 +1,448 @@
+import {
+  IconAppWindow,
+  IconArrowLeft,
+  IconArrowRight,
+  IconLayoutSidebarRight,
+  IconMaximize,
+  IconX,
+  type Icon,
+} from '@tabler/icons-react';
+import * as React from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+
+import type { Draft } from './draft';
+import { removeNode } from './draft-edit';
+import { readFocusWidth, writeFocusWidth, type FocusLayout } from './editor-view';
+import { goTo, renameInTrail, step, type FocusTrail } from './focus-trail';
+import { FocusView } from './focus-view';
+
+export interface FocusDetailProps {
+  readonly draft: Draft;
+  /** Closed without a trail. */
+  readonly trail: FocusTrail | undefined;
+  readonly onTrail: (trail: FocusTrail | undefined) => void;
+  /** `field` names what was typed into, so the keystrokes into one field make one step. */
+  readonly onChange: (draft: Draft, field?: string) => void;
+  readonly layout: FocusLayout;
+  /** Another layout chosen in the header. */
+  readonly onLayout: (layout: FocusLayout) => void;
+  /**
+   * How wide the floating panel is, in pixels, as it opens, is dragged or the window changes;
+   * none once it is gone, as in the other layouts.
+   */
+  readonly onSideWidth?: (width: number | undefined) => void;
+  /** Where the floating panel is placed over the graph. */
+  readonly className?: string;
+}
+
+/** The layouts as the header offers them, in the order of how much of the screen they take. */
+const LAYOUTS: readonly {
+  readonly layout: FocusLayout;
+  readonly icon: Icon;
+  readonly text: string;
+}[] = [
+  { layout: 'side', icon: IconLayoutSidebarRight, text: 'Panel vedle grafu' },
+  { layout: 'dialog', icon: IconAppWindow, text: 'Okno nad grafem' },
+  { layout: 'fullscreen', icon: IconMaximize, text: 'Celá obrazovka' },
+];
+
+/** Where an Esc belongs to a field inside: giving up the id written, or closing the note. */
+const OWN_ESCAPE = 'input[aria-label="Id uzlu"], .cm-divider-note-popover';
+
+/** The panel beside the graph at first, in rem: the column of text with its gutters. */
+const SIDE_WIDTH_REM = 28;
+
+/** How narrow the panel beside the graph goes, in pixels: about the player's phone. */
+const SIDE_MIN_PX = 360;
+
+/** How much of the room beside the canvas the panel may take at most; the graph keeps the rest. */
+const SIDE_MAX_SHARE = 0.8;
+
+/** How far one press of an arrow key moves the panel's edge, in pixels. */
+const SIDE_KEY_STEP_PX = 32;
+
+/**
+ * The left edge of the panel beside the graph, to drag it wider or narrower; arrow keys move it
+ * too, and a double click brings back the width it has at first. The width is kept in this
+ * browser.
+ */
+const SideResizeHandle = ({
+  panel,
+  onWidth,
+}: {
+  readonly panel: React.RefObject<HTMLElement | null>;
+  /** None for the width at first; `done` once the drag ends, to keep it. */
+  readonly onWidth: (width: number | undefined, done: boolean) => void;
+}) => {
+  /** Where the drag started: the pointer and the panel's width then. */
+  const start = React.useRef<{ readonly x: number; readonly width: number }>(undefined);
+
+  /** The width within what the panel may take of the room around it. */
+  const clamp = (width: number) => {
+    const own = panel.current?.getBoundingClientRect();
+    const around = panel.current?.parentElement?.getBoundingClientRect();
+    // The room from the left of the graph to the panel's right edge, which stays in place.
+    const room =
+      own === undefined || around === undefined
+        ? Number.POSITIVE_INFINITY
+        : own.right - around.left;
+    return Math.round(Math.max(SIDE_MIN_PX, Math.min(width, room * SIDE_MAX_SHARE)));
+  };
+
+  const current = () => panel.current?.offsetWidth ?? SIDE_MIN_PX;
+  return (
+    <div
+      role='separator'
+      aria-orientation='vertical'
+      aria-label='Šířka panelu'
+      title='Táhnout pro změnu šířky, dvojklik vrátí výchozí'
+      tabIndex={0}
+      // Over the border, a little to either side, so it is easy to hit; a line shows under the
+      // pointer and while dragged.
+      className='group/resize absolute inset-y-0 -left-1.5 z-20 w-3 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-primary/60 focus-visible:after:bg-primary data-[dragging]:after:bg-primary'
+      onPointerDown={(event) => {
+        if (event.button !== 0) {
+          return;
+        }
+
+        // No text selected on the way.
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        event.currentTarget.dataset['dragging'] = '';
+        start.current = { x: event.clientX, width: current() };
+      }}
+      onPointerMove={(event) => {
+        if (start.current === undefined) {
+          return;
+        }
+
+        // The edge is on the left: the pointer going left widens the panel.
+        onWidth(clamp(start.current.width + start.current.x - event.clientX), false);
+      }}
+      onLostPointerCapture={(event) => {
+        delete event.currentTarget.dataset['dragging'];
+        if (start.current !== undefined) {
+          start.current = undefined;
+          onWidth(current(), true);
+        }
+      }}
+      onDoubleClick={() => {
+        onWidth(undefined, true);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault();
+          const by = event.key === 'ArrowLeft' ? SIDE_KEY_STEP_PX : -SIDE_KEY_STEP_PX;
+          onWidth(clamp(current() + by), true);
+        }
+      }}
+    />
+  );
+};
+
+/** The node a step back or forth along the trail, while it is still in the draft. */
+const neighbour = (draft: Draft, trail: FocusTrail | undefined, by: -1 | 1) => {
+  const id = trail?.ids[trail.at + by];
+  return id === undefined
+    ? undefined
+    : draft.nodes.find((candidate) => {
+        return candidate.id === id;
+      });
+};
+
+/**
+ * The header over the detail: the way back and forth along the nodes walked, which node is open,
+ * the layouts to choose from and the cross that closes it.
+ */
+const DetailHeader = ({
+  id,
+  title: Title,
+  draft,
+  trail,
+  onTrail,
+  layout,
+  onLayout,
+}: {
+  readonly id: string;
+  /** The heading's element: the dialog's title, which names it to a screen reader. */
+  readonly title: React.ElementType<{
+    readonly className?: string;
+    readonly children: React.ReactNode;
+  }>;
+  readonly draft: Draft;
+  readonly trail: FocusTrail | undefined;
+  readonly onTrail: (trail: FocusTrail | undefined) => void;
+  readonly layout: FocusLayout;
+  readonly onLayout: (layout: FocusLayout) => void;
+}) => {
+  const previous = neighbour(draft, trail, -1);
+  const next = neighbour(draft, trail, 1);
+  return (
+    <header className='flex h-12 shrink-0 items-center gap-1 border-b px-2'>
+      <Button
+        variant='ghost'
+        size='icon'
+        disabled={previous === undefined}
+        title={previous === undefined ? 'Zpět (⌘[)' : `Zpět na uzel ${previous.id} (⌘[)`}
+        aria-label='Zpět'
+        onClick={() => {
+          onTrail(trail && step(trail, -1));
+        }}
+      >
+        <IconArrowLeft />
+      </Button>
+      <Button
+        variant='ghost'
+        size='icon'
+        disabled={next === undefined}
+        title={next === undefined ? 'Vpřed (⌘])' : `Vpřed na uzel ${next.id} (⌘])`}
+        aria-label='Vpřed'
+        onClick={() => {
+          onTrail(trail && step(trail, 1));
+        }}
+      >
+        <IconArrowRight />
+      </Button>
+      <Title className='ml-2 min-w-0 truncate text-sm font-normal text-muted-foreground'>
+        Uzel <code className='text-foreground'>{id}</code>
+      </Title>
+      <div
+        role='group'
+        aria-label='Zobrazení detailu'
+        className='ml-auto flex items-center gap-0.5'
+      >
+        {LAYOUTS.map(({ layout: option, icon: OptionIcon, text }) => (
+          <Button
+            key={option}
+            variant={option === layout ? 'secondary' : 'ghost'}
+            size='icon'
+            title={text}
+            aria-label={text}
+            aria-pressed={option === layout}
+            onClick={() => {
+              onLayout(option);
+            }}
+          >
+            <OptionIcon />
+          </Button>
+        ))}
+      </div>
+      <span className='mx-1 h-5 w-px bg-border' aria-hidden />
+      <Button
+        variant='ghost'
+        size='icon'
+        title='Zavřít (Esc)'
+        aria-label='Zavřít'
+        onClick={() => {
+          onTrail(undefined);
+        }}
+      >
+        <IconX />
+      </Button>
+    </header>
+  );
+};
+
+/**
+ * A node to read and write at ease: where the story comes from, its text, and where it goes. It
+ * opens in one of three layouts, chosen in its header: a large window over the graph, the whole
+ * screen, or a panel beside the graph, which stays at hand to click through. Opening a neighbour
+ * walks on, and ⌘[ and ⌘] go back and forth along the way walked, as a browser does, or Notion's
+ * peek at a row; the arrows in the header do too. It closes by the cross or Esc.
+ */
+export const FocusDetail = ({
+  draft,
+  trail,
+  onTrail,
+  onChange,
+  layout,
+  onLayout,
+  onSideWidth,
+  className,
+}: FocusDetailProps) => {
+  const id = trail?.ids[trail.at];
+  const node = draft.nodes.find((candidate) => {
+    return candidate.id === id;
+  });
+  /** The width of the panel beside the graph, dragged by its edge; none at first. */
+  const [sideWidth, setSideWidth] = React.useState<number | undefined>(readFocusWidth);
+  const side = React.useRef<HTMLElement>(null);
+  const floating = layout === 'side' && node !== undefined;
+  // The panel's width for the page around, which keeps the graph's middle clear of it.
+  React.useEffect(() => {
+    const element = side.current;
+    if (!floating || element === null || onSideWidth === undefined) {
+      return undefined;
+    }
+
+    onSideWidth(element.offsetWidth);
+    const observer = new ResizeObserver(() => {
+      onSideWidth(element.offsetWidth);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      onSideWidth(undefined);
+    };
+  }, [floating, onSideWidth]);
+
+  /** The node shown last, still in the dialog while it closes, so its frame is not left empty. */
+  const [shown, setShown] = React.useState<{ readonly draft: Draft; readonly id: string }>();
+  if (node !== undefined && (shown?.draft !== draft || shown.id !== node.id)) {
+    setShown({ draft, id: node.id });
+  }
+
+  // The node gone from under the trail, as by an undo of the page: the trail is left, so it does
+  // not open the detail again when the node comes back.
+  React.useEffect(() => {
+    if (trail !== undefined && node === undefined) {
+      onTrail(undefined);
+    }
+  }, [trail, node, onTrail]);
+
+  /** ⌘[ and ⌘] along the trail. */
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.defaultPrevented || trail === undefined || !(event.metaKey || event.ctrlKey)) {
+      return;
+    }
+
+    if (event.key === '[' || event.key === ']') {
+      event.preventDefault();
+      onTrail(step(trail, event.key === '[' ? -1 : 1));
+    }
+  };
+
+  /** The header over the node's text, its title the element given. */
+  const header = (title: React.ComponentProps<typeof DetailHeader>['title']) => (
+    <DetailHeader
+      id={node?.id ?? shown?.id ?? ''}
+      title={title}
+      draft={draft}
+      trail={trail}
+      onTrail={onTrail}
+      layout={layout}
+      onLayout={onLayout}
+    />
+  );
+
+  /** The open node to write, with the header given over its text. */
+  const view = (over: React.ReactNode, sidePanel = true) =>
+    node !== undefined &&
+    trail !== undefined && (
+      <FocusView
+        className='min-h-0 flex-1'
+        draft={draft}
+        id={node.id}
+        header={over}
+        sidePanel={sidePanel}
+        onOpen={(next) => {
+          onTrail(goTo(trail, next));
+        }}
+        onChange={onChange}
+        opening={trail.at}
+        onRename={(from, to) => {
+          onTrail(renameInTrail(trail, from, to));
+        }}
+        onRemove={() => {
+          // Closed first: an undo brings the node back, and the detail would open again.
+          onTrail(undefined);
+          onChange(removeNode(draft, node.id));
+        }}
+      />
+    );
+
+  if (layout === 'side') {
+    if (node === undefined) {
+      return null;
+    }
+
+    return (
+      // Floating over the graph, which goes on behind it and keeps working: a click on another
+      // card opens it here.
+      <section
+        ref={side}
+        aria-label={`Uzel ${node.id}`}
+        className={cn(
+          'relative flex min-h-0 animate-in flex-col rounded-xl border bg-background shadow-lg fade-in slide-in-from-right-2',
+          // The graph keeps the larger part at first, and some of it however wide it was dragged,
+          // as the window may have narrowed since.
+          sideWidth === undefined ? 'max-w-[60%]' : 'max-w-[80%]',
+          className,
+        )}
+        style={{ width: sideWidth ?? `${SIDE_WIDTH_REM}rem` }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            const target = event.target instanceof Element ? event.target : undefined;
+            if (!event.defaultPrevented && !target?.closest(OWN_ESCAPE)) {
+              event.preventDefault();
+              onTrail(undefined);
+            }
+
+            return;
+          }
+
+          onKeyDown(event);
+        }}
+      >
+        <SideResizeHandle
+          panel={side}
+          onWidth={(width, done) => {
+            setSideWidth(width);
+            if (done) {
+              writeFocusWidth(width);
+            }
+          }}
+        />
+        {view(header('h2'), false)}
+      </section>
+    );
+  }
+
+  return (
+    <Dialog
+      open={node !== undefined}
+      onOpenChange={(open) => {
+        if (!open) {
+          onTrail(undefined);
+        }
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        className={cn(
+          'flex max-w-none flex-col gap-0 overflow-hidden bg-background p-0 sm:max-w-none',
+          layout === 'fullscreen'
+            ? 'top-0 left-0 h-dvh w-screen translate-x-0 translate-y-0 rounded-none ring-0'
+            : 'h-[min(90vh,960px)] w-[min(1280px,95vw)]',
+        )}
+        // Esc that a field inside takes, to give up the id written or close the note, leaves the
+        // dialog open; the editor's commands close before the dialog hears of it.
+        onEscapeKeyDown={(event) => {
+          const target = event.target instanceof Element ? event.target : undefined;
+          if (target?.closest(OWN_ESCAPE)) {
+            event.preventDefault();
+          }
+        }}
+        onKeyDown={onKeyDown}
+      >
+        <DialogDescription className='sr-only'>
+          Uzel konceptu: odkud se do něj přijde, jeho text a kam vede.
+        </DialogDescription>
+        {node === undefined && shown !== undefined && (
+          // Read only while the dialog closes.
+          <FocusView
+            className='min-h-0 flex-1'
+            draft={shown.draft}
+            id={shown.id}
+            header={header(DialogTitle)}
+            onOpen={() => {}}
+          />
+        )}
+        {view(header(DialogTitle))}
+      </DialogContent>
+    </Dialog>
+  );
+};

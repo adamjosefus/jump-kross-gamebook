@@ -390,6 +390,11 @@ export interface DraftCanvasProps {
   readonly onOpen?: (id: string) => void;
   /** A node clicked alone on the graph, without Shift; also when it is selected already. */
   readonly onPick?: (id: string) => void;
+  /**
+   * The node selected alone, by a click, a key or a card drawn out; none when nothing or more is
+   * selected. Told only when it changes, a rename included.
+   */
+  readonly onSelectNode?: (id: string | undefined) => void;
   /** How many times the gaps between the cards grow; 1 by default. */
   readonly spacing?: number;
   /** The arrows as smooth curves along their routes, not with right angles. */
@@ -430,6 +435,7 @@ const Canvas = ({
   onChange,
   onOpen,
   onPick,
+  onSelectNode,
   spacing = 1,
   smoothEdges = false,
   played,
@@ -502,6 +508,17 @@ const Canvas = ({
   const selectOne = (key: string | undefined) => {
     setSelection(key === undefined ? NO_SELECTION : { nodes: [key], edges: [] });
   };
+
+  /** The id of the node selected alone. */
+  const selectedId = selected === undefined ? undefined : draft.nodes[indexOf(selected)]?.id;
+  /** The page's handler as it is now, so a new one each render tells nothing anew. */
+  const onSelectNodeNow = React.useRef(onSelectNode);
+  React.useLayoutEffect(() => {
+    onSelectNodeNow.current = onSelectNode;
+  });
+  React.useEffect(() => {
+    onSelectNodeNow.current?.(selectedId);
+  }, [selectedId]);
 
   /** The card being brought to the middle, till when, and how close. */
   const centering = React.useRef<{
