@@ -215,13 +215,21 @@ const QrScannerView = ({
   // The switch shows only on a phone or tablet with a back and a front camera, known once one runs.
   const [canSwitch, setCanSwitch] = React.useState(false);
   const [switching, setSwitching] = React.useState(false);
+  // A camera that fails to open leaves the library's scanner stopped for good, so the failure is
+  // shown like one at the start, with „Zkusit znovu“, which builds a new scanner on the camera
+  // that worked before.
   const switchCamera = async () => {
-    const next = camera === 'environment' ? 'user' : 'environment';
+    const previous = camera;
+    const next = previous === 'environment' ? 'user' : 'environment';
     chosenCamera = next;
     setCamera(next);
     setSwitching(true);
     try {
       await scanner.current?.setCamera(next);
+    } catch (error: unknown) {
+      chosenCamera = previous;
+      setCamera(previous);
+      setCameraError(await cameraProblem(error));
     } finally {
       setSwitching(false);
     }
