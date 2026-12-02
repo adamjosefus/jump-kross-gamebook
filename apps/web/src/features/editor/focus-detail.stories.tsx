@@ -47,7 +47,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Opened from the canvas: no way back yet; opening a choice's node brings the „Zpět“ button. */
+/** Opened from the canvas: no way back yet, so „Zpět“ is off; opening a choice's node turns it on. */
 export const Opened: Story = {
   name: 'V okně nad grafem',
   args: { start: 'cesta_domu', layout: 'dialog' },

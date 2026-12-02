@@ -67,6 +67,11 @@ export interface FocusViewProps {
    * beside the graph, whose cards show the rest. Shown by default.
    */
   readonly sidePanel?: boolean;
+  /**
+   * Whether a new opening takes the focus into the text, or the summary of a node without one; not
+   * for a node opened by selecting it on the graph, whose keys go on working. Takes it by default.
+   */
+  readonly takeFocus?: boolean;
   readonly className?: string;
 }
 
@@ -92,6 +97,7 @@ export const FocusView = ({
   opening = id,
   header,
   sidePanel = true,
+  takeFocus = true,
   className,
 }: FocusViewProps) => {
   /**
@@ -122,10 +128,10 @@ export const FocusView = ({
   const summaryFirst = opened.opening === opening ? opened.summaryFirst : emptySummary;
   // Each opening anew, even of one node with no summary after another.
   React.useEffect(() => {
-    if (opened.summaryFirst) {
+    if (opened.summaryFirst && takeFocus) {
       summaryField.current?.focus();
     }
-  }, [opened]);
+  }, [opened, takeFocus]);
   if (node === undefined) {
     return null;
   }
@@ -394,7 +400,7 @@ export const FocusView = ({
               // Not over the summary to be written first; the strict mode of development makes the
               // text editor anew after the summary took the focus, so the order of effects is no
               // help.
-              autoFocus={!summaryFirst}
+              autoFocus={takeFocus && !summaryFirst}
               firstThemeOutside
               fontSize={18}
               // The rest of the height, so a click anywhere below the text writes.

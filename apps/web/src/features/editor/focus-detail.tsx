@@ -34,8 +34,18 @@ export interface FocusDetailProps {
    * none once it is gone, as in the other layouts.
    */
   readonly onSideWidth?: (width: number | undefined) => void;
-  /** Where the floating panel is placed over the graph. */
+  /** Where the floating panel is placed over the graph, but for its right edge; see `sideRight`. */
   readonly className?: string;
+  /**
+   * How far the floating panel's right edge is from the graph's, as a CSS length, as when the
+   * play's panel is open beside it; its width is kept within the room left of that edge.
+   */
+  readonly sideRight?: string;
+  /**
+   * Whether the node opened takes the focus into its text; not one selected on the graph, which
+   * opens in the panel beside it, so the graph's keys go on working. Takes it by default.
+   */
+  readonly takeFocus?: boolean;
 }
 
 /** The layouts as the header offers them, in the order of how much of the screen they take. */
@@ -61,6 +71,9 @@ const SIDE_MIN_PX = 360;
 /** How much of the room beside the canvas the panel may take at most; the graph keeps the rest. */
 const SIDE_MAX_SHARE = 0.8;
 
+/** How much of that room the panel takes at most before it was dragged wider. */
+const SIDE_FIRST_MAX_SHARE = 0.6;
+
 /** How far one press of an arrow key moves the panel's edge, in pixels. */
 const SIDE_KEY_STEP_PX = 32;
 
@@ -79,6 +92,8 @@ const SideResizeHandle = ({
 }) => {
   /** Where the drag started: the pointer and the panel's width then. */
   const start = React.useRef<{ readonly x: number; readonly width: number }>(undefined);
+  /** Whether the pointer moved the edge since; a click alone keeps no width. */
+  const moved = React.useRef(false);
 
   /** The width within what the panel may take of the room around it. */
   const clamp = (width: number) => {
@@ -113,21 +128,30 @@ const SideResizeHandle = ({
         event.currentTarget.setPointerCapture(event.pointerId);
         event.currentTarget.dataset['dragging'] = '';
         start.current = { x: event.clientX, width: current() };
+        moved.current = false;
       }}
       onPointerMove={(event) => {
         if (start.current === undefined) {
           return;
         }
 
+        if (event.clientX === start.current.x && !moved.current) {
+          return;
+        }
+
+        moved.current = true;
         // The edge is on the left: the pointer going left widens the panel.
         onWidth(clamp(start.current.width + start.current.x - event.clientX), false);
       }}
       onLostPointerCapture={(event) => {
         delete event.currentTarget.dataset['dragging'];
-        if (start.current !== undefined) {
-          start.current = undefined;
+        // Kept only once dragged: a click alone, as the first of a double click, leaves the
+        // width the panel has at first.
+        if (start.current !== undefined && moved.current) {
           onWidth(current(), true);
         }
+
+        start.current = undefined;
       }}
       onDoubleClick={() => {
         onWidth(undefined, true);
@@ -262,6 +286,8 @@ export const FocusDetail = ({
   onLayout,
   onSideWidth,
   className,
+  sideRight = '0px',
+  takeFocus = true,
 }: FocusDetailProps) => {
   const id = trail?.ids[trail.at];
   const node = draft.nodes.find((candidate) => {
@@ -304,7 +330,7 @@ export const FocusDetail = ({
   }, [trail, node, onTrail]);
 
   /** ⌘[ and ⌘] along the trail. */
-  const onKeyDown = (event: React.KeyboardEvent) => {
+  const onKeyDown = (event: React.KeyboardEvent | KeyboardEvent) => {
     if (event.defaultPrevented || trail === undefined || !(event.metaKey || event.ctrlKey)) {
       return;
     }
@@ -314,6 +340,35 @@ export const FocusDetail = ({
       onTrail(step(trail, event.key === '[' ? -1 : 1));
     }
   };
+
+  const latestKeyDown = React.useRef(onKeyDown);
+  React.useEffect(() => {
+    latestKeyDown.current = onKeyDown;
+  });
+  // The panel beside the graph leaves the focus on the graph, so its ⌘[ and ⌘] are heard on the
+  // whole page, but in a field outside it; the browser would go back in its history otherwise.
+  React.useEffect(() => {
+    if (!floating) {
+      return undefined;
+    }
+
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      const { target } = event;
+      if (
+        target instanceof Element &&
+        target.closest('input, textarea, [contenteditable]') !== null
+      ) {
+        return;
+      }
+
+      latestKeyDown.current(event);
+    };
+
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onWindowKeyDown);
+    };
+  }, [floating]);
 
   /** The header over the node's text, its title the element given. */
   const header = (title: React.ComponentProps<typeof DetailHeader>['title']) => (
@@ -343,6 +398,7 @@ export const FocusDetail = ({
         }}
         onChange={onChange}
         opening={trail.at}
+        takeFocus={takeFocus}
         onRename={(from, to) => {
           onTrail(renameInTrail(trail, from, to));
         }}
@@ -367,12 +423,18 @@ export const FocusDetail = ({
         aria-label={`Uzel ${node.id}`}
         className={cn(
           'relative flex min-h-0 animate-in flex-col rounded-xl border bg-background shadow-lg fade-in slide-in-from-right-2',
-          // The graph keeps the larger part at first, and some of it however wide it was dragged,
-          // as the window may have narrowed since.
-          sideWidth === undefined ? 'max-w-[60%]' : 'max-w-[80%]',
           className,
         )}
-        style={{ width: sideWidth ?? `${SIDE_WIDTH_REM}rem` }}
+        style={{
+          right: sideRight,
+          width: sideWidth ?? `${SIDE_WIDTH_REM}rem`,
+          // Of the room left of the panel's right edge: the graph keeps the larger part at first,
+          // and some of it however wide the panel was dragged, as the window may have narrowed
+          // since, or the play's panel opened beside it.
+          maxWidth: `calc((100% - ${sideRight}) * ${
+            sideWidth === undefined ? SIDE_FIRST_MAX_SHARE : SIDE_MAX_SHARE
+          })`,
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             const target = event.target instanceof Element ? event.target : undefined;

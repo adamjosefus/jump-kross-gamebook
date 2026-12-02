@@ -56,7 +56,10 @@ export const NodeSearchDialog = ({
     list.current?.children[shown]?.scrollIntoView({ block: 'nearest' });
   }, [shown]);
 
+  /** A node was picked: the focus is not given back to what opened the search; see below. */
+  const picked = React.useRef(false);
   const pick = (id: string) => {
+    picked.current = true;
     onOpenChange(false);
     onPick(id);
   };
@@ -65,6 +68,16 @@ export const NodeSearchDialog = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
+        onOpenAutoFocus={() => {
+          picked.current = false;
+        }}
+        // With a node picked, the focus is left on the page, not given back to the magnifier: the
+        // next Enter opens the node selected, not the search again.
+        onCloseAutoFocus={(event) => {
+          if (picked.current) {
+            event.preventDefault();
+          }
+        }}
         // High on the screen, so the results grow down and the field does not jump.
         className='top-[15vh] flex max-h-[70vh] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-xl data-open:slide-in-from-top-2'
       >

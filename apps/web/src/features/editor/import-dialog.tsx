@@ -100,7 +100,14 @@ export const ImportMenu = ({ onImport }: { readonly onImport: (source: ImportSou
           </TooltipTrigger>
           <TooltipContent sideOffset={6}>Import</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align='end' className='w-72'>
+        <DropdownMenuContent
+          align='end'
+          className='w-72'
+          // The focus is not given back to the icon, whose tooltip would show and stay.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+          }}
+        >
           <DropdownMenuItem
             onSelect={() => {
               mermaidPicker.current?.click();

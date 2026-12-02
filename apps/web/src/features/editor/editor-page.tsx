@@ -42,7 +42,6 @@ import {
   type Spacing,
 } from '@/features/story/graph-view';
 import { czechPlural } from '@/lib/czech-plural';
-import { cn } from '@/lib/utils';
 
 import {
   draftProblems,
@@ -112,7 +111,14 @@ const ExportMenu = ({ draft, name }: { readonly draft: Draft; readonly name: str
       </TooltipTrigger>
       <TooltipContent sideOffset={6}>Export</TooltipContent>
     </Tooltip>
-    <DropdownMenuContent align='end' className='w-72'>
+    <DropdownMenuContent
+      align='end'
+      className='w-72'
+      // The focus is not given back to the icon, whose tooltip would show and stay.
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+      }}
+    >
       <DropdownMenuItem
         onSelect={() => {
           download(toMermaid(draft, 'summaries'), 'story-draft.mmd', 'text/vnd.mermaid');
@@ -229,10 +235,22 @@ const Editor = ({
   /** The node open in the detail. */
   const focused = trail?.ids[trail.at];
   /**
+   * The node in the panel beside the graph was opened by selecting it there, or found by the
+   * search: the focus stays where it was, so P, Delete or Enter go on working on the graph.
+   */
+  const [quietOpening, setQuietOpening] = React.useState(false);
+  /**
    * Opens a node in the detail; with another one open already, as in the panel beside the graph,
    * it walks on from it, so the way back stays.
    */
   const openNode = (id: string) => {
+    setQuietOpening(false);
+    setTrail((current) => (current === undefined ? startTrail(id) : goTo(current, id)));
+  };
+
+  /** Opens a node in the panel beside the graph, leaving the focus be; see `quietOpening`. */
+  const showInPanel = (id: string) => {
+    setQuietOpening(true);
     setTrail((current) => (current === undefined ? startTrail(id) : goTo(current, id)));
   };
 
@@ -406,6 +424,8 @@ const Editor = ({
 
   // ⌘K opens the search through the nodes, while writing too; not over the detail in a dialog or
   // the import, which cover the graph the search shows a node on.
+  /** An empty draft, where the search has nothing to find; its magnifier is off too. */
+  const nothingToFind = draft.nodes.length === 0;
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (
@@ -413,7 +433,8 @@ const Editor = ({
         !(event.metaKey || event.ctrlKey) ||
         event.key.toLowerCase() !== 'k' ||
         (trail !== undefined && focusLayout !== 'side') ||
-        importing !== undefined
+        importing !== undefined ||
+        nothingToFind
       ) {
         return;
       }
@@ -426,7 +447,7 @@ const Editor = ({
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [trail, focusLayout, importing]);
+  }, [trail, focusLayout, importing, nothingToFind]);
 
   /** A node picked on the graph or found by the search, during a play, moves the play there. */
   const playThere = (id: string) => {
@@ -467,7 +488,7 @@ const Editor = ({
           // one click, an arrow key or a card drawn out opens it, no Enter needed.
           onSelectNode={(id) => {
             if (focusLayout === 'side' && trail !== undefined && id !== undefined) {
-              openNode(id);
+              showInPanel(id);
             }
           }}
         />
@@ -492,18 +513,19 @@ const Editor = ({
               </span>
             </GraphToolbar>
             <GraphToolbar label='Nástroje editoru' className='ml-auto max-w-full overflow-x-auto'>
-              <Button
-                variant='ghost'
-                size='icon-sm'
-                disabled={draft.nodes.length === 0}
-                onClick={() => {
-                  setSearching(true);
-                }}
-                title='Hledat uzel podle id, shrnutí nebo textu (⌘K)'
-                aria-label='Hledat uzel'
-              >
-                <IconSearch />
-              </Button>
+              <Hint text='Hledat uzel podle id, shrnutí nebo textu (⌘K)'>
+                <Button
+                  variant='ghost'
+                  size='icon-sm'
+                  disabled={nothingToFind}
+                  onClick={() => {
+                    setSearching(true);
+                  }}
+                  aria-label='Hledat uzel'
+                >
+                  <IconSearch />
+                </Button>
+              </Hint>
               <ProblemsIndicator
                 problems={problems}
                 onReveal={(id) => {
@@ -620,7 +642,7 @@ const Editor = ({
             // and a play go to it too.
             canvas.current?.reveal(id);
             if (trail !== undefined && focusLayout === 'side') {
-              openNode(id);
+              showInPanel(id);
             }
 
             playThere(id);
@@ -656,14 +678,16 @@ const Editor = ({
         <FocusDetail
           // Floats over the canvas under the tools, as the play's panel does, left of it when
           // both are open.
-          className={cn(
-            'absolute top-[4.25rem] bottom-4 z-10',
-            play === undefined ? 'right-4' : 'right-[25rem]',
-          )}
+          className='absolute top-[4.25rem] bottom-4 z-10'
+          sideRight={play === undefined ? '1rem' : `${PANEL_INSET_REM}rem`}
           onSideWidth={setSideWidth}
           draft={draft}
           trail={trail}
-          onTrail={setTrail}
+          onTrail={(next) => {
+            setQuietOpening(false);
+            setTrail(next);
+          }}
+          takeFocus={!quietOpening}
           onChange={change}
           layout={focusLayout}
           onLayout={(next) => {
