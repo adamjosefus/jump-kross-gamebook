@@ -30,6 +30,7 @@ import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from '@/compone
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { introNode, introQuery } from '@/features/player/intro';
 import { NodeSegments } from '@/features/player/node-segments';
 import type { ScanOutcome } from '@/features/player/qr-scanner';
 import { useScanAnswer } from '@/features/player/scan-answer';
@@ -254,15 +255,7 @@ const introVisit = (intro: PlayerIntro): PlaytestVisit => ({
   team: { id: 0, name: '' },
   node: 'Úvod',
   state: {},
-  view: {
-    ...intro,
-    id: 'intro',
-    type: 'passage',
-    choices: [],
-    scan: true,
-    timeStops: false,
-    scans: [],
-  },
+  view: { ...introNode(intro), scans: [] },
 });
 
 /** A tooltip over a tool; the wrapper lets it show on a disabled button too. */
@@ -400,12 +393,7 @@ export const PlaytestPage = () => {
     () => (graph.data === undefined ? [] : graphProblems(graph.data)),
     [graph.data],
   );
-  const intro = useQuery({
-    queryKey: ['player', 'intro'],
-    queryFn: ({ signal }) => api((client) => client.player.intro(), { signal }),
-    // The story changes only with a deploy.
-    staleTime: Infinity,
-  });
+  const intro = useQuery(introQuery);
   const start = intro.data === undefined ? undefined : introVisit(intro.data);
 
   // The path the page opened with is replayed once; from then on the page keeps it.

@@ -1,6 +1,6 @@
 import type { PlayerView } from '@gamebook/api';
 import { parseQr } from '@gamebook/core';
-import { IconLoader2, IconQrcode, IconRefresh, IconWifiOff } from '@tabler/icons-react';
+import { IconLoader2, IconQrcode, IconWifiOff } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import * as React from 'react';
@@ -8,87 +8,22 @@ import * as React from 'react';
 import { ActionButton } from '@/components/action-button';
 import { api, errorMessage, isApiError, isTransient, MOVE_TIMEOUT_MS } from '@/lib/api';
 import { retryDelay } from '@/lib/retry';
-import { APP_VERSION, reloadIfOutdated } from '@/lib/version';
+import { reloadIfOutdated } from '@/lib/version';
 
 import { ConfirmDialog } from './confirm-dialog';
+import { INTRO_KEY } from './intro';
+import { IntroScreen } from './intro-screen';
 import { sendMove } from './moves';
 import { NodeSegments } from './node-segments';
 import { PlayerFrame } from './player-frame';
 import { playerToast } from './player-toast';
-import { jittered, pollSeed } from './poll';
-import { ACCEPTED_MS, ScanScreen, type ScanOutcome } from './qr-scanner';
-import {
-  CLOSED_TEXT,
-  lockedText,
-  type NextCheck,
-  NOT_STARTED_TEXT,
-  WaitingScreen,
-} from './waiting-screen';
+import { nextCheck, statePoll } from './poll';
+import { Centered, Problem } from './problem';
+import { ScanScreen, type ScanOutcome } from './qr-scanner';
+import { useScanAnswer } from './scan-answer';
+import { CLOSED_TEXT, lockedText, NOT_STARTED_TEXT, WaitingScreen } from './waiting-screen';
 
 const STATE_KEY = ['player', 'state'] as const;
-const INTRO_KEY = ['player', 'intro'] as const;
-
-/**
- * How often a phone asks the server: it stops a team soon after the organizers pause the game and
- * renews the device's lock, which the server keeps for `LOCK_LEASE_MS` after its last request. The game runs on Vercel's free plan for dozens
- * of phones over a whole day, so not more often. Every interval is jittered, so the phones of all
- * teams do not ask the server at the same moment.
- */
-const PLAYER_POLL_MS = 30_000;
-
-/**
- * A phone whose team plays on another one asks less often: it only waits until that phone lets go
- * of the lock, which happens after two minutes without a request at the earliest.
- */
-const LOCKED_POLL_MS = 60_000;
-
-/**
- * A phone at the end still asks, as seldom as a locked one: the organizers may move the team back
- * or restart the game, and the phone has to follow. It has nothing to read meanwhile, so a minute
- * is soon enough, and a team that finished costs the server half as much as one playing.
- */
-const FINISHED_POLL_MS = LOCKED_POLL_MS;
-
-const refetchInterval = (view: PlayerView | null | undefined) =>
-  view == null
-    ? false
-    : view.status === 'finished'
-      ? FINISHED_POLL_MS
-      : view.status === 'locked'
-        ? LOCKED_POLL_MS
-        : PLAYER_POLL_MS;
-
-/** After a failed request (no signal in the field) the next try comes soon. */
-const RETRY_MS = 10_000;
-
-type PollState<T> = {
-  readonly status: 'pending' | 'error' | 'success';
-  readonly data: T | undefined;
-  readonly dataUpdatedAt: number;
-  readonly errorUpdatedAt: number;
-};
-
-/** The jittered delay of the team's next poll, or false when it does not poll. */
-const statePoll = (state: PollState<PlayerView | null>) => {
-  const interval = state.status === 'error' ? RETRY_MS : refetchInterval(state.data);
-  return interval === false ? false : jittered(interval, pollSeed(state));
-};
-
-/** The same delay the query runs on, as the span the waiting screen shows. */
-const nextCheck = (state: PollState<unknown>, delay: number | false): NextCheck | undefined => {
-  if (delay === false) {
-    return undefined;
-  }
-
-  const from = pollSeed(state);
-  return { from, at: from + delay };
-};
-
-/** The jittered delay of the intro's next poll, or false once the teams can log in. */
-const introPoll = (state: PollState<{ readonly started: boolean; readonly closed: boolean }>) =>
-  state.data !== undefined && (!state.data.started || state.data.closed)
-    ? jittered(PLAYER_POLL_MS, pollSeed(state))
-    : false;
 
 /**
  * Turning a page asks the server again when its last answer is older than this, so a paused game
@@ -259,22 +194,9 @@ export const PlayerPage = () => {
     onError,
   });
 
-  /**
-   * A scanned code taken by the game is shown with a check mark, and the game moves on only after
-   * it; one refused (the mutation reports why) is shown with an exclamation mark.
-   */
-  const answer = async <T,>(
-    pending: Promise<T>,
-    apply: (result: T) => void,
-  ): Promise<ScanOutcome> => {
-    try {
-      const result = await pending;
-      setTimeout(() => apply(result), ACCEPTED_MS);
-      return 'accepted';
-    } catch {
-      return 'rejected';
-    }
-  };
+  // A scanned code taken by the game is shown with a check mark, and the game moves on only after
+  // it; one refused (the mutation reports why) is shown with an exclamation mark.
+  const { answer } = useScanAnswer();
 
   const onCode = (code: string): ScanOutcome | Promise<ScanOutcome> => {
     if (view == null) {
@@ -369,7 +291,7 @@ export const PlayerPage = () => {
   return (
     <main className={PAGE}>
       {view == null ? (
-        <Intro
+        <IntroScreen
           onCode={onCode}
           busy={busy}
           initialIndex={search.revision === undefined ? (search.segment ?? 0) : 0}
@@ -460,99 +382,3 @@ export const PlayerPage = () => {
 };
 
 const PAGE = 'player-page flex min-h-dvh flex-col font-story';
-
-const Centered = ({ children }: { readonly children: React.ReactNode }) => (
-  <div className='flex min-h-[60dvh] flex-1 items-center justify-center'>{children}</div>
-);
-
-/** A request that did not go through, with the button to send it again. */
-const Problem = ({
-  message,
-  onRetry,
-}: {
-  readonly message: string;
-  readonly onRetry: () => void;
-}) => (
-  <div className='flex w-full flex-col items-center gap-6'>
-    <p className='text-center text-balance' role='alert'>
-      {message}
-    </p>
-    <ActionButton icon={<IconRefresh className='size-5' />} onClick={onRetry}>
-      Zkusit znovu
-    </ActionButton>
-  </div>
-);
-
-/**
- * Before login: the story's intro, the same for every team, and after it the scanner like at the
- * end of any node. Scanning a team's code logs the device in.
- */
-const Intro = ({
-  onCode,
-  busy,
-  initialIndex,
-  onIndexChange,
-}: {
-  readonly onCode: (code: string) => ScanOutcome | Promise<ScanOutcome>;
-  readonly busy: boolean;
-  readonly initialIndex: number;
-  readonly onIndexChange: (index: number) => void;
-}) => {
-  const intro = useQuery({
-    queryKey: INTRO_KEY,
-    queryFn: ({ signal }) => api((client) => client.player.intro(), { signal }),
-    // The story changes only with a deploy; only a game the teams cannot log in to yet is asked
-    // again, until they can.
-    staleTime: Infinity,
-    refetchInterval: (query) => introPoll(query.state),
-  });
-  // A poll that fails while waiting keeps the last answer on the screen and the next one tries
-  // again; only an intro never loaded shows the problem.
-  if (intro.data === undefined) {
-    return (
-      <PlayerFrame>
-        <Centered>
-          {intro.isError ? (
-            <Problem message={errorMessage(intro.error)} onRetry={() => void intro.refetch()} />
-          ) : (
-            <IconLoader2 className='size-6 animate-spin' />
-          )}
-        </Centered>
-      </PlayerFrame>
-    );
-  }
-
-  const { started, closed, ...content } = intro.data;
-  // Until the teams can log in, the waiting screen comes first, before the intro.
-  if (!started || closed) {
-    return (
-      <WaitingScreen
-        message={started ? CLOSED_TEXT : NOT_STARTED_TEXT}
-        corner={APP_VERSION}
-        nextCheck={nextCheck(intro, introPoll(intro))}
-      />
-    );
-  }
-
-  return (
-    <NodeSegments
-      node={{
-        ...content,
-        id: 'intro',
-        type: 'passage',
-        choices: [],
-        scan: true,
-        timeStops: false,
-      }}
-      revision={0}
-      visitScope='intro'
-      busy={busy}
-      onCode={onCode}
-      onPick={() => {}}
-      initialIndex={initialIndex}
-      onIndexChange={onIndexChange}
-      requireCamera
-      corner={APP_VERSION}
-    />
-  );
-};
