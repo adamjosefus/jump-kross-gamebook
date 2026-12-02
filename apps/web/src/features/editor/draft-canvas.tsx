@@ -34,7 +34,6 @@ import {
   closestOnRoute,
   LABEL_FONT_SIZE,
   labelsOnLines,
-  onSmoothLine,
   RouteEdgeView,
   smoothLine,
   SCREEN_FOCUS_LINE,
@@ -991,14 +990,21 @@ const Canvas = ({
     }
 
     /** The labels on their lines, apart from the cards and each other. */
-    const alongRoutes = labelsOnLines(
+    const onLines = labelsOnLines(
       keyed.nodes.flatMap((node) =>
         node.choices.flatMap((choice, index) => {
           const id = edgeId(node.id, index);
           const laid = route(id);
           return laid?.label === undefined || choice.to === NOWHERE
             ? []
-            : [{ id, points: laid.points, label: laid.label }];
+            : [
+                {
+                  id,
+                  // A smooth edge's label goes onto its curve, which does not follow the route.
+                  points: smoothEdges ? smoothLine(laid.points) : laid.points,
+                  label: laid.label,
+                },
+              ];
         }),
       ),
       keyed.nodes.flatMap((node) => {
@@ -1009,14 +1015,6 @@ const Canvas = ({
           : [{ ...at, width: widthOf(node), height }];
       }),
     );
-    /** A smooth edge's labels moved from its route onto its curve, which does not follow the route. */
-    const onLines = smoothEdges
-      ? new Map(
-          [...alongRoutes].map(
-            ([id, box]) => [id, onSmoothLine(route(id)?.points ?? [], box)] as const,
-          ),
-        )
-      : alongRoutes;
 
     /**
      * Close up every label shows; from afar those of the edge or card under the pointer, of the
@@ -1035,7 +1033,12 @@ const Canvas = ({
       source,
       target,
       markerEnd: ARROW_HEAD,
-      data: { points: route(id)?.points ?? [], dimmed: false, smooth: smoothEdges },
+      data: {
+        points: route(id)?.points ?? [],
+        dimmed: false,
+        smooth: smoothEdges,
+        upright: true,
+      },
     });
     /**
      * The edges are faded but those selected or under the pointer, merged into it, or into or out
@@ -1102,6 +1105,7 @@ const Canvas = ({
               ...(label === undefined ? {} : { label }),
               dimmed: false,
               smooth: smoothEdges,
+              upright: true,
               ...(far && drawnOf(group) !== id ? { lineHidden: true } : {}),
               ...(labeled ? {} : { labelHidden: true }),
               ...(stack === undefined ? {} : { labelShift: stack.shift }),
@@ -1322,9 +1326,6 @@ const Canvas = ({
           <ReactFlow
             // On the graph's element, where `ScreenLines` sets `--zoom-out-soft` it is worked from.
             style={LABEL_MAX_STYLE}
-            // Cards and edges off the screen are not drawn. A card not measured yet is drawn
-            // anyway, so its height reaches the layout; one drawn before keeps its height.
-            onlyRenderVisibleElements
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
