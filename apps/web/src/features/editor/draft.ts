@@ -456,9 +456,10 @@ export const meanCharactersOf = (routes: readonly RoutesToEnd[]): number | undef
 
 /**
  * Words Mermaid reads as its own at the start of a line; a node with such an id gets `_` added,
- * so the diagram still reads.
+ * so the diagram still reads. So that no two ids meet, an id that is such a word with `_` after it
+ * already, as `end_`, gets one more too.
  */
-export const MERMAID_WORDS: ReadonlySet<string> = new Set([
+const MERMAID_WORDS: ReadonlySet<string> = new Set([
   'end',
   'graph',
   'subgraph',
@@ -472,7 +473,11 @@ export const MERMAID_WORDS: ReadonlySet<string> = new Set([
   'default',
 ]);
 
-const mermaidId = (id: string) => (MERMAID_WORDS.has(id) ? `${id}_` : id);
+/** A Mermaid word with any number of `_` after it, as `end`, `end_` or `end__`. */
+export const isMermaidWord = (id: string): boolean =>
+  MERMAID_WORDS.has(id.replace(/_+$/, '').toLowerCase());
+
+const mermaidId = (id: string) => (isMermaidWord(id) ? `${id}_` : id);
 
 /**
  * A text in a Mermaid label's quotes: its own `#`, `|`, quotes and brackets as entities, on one
