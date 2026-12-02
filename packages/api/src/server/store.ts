@@ -153,8 +153,6 @@ export interface StoreShape {
   /** Starts the game and returns when it started; a game already started keeps its start. */
   readonly startGame: () => Effect.Effect<Date, StoreError>;
 
-  /** Records the team's first login; later calls change nothing. */
-  readonly markStarted: (id: number) => Effect.Effect<void, StoreError>;
   /**
    * Moves the team to `start` at whatever revision it is, forgets its first login, logs its
    * devices out and frees its lock with any release of it, in one write: its next login starts its
@@ -174,14 +172,21 @@ export interface StoreShape {
   readonly resetTiming: (id: number) => Effect.Effect<boolean, StoreError>;
 
   /**
-   * Creates the session. A session of the same team from the same login attempt (`client.attempt`)
-   * is deleted in the same write: its answer got lost and the client never got its cookie, so it
-   * would only hold the team's lock against the device that made it.
+   * Creates the session of a login, and in the same write:
+   *
+   * - records the team's first login, unless it has one;
+   * - deletes a session of the same team from the same login attempt (`client.attempt`): its answer
+   *   got lost and the client never got its cookie, so it would only hold the team's lock against
+   *   the device that made it;
+   * - lets `previousSession`, the device's session before this login, go of the lock it may hold:
+   *   the device plays for one team. That session may take the lock again at once; it stays logged
+   *   in until this login's answer arrives.
    */
   readonly createSession: (
     id: string,
     teamId: number,
     client: SessionClient,
+    previousSession?: string,
   ) => Effect.Effect<void, StoreError>;
   /**
    * Resolves a session created after `createdAfter` and records that the device is alive; an
@@ -205,11 +210,6 @@ export interface StoreShape {
    * behind by a lost login does not lock out the phone itself.
    */
   readonly releaseLock: (sessionId: string) => Effect.Effect<void, StoreError>;
-  /**
-   * The session lets go of its team's lock, if it holds it, and may take it again at once: the
-   * device moved on to another team, but stays logged in here until that login's answer arrives.
-   */
-  readonly dropLock: (sessionId: string) => Effect.Effect<void, StoreError>;
   /** Devices seen since `since`, per team. */
   readonly activeDevices: (since: Date) => Effect.Effect<ReadonlyMap<number, number>, StoreError>;
   /**

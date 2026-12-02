@@ -463,23 +463,22 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
       }
 
       const team = yield* store.ensureTeam(id);
-      if (team.startedAt === undefined) {
-        yield* store.markStarted(team.id);
-      }
-
       const sessionId = crypto.randomUUID();
-      yield* store.createSession(sessionId, team.id, {
-        ip: clip(client.ip, MAX_IP_LENGTH),
-        userAgent: clip(client.userAgent, MAX_USER_AGENT_LENGTH),
-        deviceId,
-        // A random UUID like a device id; anything else is not a login attempt this app made.
-        attempt: isDeviceId(client.attempt) ? client.attempt : undefined,
-      });
-      // The session the device came with stays: if this login's answer gets lost, the phone is
-      // still logged in where it was. It only lets go of the lock it may hold there.
-      if (previousSession !== undefined && previousSession !== '') {
-        yield* store.dropLock(previousSession);
-      }
+      // The first login starts the team's clock. The session the device came with stays: if this
+      // login's answer gets lost, the phone is still logged in where it was. It only lets go of
+      // the lock it may hold there.
+      yield* store.createSession(
+        sessionId,
+        team.id,
+        {
+          ip: clip(client.ip, MAX_IP_LENGTH),
+          userAgent: clip(client.userAgent, MAX_USER_AGENT_LENGTH),
+          deviceId,
+          // A random UUID like a device id; anything else is not a login attempt this app made.
+          attempt: isDeviceId(client.attempt) ? client.attempt : undefined,
+        },
+        previousSession === '' ? undefined : previousSession,
+      );
 
       const touched = yield* resolveSession(sessionId);
       return { sessionId, view: yield* playerView(team.id, touched?.holdsLock ?? false) };
@@ -553,11 +552,14 @@ export class Game extends Context.Service<Game>()('gamebook/Game', {
     });
 
     const singleTeamStatus = Effect.fn('Game.singleTeamStatus')(function* (team: TeamRow) {
-      const [devices, moves, pauses] = yield* Effect.all([
-        store.activeDevices(new Date(Date.now() - DEVICE_WINDOW_MS)),
-        store.listMoves(team.id),
-        store.listPauses(),
-      ]);
+      const [devices, moves, pauses] = yield* Effect.all(
+        [
+          store.activeDevices(new Date(Date.now() - DEVICE_WINDOW_MS)),
+          store.listMoves(team.id),
+          store.listPauses(),
+        ],
+        { concurrency: 'unbounded' },
+      );
       return teamStatus(team, devices.get(team.id) ?? 0, moves, pauses);
     });
 

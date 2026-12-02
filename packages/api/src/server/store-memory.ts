@@ -86,6 +86,15 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
     return lock?.sessionId === session.id && lockHeld(lock, leaseMs, now);
   };
 
+  /** The session lets go of the lock it holds, see `createSession`. */
+  const dropLock = (sessionId: string) => {
+    for (const [teamId, lock] of locks) {
+      if (lock.sessionId === sessionId) {
+        locks.delete(teamId);
+      }
+    }
+  };
+
   const ensure = (id: number): TeamRow => {
     const existing = teams.get(id);
     if (existing !== undefined) {
@@ -175,13 +184,6 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
     gameStartedAt: () => Effect.sync(() => data.gameStartedAt),
     startGame: () => Effect.sync(() => (data.gameStartedAt ??= new Date())),
 
-    markStarted: (id) =>
-      Effect.sync(() => {
-        const team = teams.get(id);
-        if (team !== undefined) {
-          teams.set(id, { ...team, startedAt: team.startedAt ?? new Date() });
-        }
-      }),
     resetTeam: (id, start) =>
       Effect.sync(() => {
         const team = teams.get(id);
@@ -231,9 +233,14 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
         return true;
       }),
 
-    createSession: (id, teamId, client) =>
+    createSession: (id, teamId, client, previousSession) =>
       Effect.sync(() => {
         const now = new Date();
+        const team = teams.get(teamId);
+        if (team !== undefined && team.startedAt === undefined) {
+          teams.set(teamId, { ...team, startedAt: now });
+        }
+
         // A session from the same login attempt lost its answer; this one replaces it.
         for (const [otherId, other] of sessions) {
           if (
@@ -246,6 +253,9 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
         }
 
         sessions.set(id, { id, teamId, createdAt: now, lastSeenAt: now, ...client });
+        if (previousSession !== undefined) {
+          dropLock(previousSession);
+        }
       }),
     touchSession: (id, createdAfter, lockLeaseMs) =>
       Effect.sync(() => {
@@ -305,14 +315,6 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
               deviceId: others ? deviceId : undefined,
               at: new Date(),
             });
-          }
-        }
-      }),
-    dropLock: (sessionId) =>
-      Effect.sync(() => {
-        for (const [teamId, lock] of locks) {
-          if (lock.sessionId === sessionId) {
-            locks.delete(teamId);
           }
         }
       }),

@@ -78,15 +78,17 @@ describe.each(storeBackends())('$name', (backend) => {
 
     it('is dropped by a device moving on and may be taken again at once', async () => {
       await run(store.ensureTeam(1));
+      await run(store.ensureTeam(2));
       await run(store.createSession('a', 1, deviceClient('device-a')));
       await run(store.createSession('b', 1, deviceClient('device-b')));
       expect((await touch('a'))?.holdsLock).toBe(true);
-      await run(store.dropLock('a'));
+      // Device A logs in to another team; its session here lets go of the lock.
+      await run(store.createSession('a-elsewhere', 2, deviceClient('device-a'), 'a'));
       expect((await touch('b'))?.holdsLock).toBe(true);
-      await run(store.dropLock('b'));
+      await run(store.createSession('b-elsewhere', 2, deviceClient('device-b'), 'b'));
       expect((await touch('a'))?.holdsLock).toBe(true);
       // A session without the lock drops nothing.
-      await run(store.dropLock('b'));
+      await run(store.createSession('b-again', 2, deviceClient('device-b'), 'b'));
       expect((await touch('a'))?.holdsLock).toBe(true);
     });
 
@@ -175,12 +177,14 @@ describe.each(storeBackends())('$name', (backend) => {
   });
 
   describe('timing', () => {
-    it('records the first login once', async () => {
+    it('records the first login once, with the session', async () => {
       await run(store.ensureTeam(1));
-      await run(store.markStarted(1));
+      expect((await run(store.getTeam(1)))!.startedAt).toBeUndefined();
+      await run(store.createSession('first', 1, anonymous));
       const started = (await run(store.getTeam(1)))!.startedAt;
       expect(started).toBeInstanceOf(Date);
-      await run(store.markStarted(1));
+      await wait(EXPIRED_WAIT_MS);
+      await run(store.createSession('second', 1, anonymous));
       expect((await run(store.getTeam(1)))!.startedAt).toEqual(started);
     });
 
@@ -194,7 +198,6 @@ describe.each(storeBackends())('$name', (backend) => {
           action: 'choice:0',
         }),
       );
-      await run(store.markStarted(1));
       await run(store.createSession('a', 1, deviceClient('device-a')));
       await run(store.createSession('b', 1, deviceClient('device-b')));
       expect((await touch('a'))?.holdsLock).toBe(true);
@@ -235,7 +238,6 @@ describe.each(storeBackends())('$name', (backend) => {
           action: 'choice:1',
         }),
       );
-      await run(store.markStarted(1));
       await run(store.createSession('phone', 1, anonymous));
       const visits = await run(store.visitCounts());
 
@@ -261,7 +263,7 @@ describe.each(storeBackends())('$name', (backend) => {
       ]);
 
       // At the end the times stay, and so does everything else.
-      await run(store.markStarted(1));
+      await run(store.createSession('phone-again', 1, anonymous));
       await run(
         store.moveTeam(1, undefined, {
           node: 'END',
@@ -296,7 +298,6 @@ describe.each(storeBackends())('$name', (backend) => {
         store.moveTeam(1, undefined, { node: 'B1', state: {}, finished: false, action: 'x' }),
       );
       await run(store.createSession('again', 1, anonymous));
-      await run(store.markStarted(1));
       await run(store.startGame());
       await run(store.setGameClosed(true));
       await run(store.setGameClosed(false));

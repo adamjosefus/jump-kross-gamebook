@@ -258,13 +258,6 @@ export const makePostgresStore = (client: SqlClient) => {
         return timestamp(row!['started_at']);
       }),
 
-    markStarted: (id) =>
-      query(
-        async () =>
-          void (await run(
-            sql`update team set started_at = coalesce(started_at, now()) where id = ${id}`,
-          )),
-      ),
     resetTeam: (id, start) =>
       query(async () => {
         // One statement, like `moveTeam`; `previous` holds the node the team left.
@@ -318,9 +311,10 @@ export const makePostgresStore = (client: SqlClient) => {
         return rows.length > 0;
       }),
 
-    createSession: (id, teamId, { ip, userAgent, deviceId, attempt }) =>
+    createSession: (id, teamId, { ip, userAgent, deviceId, attempt }, previousSession) =>
       query(() =>
         transaction([
+          sql`update team set started_at = now() where id = ${teamId} and started_at is null`,
           sql`
             insert into session (id, team_id, ip, user_agent, device_id, login_attempt)
             values (
@@ -330,6 +324,9 @@ export const makePostgresStore = (client: SqlClient) => {
           sql`
             delete from session
             where login_attempt = ${attempt ?? null} and team_id = ${teamId} and id <> ${id}`,
+          sql`
+            update team set lock_session = null, lock_seen_at = null
+            where lock_session = ${previousSession ?? null}`,
         ]),
       ),
     touchSession: (id, createdAfter, lockLeaseMs) =>
@@ -414,13 +411,6 @@ export const makePostgresStore = (client: SqlClient) => {
                 )
               ),
               lock_released_at = now()
-            where lock_session = ${sessionId}`)),
-      ),
-    dropLock: (sessionId) =>
-      query(
-        async () =>
-          void (await run(sql`
-            update team set lock_session = null, lock_seen_at = null
             where lock_session = ${sessionId}`)),
       ),
     activeDevices: (since) =>
