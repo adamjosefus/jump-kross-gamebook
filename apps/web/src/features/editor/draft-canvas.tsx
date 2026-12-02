@@ -1,9 +1,7 @@
 import '@xyflow/react/dist/style.css';
-import { IconPlus } from '@tabler/icons-react';
 import {
   Background,
   Controls,
-  getBezierPath,
   Handle,
   Position,
   ReactFlow,
@@ -14,7 +12,6 @@ import {
   useStore,
   useUpdateNodeInternals,
   useStoreApi,
-  type ConnectionLineComponentProps,
   type FinalConnectionState,
   type Node,
   type NodeProps,
@@ -35,7 +32,6 @@ import {
 import {
   ARROW_HEAD,
   closestOnRoute,
-  FinalDot,
   LABEL_FONT_SIZE,
   labelsOnLines,
   RouteEdgeView,
@@ -51,35 +47,51 @@ import {
   INITIAL_ID,
   INITIAL_SIZE,
   initialEdgeId,
-  layoutBoxes,
-  spacedGaps,
   type Box,
   type BoxLayout,
 } from '@/features/story/graph-layout';
 import { tagColor, type TagColor } from '@/features/story/tag-colors';
-import { czechPlural } from '@/lib/czech-plural';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
+import { CardContext, dotHandle, dotOf, OverCardContext } from './canvas-context';
+import { useAbortOnRightClick, useAltHeld, useCanvasKeys } from './canvas-hooks';
+import { DragLine, EndRing, StartDot, type EndFlowNode } from './canvas-marks';
+import {
+  keptSelection,
+  NO_SELECTION,
+  pickOfEdge,
+  removalOf,
+  toggled,
+  type Selection,
+} from './canvas-selection';
 import {
   draftProblems,
   endsOf,
   meanCharactersOf,
-  NEXT_LABEL,
   routesTo,
   startsOf,
   type Draft,
   type DraftNode,
   type DraftProblem,
-  type Range,
-  type RoutesToEnd,
 } from './draft';
 import { addStart, linkChoice, linkInto, removeAll, setSize, startInNew } from './draft-edit';
+import {
+  edgeId,
+  FAR_ZOOM,
+  indexOf,
+  keyedDraft,
+  keyOf,
+  LABEL_GROW,
+  layoutDraft,
+  NOWHERE,
+  parallelEdges,
+  structureOf,
+} from './draft-layout';
 import {
   CARD_WIDTH,
   DOT_SHAPE,
   DotContent,
-  dotPlaces,
   DraftNodeCard,
   NEW_DOT_LOOK,
   FAR_SUMMARY_MAX,
@@ -88,13 +100,9 @@ import {
   type CardEdit,
   type DotKey,
 } from './draft-node-card';
-import { differenceText } from './numbers';
 
 /** How far the pointer may move on a dot, in pixels, and still make a click, not a drag. */
 const CLICK_DISTANCE = 4;
-
-/** Below this zoom the cards show only their summaries. */
-export const FAR_ZOOM = 0.7;
 
 /** The farthest the canvas zooms out, so `fitView` gets the whole draft in. */
 const MIN_ZOOM = 0.02;
@@ -125,57 +133,6 @@ type DraftFlowNode = Node<
   },
   'draft'
 >;
-
-/**
- * What the cards need from the canvas: where to report their heights, whether to offer drags, and
- * what a card can change, its size. The cards are told apart by their flow ids.
- */
-const CardContext = React.createContext<{
-  readonly onHeight: (key: string, height: number) => void;
-  readonly connectable: boolean;
-  readonly editOf: ((key: string) => CardEdit) | undefined;
-  /** A click on the plus of the card `key`: a choice leading to a new node. */
-  readonly onAdd: ((key: string) => void) | undefined;
-  /** A click on the top plus of the card `key`: a new node with a choice leading here. */
-  readonly onAddInto: ((key: string) => void) | undefined;
-  /** A click on the start dot while it points nowhere: a new node the story begins at. */
-  readonly onStartNew: (() => void) | undefined;
-}>({
-  onHeight: () => {},
-  onStartNew: undefined,
-  connectable: false,
-  editOf: undefined,
-  onAdd: undefined,
-  onAddInto: undefined,
-});
-
-/** Handle id of a choice's dot, or of a plus. */
-const dotHandle = (key: DotKey) => `choice-${key}`;
-
-/** The handle of the start dot, to drag the start's arrow from. */
-const START_HANDLE = 'start';
-
-/** The choice a handle stands for, the inverse of `dotHandle`. */
-const dotOf = (handle: string | null | undefined): DotKey | undefined => {
-  if (handle === 'choice-new') {
-    return 'new';
-  }
-
-  if (handle === 'choice-in') {
-    return 'in';
-  }
-
-  if (handle === null || handle === undefined || !handle.startsWith('choice-')) {
-    return undefined;
-  }
-
-  const index = Number(handle.slice('choice-'.length));
-  if (!Number.isInteger(index)) {
-    return undefined;
-  }
-
-  return index;
-};
 
 /**
  * A dot on the card's edge as a handle. Only a plus starts a new edge, when the canvas lets the
@@ -361,321 +318,12 @@ const DraftFlowCard = ({ id, data, selected }: NodeProps<DraftFlowNode>) => {
   );
 };
 
-/** A number of a range: one when the ways do not differ, else the shortest and the longest. */
-const rangeText = ({ min, max }: Range) => {
-  const number = (value: number) => value.toLocaleString('cs-CZ');
-  return min === max ? number(min) : `${number(min)}–${number(max)}`;
-};
-
-/**
- * How much the numbers under the end rings resist the zoom: 0 zooms them with the canvas, 1 keeps
- * them as large on the screen at any zoom. At 0.75 they are 8 px high at the zoom of 0.3 against
- * 11 px at 1, and 13 px at 2.
- */
-const LABEL_ZOOM_RESISTANCE = 0.75;
-
 /** How an end ring and the edge to it fade out and back while a choice is dragged out of its node. */
 const END_FADE = 'transition-opacity duration-200 ease-out';
 
-type EndFlowNode = Node<
-  {
-    readonly routes: RoutesToEnd | undefined;
-    /** How many more characters the ways here have than the ways to all the ends on average. */
-    readonly difference: number | undefined;
-  },
-  'final'
->;
-
-/**
- * An end ring with how long the ways to the end are: in nodes, and in text to read against the
- * average way, so a much longer or shorter way stands out.
- */
-const EndRing = ({ data: { routes, difference } }: NodeProps<EndFlowNode>) => {
-  // The numbers keep most of their size while zooming: they shrink and grow only a little with the
-  // canvas, so they stay legible from afar and do not loom close up.
-  const scale = useStore((state) => state.transform[2] ** -LABEL_ZOOM_RESISTANCE);
-  return (
-    <>
-      <FinalDot />
-      {routes !== undefined && (
-        <div
-          className='absolute top-full left-1/2 mt-1.5 -translate-x-1/2 text-center text-2xs leading-tight whitespace-nowrap text-muted-foreground'
-          style={{ transform: `scale(${scale})`, transformOrigin: 'top center' }}
-        >
-          <div>
-            {rangeText(routes.steps)} {czechPlural(routes.steps.max, 'uzel', 'uzly', 'uzlů')}
-          </div>
-          {difference !== undefined && (
-            <div
-              title='O kolik znaků textu segmentů je cesta do tohoto konce delší než průměrná cesta do všech konců.'
-              className={cn(
-                // Longer than the average in green, shorter in red; no difference stays grey.
-                Math.round(difference) > 0 && 'text-green-600 dark:text-green-400',
-                Math.round(difference) < 0 && 'text-red-600 dark:text-red-400',
-              )}
-            >
-              {differenceText(difference)} znaků
-            </div>
-          )}
-        </div>
-      )}
-    </>
-  );
-};
-
-/**
- * The start dot, where the story begins, as a handle: its arrows are dragged out of it onto the
- * nodes to begin at. One arrow is right; none or more are a problem the editor shows.
- */
-const StartDot = () => {
-  const { connectable, onStartNew } = React.use(CardContext);
-  return (
-    // As large as the layout made room for; the handle fills it and is the dot itself.
-    <div className='relative' style={{ width: INITIAL_SIZE, height: INITIAL_SIZE }}>
-      <Handle
-        type='source'
-        id={START_HANDLE}
-        position={Position.Bottom}
-        isConnectable={connectable}
-        title={
-          connectable
-            ? 'Začátek příběhu: táhněte na uzel, kde začíná, nebo do prázdna pro nový uzel'
-            : 'Začátek příběhu'
-        }
-        // Pointing nowhere yet, a click makes the node the story begins at.
-        {...(onStartNew === undefined ? {} : { onClick: onStartNew })}
-        className={cn(
-          'inset-0! size-full! min-h-0! min-w-0! transform-none! rounded-full! border-0! bg-foreground!',
-          // A larger target than the dot itself.
-          "before:absolute before:-inset-2 before:rounded-full before:content-['']",
-          connectable && 'cursor-crosshair hover:ring-4 hover:ring-foreground/30',
-        )}
-      />
-    </div>
-  );
-};
-
 const nodeTypes = { draft: DraftFlowCard, initial: StartDot, final: EndRing } as const;
 
-/** Whether the edge being dragged points at a card it can be dropped on. */
-const OverCardContext = React.createContext(false);
-
-/**
- * The hint of a new node at the end of an edge being dragged, in screen pixels: its square box,
- * its gap from the pointer, and where its text ends, so the text and the plus after it, about 74
- * pixels together, sit in the middle.
- */
-const NEW_NODE_HINT = { width: 96, height: 96, gap: 6, textEnd: 21 } as const;
-
-/** The pill under the pointer that says how to call the drag off, in screen pixels. */
-const CANCEL_HINT = { width: 172, height: 20 } as const;
-
-/** The edge being dragged and its hint: the light blue a card it can be dropped on is outlined in. */
-const DRAG_COLOR = 'var(--color-sky-500)';
-
-/**
- * The edge being dragged out of a dot. Out of a plus and over no card it ends at a dashed box: let
- * go there, it draws out a new node, below for a choice of this node, above for one into it. Under
- * the pointer it says how to call the drag off. Its hints keep their size on the screen at any
- * zoom.
- */
-const DragLine = ({
-  fromX,
-  fromY,
-  toX,
-  toY,
-  fromPosition,
-  toPosition,
-  fromHandle,
-  fromNode,
-}: ConnectionLineComponentProps) => {
-  const overCard = React.use(OverCardContext);
-  const flow = useStore((state) => state.domNode);
-  const { screenToFlowPosition } = useReactFlow();
-  // React Flow measures a handle's place in its box as scaled at that moment's zoom, its size
-  // unscaled; a plus keeps its size on the screen, so the line would start off its middle at any
-  // other zoom. It starts where the dot is now instead.
-  const handle = flow?.querySelector(
-    `.react-flow__node[data-id="${CSS.escape(fromNode.id)}"] .react-flow__handle[data-handleid="${CSS.escape(fromHandle.id ?? '')}"]`,
-  );
-  const bounds = handle?.getBoundingClientRect();
-  const from =
-    bounds === undefined
-      ? { x: fromX, y: fromY }
-      : screenToFlowPosition(
-          { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 },
-          { snapToGrid: false },
-        );
-  const [path] = getBezierPath({
-    sourceX: from.x,
-    sourceY: from.y,
-    sourcePosition: fromPosition,
-    targetX: toX,
-    targetY: toY,
-    targetPosition: toPosition,
-  });
-  const dot = dotOf(fromHandle.id);
-  // From the start dot too: dropped off a card, the story begins at a new node.
-  const hint = (dot === 'new' || dot === 'in' || fromHandle.id === START_HANDLE) && !overCard;
-  const { width, height, gap } = NEW_NODE_HINT;
-  // The new node of a choice comes below the pointer, the node of a choice into this one above.
-  const top = dot === 'in' ? -height - gap : gap;
-  // How to call the drag off, under the pointer, or under the box when the box is below it.
-  const cancelAt = hint && dot !== 'in' ? top + height + gap : gap;
-  return (
-    <g>
-      <path
-        d={path}
-        fill='none'
-        className='react-flow__connection-path'
-        style={{ stroke: DRAG_COLOR }}
-      />
-      <g
-        className='pointer-events-none'
-        style={{ transform: `translate(${toX}px, ${toY}px) scale(var(--zoom-out, 1))` }}
-      >
-        {/* On a pill of its own, so it reads over the canvas and over a card alike. */}
-        <rect
-          x={-CANCEL_HINT.width / 2}
-          y={cancelAt}
-          width={CANCEL_HINT.width}
-          height={CANCEL_HINT.height}
-          rx={CANCEL_HINT.height / 2}
-          fill='var(--popover)'
-          stroke='var(--border)'
-        />
-        <text
-          x={0}
-          y={cancelAt + CANCEL_HINT.height / 2}
-          textAnchor='middle'
-          dominantBaseline='central'
-          fill='var(--muted-foreground)'
-          className='text-2xs'
-        >
-          Esc nebo pravé tlačítko zruší
-        </text>
-      </g>
-      {hint && (
-        <g
-          className='pointer-events-none'
-          style={{ transform: `translate(${toX}px, ${toY}px) scale(var(--zoom-out, 1))` }}
-        >
-          <rect
-            x={-width / 2}
-            y={top}
-            width={width}
-            height={height}
-            rx={8}
-            // A light wash of the drag's blue over the card's color.
-            fill={`color-mix(in oklab, ${DRAG_COLOR} 12%, var(--card))`}
-            stroke={DRAG_COLOR}
-            strokeDasharray='4 3'
-          />
-          {/* The text and the plus after it, together in the middle of the box. */}
-          <text
-            x={NEW_NODE_HINT.textEnd}
-            y={top + height / 2}
-            textAnchor='end'
-            dominantBaseline='central'
-            fill={DRAG_COLOR}
-            className='text-xs'
-          >
-            Nový uzel
-          </text>
-          <IconPlus
-            x={NEW_NODE_HINT.textEnd + 4}
-            y={top + height / 2 - 6}
-            width={12}
-            height={12}
-            color={DRAG_COLOR}
-            stroke={2.25}
-          />
-        </g>
-      )}
-    </g>
-  );
-};
-
 const edgeTypes = { route: RouteEdgeView } as const;
-
-const edgeId = (source: string, index: number) => `${source}-${index}`;
-
-/** The cards and edges selected, by flow id. */
-interface Selection {
-  readonly nodes: readonly string[];
-  readonly edges: readonly string[];
-}
-
-const NO_SELECTION: Selection = { nodes: [], edges: [] };
-
-/** The list with `item` added, or taken away when it is there. */
-const toggled = (items: readonly string[], item: string): readonly string[] =>
-  items.includes(item)
-    ? items.filter((other) => {
-        return other !== item;
-      })
-    : [...items, item];
-
-/** What a selectable edge stands for: a choice by its card and index, or the start's arrow. */
-type EdgePick =
-  | { readonly kind: 'choice'; readonly source: string; readonly index: number }
-  | { readonly kind: 'start'; readonly target: string };
-
-/** What the edge `id` stands for; none for the ends' edges, which cannot be selected. */
-/**
- * What of the selection still points at the same thing after the draft changed from `before` to
- * `after`, as by an undo or a node removed in the detail: the selection is by position, and a
- * position may hold another node now. A node just drawn out, at a position empty before, stays.
- */
-const keptSelection = (selection: Selection, before: Draft, after: Draft): Selection => {
-  const sameNode = (key: string) => {
-    const was = before.nodes[indexOf(key)];
-    const is = after.nodes[indexOf(key)];
-    return is !== undefined && (was === undefined || was.id === is.id);
-  };
-
-  const nodes = selection.nodes.filter(sameNode);
-  const edges = selection.edges.filter((edge) => {
-    const pick = pickOfEdge(edge);
-    if (pick === undefined) {
-      return false;
-    }
-
-    if (pick.kind === 'start') {
-      const node = after.nodes[indexOf(pick.target)];
-      return (
-        sameNode(pick.target) &&
-        node !== undefined &&
-        startsOf(after).some((start) => {
-          return start.id === node.id;
-        })
-      );
-    }
-
-    const was = before.nodes[indexOf(pick.source)]?.choices[pick.index];
-    const is = after.nodes[indexOf(pick.source)]?.choices[pick.index];
-    return sameNode(pick.source) && is !== undefined && was?.to === is.to;
-  });
-  if (nodes.length === selection.nodes.length && edges.length === selection.edges.length) {
-    return selection;
-  }
-
-  return { nodes, edges };
-};
-
-const pickOfEdge = (id: string): EdgePick | undefined => {
-  const choice = /^(n\d+)-(\d+)$/.exec(id);
-  if (choice !== null) {
-    return { kind: 'choice', source: choice[1]!, index: Number(choice[2]) };
-  }
-
-  const start = /^(n\d+)$/.exec(id.slice(initialEdgeId('').length));
-  if (id.startsWith(initialEdgeId('')) && start !== null) {
-    return { kind: 'start', target: start[1]! };
-  }
-
-  return undefined;
-};
 
 /** Above the nodes, the selected one too, so an arrow is drawn over the line around its card. */
 const INTO_SELECTED_Z_INDEX = 1001;
@@ -696,72 +344,10 @@ const RAISED_LABEL_Z_INDEX = 1003;
 const SELECTED_COLOR = 'var(--foreground)';
 const SELECTED_STROKE = 'calc(2 * var(--xy-edge-stroke-width, 1))';
 const SELECTED_EDGE_Z_INDEX = 1000;
-const portId = (source: string, key: DotKey) => `port:${source}:${key}`;
-/** Every edge enters its card at a point of its own, so the arrows never end on each other. */
-const entryId = (edge: string) => `entry:${edge}`;
-
-/** How a choice is named to the author: the button's text, or „Další“ for the plain arrow. */
-const edgeText = (label: string) => (label === '' ? NEXT_LABEL : label);
-
-/** What the layout depends on: the nodes, their heights, and where and with what text they lead. */
-const structureOf = (draft: Draft, heights: ReadonlyMap<string, number>) =>
-  JSON.stringify([
-    draft.starts,
-    draft.nodes.map((node) => [
-      node.id,
-      widthOf(node),
-      heights.get(node.id),
-      node.choices.map((choice) => [choice.to, choice.label]),
-    ]),
-  ]);
-
-/** The flow id of the node at `index`: by position, so a node keeps its card while renamed. */
-const keyOf = (index: number) => `n${index}`;
-
-/** The index of the node with the flow id `key`. */
-const indexOf = (key: string) => Number(key.slice(1));
-
-/**
- * Where a choice to no node of the draft leads in the keyed draft: nowhere, though it keeps its
- * place among the choices, so its edge id and dot stay those of its index.
- */
-const NOWHERE = '';
-
-/** The draft with the flow ids for node ids; a choice to no node leads `NOWHERE`. */
-const keyedDraft = (draft: Draft): Draft => {
-  const keys = new Map(draft.nodes.map((node, index) => [node.id, keyOf(index)]));
-  return {
-    ...draft,
-    starts: startsOf(draft).map((node) => keys.get(node.id)!),
-    nodes: draft.nodes.map((node, index) => {
-      return {
-        ...node,
-        id: keyOf(index),
-        choices: node.choices.map((choice) => {
-          return { ...choice, to: keys.get(choice.to) ?? NOWHERE };
-        }),
-      };
-    }),
-  };
-};
-
-/** Whether an element takes text, so the canvas leaves clicks and keys in it alone. */
-const isWritable = (target: EventTarget | null) =>
-  target instanceof Element &&
-  target.closest(
-    'input:not([readonly]), textarea:not([readonly]), [contenteditable]:not([contenteditable="false"])',
-  ) !== null;
 
 /** Whether an event is in the room around a card, which only shows its dots sooner. */
 const onHalo = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[data-card-halo]') !== null;
-
-/**
- * How much larger the labels are drawn than `labelSize` says, at the most while every label
- * shows: the `--edge-label-scale` of 1.4 over the zoom, just before zooming out (`FAR_ZOOM`). The
- * layout keeps room for them at that size, so they stay apart closer up too.
- */
-const LABEL_GROW = 1.4 / FAR_ZOOM;
 
 /**
  * The labels' text is never larger than the cards' summaries from afar: their scale stops where
@@ -783,194 +369,6 @@ interface Hovered {
   readonly kind: 'edge' | 'node';
   readonly id: string;
 }
-
-/**
- * The ids of the choices' edges that run between the same two cards, each with all of its group,
- * itself included, in the order of the choices.
- */
-const parallelEdges = (draft: Draft): ReadonlyMap<string, readonly string[]> =>
-  new Map(
-    draft.nodes.flatMap((node) => {
-      const byTarget = new Map<string, string[]>();
-      for (const [index, choice] of node.choices.entries()) {
-        if (choice.to !== NOWHERE) {
-          byTarget.set(choice.to, [...(byTarget.get(choice.to) ?? []), edgeId(node.id, index)]);
-        }
-      }
-
-      return [...byTarget.values()].flatMap((group) => group.map((id) => [id, group] as const));
-    }),
-  );
-
-/** Room between the points where the edges enter a card; less when many lead in. */
-const ENTRY_GAP = 16;
-
-/**
- * The ids of the edges into each node: the start dot's first, then the choices' in the order of
- * the nodes and their choices.
- */
-const incomingEdges = (draft: Draft) => {
-  const into = new Map<string, string[]>(
-    startsOf(draft).map((node) => [node.id, [initialEdgeId(node.id)]]),
-  );
-  for (const node of draft.nodes) {
-    for (const [index, choice] of node.choices.entries()) {
-      if (choice.to !== NOWHERE) {
-        into.set(choice.to, [...(into.get(choice.to) ?? []), edgeId(node.id, index)]);
-      }
-    }
-  }
-
-  return into;
-};
-
-/** Where the edges into a card enter its top, from the left: side by side around its middle. */
-const entryXs = (count: number, width: number): readonly number[] => {
-  const gap = Math.min(ENTRY_GAP, (width - 2 * ENTRY_GAP) / Math.max(1, count - 1));
-  return Array.from({ length: count }, (_, index) => {
-    return width / 2 + (index - (count - 1) / 2) * gap;
-  });
-};
-
-/** What a layout of the draft is made with besides the draft. */
-interface LayoutRequest {
-  readonly heights: ReadonlyMap<string, number>;
-  /** How many times the gaps grow. */
-  readonly spacing: number;
-}
-
-/**
- * Top to bottom, with the edges leaving at the choices' dots on the bottom edge and entering the
- * next card's top edge, each at a point of its own; `into` gives their order from the left. A
- * node is laid out as early as the nodes leading to it allow.
- */
-const layoutPass = (
-  draft: Draft,
-  { heights, spacing }: LayoutRequest,
-  into: ReadonlyMap<string, readonly string[]>,
-  out: ReadonlyMap<string, readonly string[]>,
-) =>
-  layoutBoxes({
-    direction: 'DOWN',
-    // Every end on one level, so the story's ends read side by side.
-    alignEnds: true,
-    // The labels are drawn larger than laid out; the room kept for them is that large too.
-    labelGrow: LABEL_GROW,
-    options: {
-      'elk.layered.layering.strategy': 'LONGEST_PATH_SOURCE',
-      // Each card over the middle of what it leads to, so the graph spreads to both sides; the
-      // default placement keeps the cards to the left of their branches, and it grows to the right.
-      'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
-      ...spacedGaps(spacing),
-    },
-    nodes: draft.nodes.map((node) => {
-      const height = heights.get(node.id) ?? 0;
-      const entries = into.get(node.id) ?? [];
-      const width = widthOf(node);
-      const places = dotPlaces(node.choices, width, out.get(node.id));
-      const xs = entryXs(entries.length, width);
-      return {
-        id: node.id,
-        width,
-        height,
-        ports: [
-          ...entries.map((edge, index) => {
-            return { id: entryId(edge), x: xs[index]!, y: 0, side: 'NORTH' as const };
-          }),
-          // The edge to the end ring leaves an end node in the middle of its bottom edge.
-          ...[...node.choices.keys(), 'new' as const].map((key) => {
-            return {
-              id: portId(node.id, key),
-              x: key === 'new' ? places.end : places.choices[key]!,
-              y: height,
-              side: 'SOUTH' as const,
-            };
-          }),
-        ],
-      };
-    }),
-    edges: draft.nodes.flatMap((node) =>
-      node.choices.flatMap((choice, index) => {
-        if (choice.to === NOWHERE) {
-          return [];
-        }
-
-        const id = edgeId(node.id, index);
-        return [
-          {
-            id,
-            source: node.id,
-            target: choice.to,
-            sourcePort: portId(node.id, index),
-            targetPort: entryId(id),
-            // The plain arrow has no label, nor room laid out for one.
-            ...(choice.label === '' ? {} : { label: choice.label }),
-            // What a choice becomes, a button or a QR code, is decided later: no icon yet.
-            labelIcon: false,
-          },
-        ];
-      }),
-    ),
-    // A loose node hangs with no edge in: the start dot leads only to the starts.
-    initial: startsOf(draft).map((node) => node.id),
-    final: endsOf(draft).map((node) => node.id),
-    initialPorts: new Map(
-      startsOf(draft).map((node) => [node.id, entryId(initialEdgeId(node.id))]),
-    ),
-    finalPorts: new Map(endsOf(draft).map((node) => [node.id, portId(node.id, 'new')])),
-    // Every end has its own ring: a story can end in several places, and they need not meet.
-  });
-
-/**
- * Laid out twice: the second time the edges enter each card in the order their routes came in
- * the first time, from the left, and leave it in the order their nodes lay the first time, from
- * the left, so they are short and do not cross right above or below the card. The order of the
- * choices is the story's, not the drawing's: the dots go where the edges cross the least. The
- * order of the dots comes back with the layout, by flow id, for the cards to draw them there.
- */
-const layoutDraft = async (draft: Draft, request: LayoutRequest) => {
-  const into = incomingEdges(draft);
-  const first = await layoutPass(draft, request, into, new Map());
-  // Where a route comes from sideways: the last route ends straight down into the card, so the
-  // point before its last bend; its start when it has no bends.
-  const comesFrom = (edge: string) => {
-    const points = first.edges.get(edge)?.points ?? [];
-    return points.at(-3)?.x ?? points[0]?.x ?? 0;
-  };
-
-  const sorted = new Map(
-    [...into].map(([target, edges]) => {
-      return [
-        target,
-        edges.toSorted((left, right) => {
-          return comesFrom(left) - comesFrom(right);
-        }),
-      ] as const;
-    }),
-  );
-  // Where a node lies across: the middle of its card.
-  const across = (id: string) => {
-    const node = draft.nodes.find((candidate) => {
-      return candidate.id === id;
-    });
-    return (first.nodes.get(id)?.x ?? 0) + (node === undefined ? 0 : widthOf(node) / 2);
-  };
-
-  const out = new Map(
-    draft.nodes.map((node) => {
-      // A choice to no node has no place to lie in: its dot comes last.
-      const targets = [
-        ...new Set(
-          node.choices.flatMap((choice) => {
-            return choice.to === NOWHERE ? [] : [choice.to];
-          }),
-        ),
-      ];
-      return [node.id, targets.toSorted((left, right) => across(left) - across(right))] as const;
-    }),
-  );
-  return { layout: await layoutPass(draft, request, sorted, out), out };
-};
 
 export interface DraftCanvasProps {
   readonly draft: Draft;
@@ -1029,33 +427,7 @@ const Canvas = ({
 }: DraftCanvasProps) => {
   const { resolved } = useTheme();
   const wrapper = React.useRef<HTMLDivElement>(null);
-  /** Whether Alt is held, when a drag from a card draws a choice out of it. */
-  const [altHeld, setAltHeld] = React.useState(false);
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      setAltHeld(event.altKey);
-    };
-
-    // A pointer that comes back with Alt pressed or let go elsewhere tells it too.
-    const onPointer = (event: PointerEvent) => {
-      setAltHeld(event.altKey);
-    };
-
-    const onBlur = () => {
-      setAltHeld(false);
-    };
-
-    globalThis.addEventListener('keydown', onKey);
-    globalThis.addEventListener('keyup', onKey);
-    globalThis.addEventListener('pointermove', onPointer);
-    globalThis.addEventListener('blur', onBlur);
-    return () => {
-      globalThis.removeEventListener('keydown', onKey);
-      globalThis.removeEventListener('keyup', onKey);
-      globalThis.removeEventListener('pointermove', onPointer);
-      globalThis.removeEventListener('blur', onBlur);
-    };
-  }, []);
+  const altHeld = useAltHeld();
   // React Flow skips every wheel over a `nowheel` field, a pinch too; this hands the pinch to the
   // pane, which zooms around the fingers, while the wheel alone still scrolls the field's text.
   React.useEffect(() => {
@@ -1768,174 +1140,29 @@ const Canvas = ({
     return true;
   }, [store]);
 
-  // A right click calls off the new edge being dragged too, and shows no menu then.
-  React.useEffect(() => {
-    let menuless = false;
-    const onDown = (event: MouseEvent) => {
-      if (event.button === 2 && abortConnection()) {
-        event.preventDefault();
-        menuless = true;
-      }
-    };
+  useAbortOnRightClick(abortConnection);
 
-    const onMenu = (event: MouseEvent) => {
-      if (menuless) {
-        event.preventDefault();
-        menuless = false;
-      }
-    };
-
-    window.addEventListener('mousedown', onDown, { capture: true });
-    window.addEventListener('contextmenu', onMenu, { capture: true });
-    return () => {
-      window.removeEventListener('mousedown', onDown, { capture: true });
-      window.removeEventListener('contextmenu', onMenu, { capture: true });
-    };
-  }, [abortConnection]);
-
-  // Keys on the canvas. Esc calls off a new edge being dragged. On the selected card, Enter or
-  // Space opens it in the detail, ⌘⌫ or Delete asks to remove it; on the selected edge, ⌘⌫ or
-  // Delete removes its choice. Only on the canvas or nowhere in particular: in a text the keys
-  // write, on a button Enter and Space press it, and in a dialog they are the dialog's.
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && abortConnection()) {
-        event.preventDefault();
-        return;
-      }
-
-      const plainKey = !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat;
-      const open = (event.key === ' ' || event.key === 'Enter') && plainKey;
-      const remove =
-        (event.key === 'Backspace' && (event.metaKey || event.ctrlKey)) ||
-        (event.key === 'Delete' && !event.metaKey && !event.ctrlKey && !event.altKey);
-      if ((!open && !remove) || event.defaultPrevented) {
-        return;
-      }
-
-      const target = event.target;
-      const onCanvas =
-        target === document.body ||
-        (target instanceof Node && wrapper.current?.contains(target) === true);
-      if (
-        !onCanvas ||
-        isWritable(target) ||
-        (target instanceof Element && target.closest('button, a, [role="button"]') !== null)
-      ) {
-        return;
-      }
-
-      if (
-        remove &&
-        onChange !== undefined &&
-        (selection.nodes.length > 0 || selection.edges.length > 0)
-      ) {
-        event.preventDefault();
-        setRemoving(selection);
-        return;
-      }
-
-      const node = selected === undefined ? undefined : draft.nodes[indexOf(selected)];
-      if (node === undefined || selected === undefined) {
-        return;
-      }
-
-      if (open && onOpen !== undefined) {
-        event.preventDefault();
-        onOpen(node.id);
-      }
-    };
-
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [draft, selected, selection, onOpen, onChange, abortConnection]);
+  /** The node of the card selected alone, which Enter or Space opens. */
+  const selectedNode = selected === undefined ? undefined : draft.nodes[indexOf(selected)];
+  useCanvasKeys(wrapper, {
+    abortConnection,
+    onOpen:
+      onOpen === undefined || selectedNode === undefined
+        ? undefined
+        : () => {
+            onOpen(selectedNode.id);
+          },
+    onRemove:
+      onChange === undefined || (selection.nodes.length === 0 && selection.edges.length === 0)
+        ? undefined
+        : () => {
+            setRemoving(selection);
+          },
+  });
 
   /** The question and the change of a removal waiting for a yes. */
-  const removal = (() => {
-    if (removing === undefined) {
-      return undefined;
-    }
+  const removal = removing === undefined ? undefined : removalOf(draft, removing);
 
-    const removedNodes = removing.nodes.flatMap((key) => {
-      const node = draft.nodes[indexOf(key)];
-      return node === undefined ? [] : [node];
-    });
-    const picks = removing.edges.flatMap((edge) => {
-      const pick = pickOfEdge(edge);
-      return pick === undefined ? [] : [pick];
-    });
-    const choices = picks.flatMap((pick) => {
-      const node = pick.kind === 'choice' ? draft.nodes[indexOf(pick.source)] : undefined;
-      const choice = pick.kind === 'choice' ? node?.choices[pick.index] : undefined;
-      return node === undefined || choice === undefined || pick.kind !== 'choice'
-        ? []
-        : [{ node, choice, index: pick.index }];
-    });
-    const starts = picks.flatMap((pick) => {
-      const node = pick.kind === 'start' ? draft.nodes[indexOf(pick.target)] : undefined;
-      return node === undefined ? [] : [node];
-    });
-    const apply = () => {
-      selectOne(undefined);
-      onChange?.(
-        removeAll(draft, {
-          nodes: removedNodes.map((node) => node.id),
-          choices: choices.map(({ node, index }) => ({ id: node.id, index })),
-          starts: starts.map((node) => node.id),
-        }),
-      );
-    };
-
-    const [node] = removedNodes;
-    const [choice] = choices;
-    const [start] = starts;
-    const count = removedNodes.length + choices.length + starts.length;
-    if (count === 0) {
-      return undefined;
-    }
-
-    if (count === 1 && node !== undefined) {
-      return {
-        question: `Smazat uzel ${node.id}?`,
-        detail: 'Volby, které do něj vedou, se smažou taky. Vrátit to jde tlačítkem Zpět.',
-        apply,
-      };
-    }
-
-    if (count === 1 && start !== undefined) {
-      return {
-        question: `Smazat šipku začátku do uzlu ${start.id}?`,
-        detail: 'Uzel zůstane. Vrátit to jde tlačítkem Zpět.',
-        apply,
-      };
-    }
-
-    if (count === 1 && choice !== undefined) {
-      return {
-        question: `Smazat volbu „${edgeText(choice.choice.label)}“ uzlu ${choice.node.id}?`,
-        detail: `Vede do uzlu ${choice.choice.to}; ten zůstane. Vrátit to jde tlačítkem Zpět.`,
-        apply,
-      };
-    }
-
-    const arrows = choices.length + starts.length;
-    const parts = [
-      ...(removedNodes.length > 0
-        ? [`${removedNodes.length} ${czechPlural(removedNodes.length, 'uzel', 'uzly', 'uzlů')}`]
-        : []),
-      ...(arrows > 0 ? [`${arrows} ${czechPlural(arrows, 'šipku', 'šipky', 'šipek')}`] : []),
-    ];
-    return {
-      question: `Smazat ${parts.join(' a ')}?`,
-      detail:
-        removedNodes.length > 0
-          ? 'Volby, které do smazaných uzlů vedou, se smažou taky. Vrátit to jde tlačítkem Zpět.'
-          : 'Uzly zůstanou. Vrátit to jde tlačítkem Zpět.',
-      apply,
-    };
-  })();
   // Nothing left of what was to be removed: no question waits, so no later one comes up by it.
   if (removing !== undefined && removal === undefined) {
     setRemoving(undefined);
@@ -2187,7 +1414,10 @@ const Canvas = ({
                   ref={confirmRemoval}
                   variant='destructive'
                   onClick={() => {
-                    removal?.apply();
+                    if (removal !== undefined) {
+                      selectOne(undefined);
+                      onChange?.(removeAll(draft, removal.removal));
+                    }
                   }}
                 >
                   Smazat
