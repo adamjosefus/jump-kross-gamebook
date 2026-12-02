@@ -347,12 +347,11 @@ const RAISED_SOURCE_Z_INDEX = 1002;
 const RAISED_LABEL_Z_INDEX = 1003;
 
 /**
- * The selected edge: in the text's color, white on the dark canvas; twice as thick, over the other
- * edges, with the thin yellow line along it that a selected card has around it.
+ * The selected edge and its label: yellow, as the line around a selected card
+ * (`--graph-selected`); twice as thick, over the other edges.
  */
-const SELECTED_COLOR = 'var(--foreground)';
-const SELECTED_WIDTH = 2;
-const SELECTED_STROKE = `calc(${SELECTED_WIDTH} * var(--xy-edge-stroke-width, 1))`;
+const SELECTED_COLOR = 'var(--graph-selected)';
+const SELECTED_STROKE = 'calc(2 * var(--xy-edge-stroke-width, 1))';
 const SELECTED_EDGE_Z_INDEX = 1000;
 
 /** Whether an event is in the room around a card, which only shows its dots sooner. */
@@ -1033,7 +1032,7 @@ const Canvas = ({
       activeCard(edge.target) ||
       (hovered?.kind === 'edge' && (parallel.get(edge.id) ?? [edge.id]).includes(hovered.id));
 
-    /** The selected edges in the text's color, and every edge into a selected card over its line. */
+    /** The selected edges in yellow, and every edge into a selected card over its line. */
     const marked = (edge: RouteEdge): RouteEdge => {
       const data = edge.data ?? { points: [], dimmed: false };
       const into = selection.nodes.includes(edge.target);
@@ -1043,12 +1042,7 @@ const Canvas = ({
           markerEnd: { ...ARROW_HEAD, color: SELECTED_COLOR },
           style: { stroke: SELECTED_COLOR, strokeWidth: SELECTED_STROKE },
           zIndex: SELECTED_EDGE_Z_INDEX,
-          data: {
-            ...data,
-            color: SELECTED_COLOR,
-            labelZIndex: RAISED_LABEL_Z_INDEX,
-            outlined: SELECTED_WIDTH,
-          },
+          data: { ...data, color: SELECTED_COLOR, labelZIndex: RAISED_LABEL_Z_INDEX },
         };
       }
 
