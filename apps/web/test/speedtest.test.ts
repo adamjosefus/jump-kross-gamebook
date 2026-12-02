@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { freshFix, MAX_FIX_AGE_MS } from '@/features/speedtest/location';
 import {
   CSV_HEADER,
-  czechPlural,
   exportFileName,
   mailtoHref,
   megabitsPerSecond,
@@ -118,13 +117,6 @@ describe('downloadTimings', () => {
     expect(downloadTimings(undefined, measured)).toEqual(fallback);
     const hidden = { startTime: 1000, requestStart: 0, responseStart: 0, responseEnd: 1195 };
     expect(downloadTimings(hidden, measured)).toEqual(fallback);
-  });
-});
-
-describe('czechPlural', () => {
-  it('picks the form by the count', () => {
-    const form = (count: number) => czechPlural(count, 'bod', 'body', 'bodů');
-    expect([0, 1, 2, 4, 5, 22].map(form)).toEqual(['bodů', 'bod', 'body', 'body', 'bodů', 'bodů']);
   });
 });
 

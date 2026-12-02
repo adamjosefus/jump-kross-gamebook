@@ -2,6 +2,7 @@ import { Effect, Layer } from 'effect';
 
 import {
   LOCK_RENEW_MS,
+  newTeamRow,
   Store,
   type AdminFailures,
   type BanRow,
@@ -86,21 +87,22 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
     return lock?.sessionId === session.id && lockHeld(lock, leaseMs, now);
   };
 
+  /** The session lets go of the lock it holds, see `createSession`. */
+  const dropLock = (sessionId: string) => {
+    for (const [teamId, lock] of locks) {
+      if (lock.sessionId === sessionId) {
+        locks.delete(teamId);
+      }
+    }
+  };
+
   const ensure = (id: number): TeamRow => {
     const existing = teams.get(id);
     if (existing !== undefined) {
       return existing;
     }
 
-    const team: TeamRow = {
-      id,
-      node: undefined,
-      state: {},
-      revision: 0,
-      startedAt: undefined,
-      finishedAt: undefined,
-      updatedAt: new Date(),
-    };
+    const team = newTeamRow(id, new Date());
     teams.set(id, team);
     return team;
   };
@@ -175,20 +177,15 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
     gameStartedAt: () => Effect.sync(() => data.gameStartedAt),
     startGame: () => Effect.sync(() => (data.gameStartedAt ??= new Date())),
 
-    markStarted: (id) =>
+    resetTeam: (id, start) =>
       Effect.sync(() => {
         const team = teams.get(id);
-        if (team !== undefined) {
-          teams.set(id, { ...team, startedAt: team.startedAt ?? new Date() });
-        }
-      }),
-    clearTiming: (id) =>
-      Effect.sync(() => {
-        const team = teams.get(id);
-        if (team !== undefined) {
-          teams.set(id, { ...team, startedAt: undefined });
+        if (team === undefined) {
+          return undefined;
         }
 
+        const reset = { ...move(team, start, new Date()), startedAt: undefined };
+        teams.set(id, reset);
         for (const [sessionId, session] of sessions) {
           if (session.teamId === id) {
             sessions.delete(sessionId);
@@ -197,6 +194,7 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
 
         locks.delete(id);
         releases.delete(id);
+        return reset;
       }),
     resetTiming: (id) =>
       Effect.sync(() => {
@@ -223,12 +221,19 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
           }
         }
 
+        locks.delete(id);
+        releases.delete(id);
         return true;
       }),
 
-    createSession: (id, teamId, client) =>
+    createSession: (id, teamId, client, previousSession) =>
       Effect.sync(() => {
         const now = new Date();
+        const team = teams.get(teamId);
+        if (team !== undefined && team.startedAt === undefined) {
+          teams.set(teamId, { ...team, startedAt: now });
+        }
+
         // A session from the same login attempt lost its answer; this one replaces it.
         for (const [otherId, other] of sessions) {
           if (
@@ -241,6 +246,9 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
         }
 
         sessions.set(id, { id, teamId, createdAt: now, lastSeenAt: now, ...client });
+        if (previousSession !== undefined) {
+          dropLock(previousSession);
+        }
       }),
     touchSession: (id, createdAfter, lockLeaseMs) =>
       Effect.sync(() => {
@@ -303,14 +311,6 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
           }
         }
       }),
-    dropLock: (sessionId) =>
-      Effect.sync(() => {
-        for (const [teamId, lock] of locks) {
-          if (lock.sessionId === sessionId) {
-            locks.delete(teamId);
-          }
-        }
-      }),
     activeDevices: (since) =>
       Effect.sync(() =>
         countBy(
@@ -370,10 +370,15 @@ export const makeMemoryStore = (data: MemoryData = emptyMemoryData()) => {
     listPauses: () => Effect.sync(() => data.pauses),
 
     adminFailures: (key) => Effect.sync(() => adminFailures.get(key)),
-    recordAdminFailure: (key) =>
+    countAdminAttempt: (key, seen) =>
       Effect.sync(() => {
         const current = adminFailures.get(key);
+        if (current?.failures !== seen?.failures) {
+          return false;
+        }
+
         adminFailures.set(key, { failures: (current?.failures ?? 0) + 1, lastAt: new Date() });
+        return true;
       }),
     clearAdminFailures: (key) => Effect.sync(() => void adminFailures.delete(key)),
 

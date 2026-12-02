@@ -80,7 +80,7 @@ export interface Fitted {
 }
 
 /** Where north points on a drawing turned so `headingDeg` is up, as a unit vector on screen. */
-export const northVector = (headingDeg: number): { readonly x: number; readonly y: number } => {
+const northVector = (headingDeg: number): { readonly x: number; readonly y: number } => {
   const radians = (headingDeg * Math.PI) / 180;
   return { x: -Math.sin(radians), y: -Math.cos(radians) };
 };

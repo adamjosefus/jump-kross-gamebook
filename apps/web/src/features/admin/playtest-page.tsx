@@ -1,5 +1,5 @@
-import type { PlayerIntro, PlaytestView, PrintableCode } from '@gamebook/api';
-import { graphProblems, parseQr } from '@gamebook/core';
+import type { PlayerIntro } from '@gamebook/api';
+import { graphProblems } from '@gamebook/core';
 import {
   IconAlertTriangle,
   IconArrowBackUp,
@@ -25,187 +25,54 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { introNode, introQuery } from '@/features/player/intro';
 import { NodeSegments } from '@/features/player/node-segments';
-import { ACCEPTED_MS, type ScanOutcome } from '@/features/player/qr-scanner';
+import type { ScanOutcome } from '@/features/player/qr-scanner';
+import { useScanAnswer } from '@/features/player/scan-answer';
 import { GraphToolbar } from '@/features/story/graph-toolbar';
 import { useGraphView } from '@/features/story/graph-view';
 import { GraphViewPickers, StoryGraph } from '@/features/story/story-graph';
 import { api, errorMessage } from '@/lib/api';
+import { type StoredCodec, useStoredState } from '@/lib/stored-state';
 import { cn } from '@/lib/utils';
 
-import { adminKeys, useStoryGraph } from './queries';
-import { NARROW_PX, Subpage, useNarrow, useSubpageBack } from './subpage';
+import { CodeEntry } from './code-entry';
+import {
+  type Move,
+  type PlaytestVisit,
+  replayVisits,
+  type ReplayStop,
+  visitAfter,
+} from './playtest-path';
+import { useStoryGraph } from './queries';
+import { Subpage, useNarrow, useSubpageBack } from './subpage';
+import { Hint } from './tool-hint';
+import { remPx, usePreviewScale } from './use-preview-scale';
 
 const ANIMATIONS_KEY = 'gamebook.playtest.animations';
 const LOG_KEY = 'gamebook.playtest.log';
 
-const remPx = (rem: number) =>
-  rem * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-
 /** Whether the log panel is open; a hidden one stays hidden in this browser. */
-const useLogPanel = () => {
-  const [open, setOpen] = React.useState(() => {
-    try {
-      return localStorage.getItem(LOG_KEY) !== 'hidden';
-    } catch {
-      return true;
-    }
-  });
-  const change = (next: boolean) => {
-    setOpen(next);
-    try {
-      if (next) {
-        localStorage.removeItem(LOG_KEY);
-      } else {
-        localStorage.setItem(LOG_KEY, 'hidden');
-      }
-    } catch {
-      // Storage may be blocked; the panel then keeps its state only until a reload.
-    }
-  };
-
-  return [open, change] as const;
+const LOG_CODEC: StoredCodec<boolean> = {
+  read: (stored) => stored !== 'hidden',
+  write: (open) => (open ? null : 'hidden'),
 };
 
 /** Whether the preview animates; off is remembered in this browser for the next test run. */
-const useAnimations = () => {
-  const [animated, setAnimated] = React.useState(() => {
-    try {
-      return localStorage.getItem(ANIMATIONS_KEY) !== 'off';
-    } catch {
-      return true;
-    }
-  });
-  const change = (next: boolean) => {
-    setAnimated(next);
-    try {
-      if (next) {
-        localStorage.removeItem(ANIMATIONS_KEY);
-      } else {
-        localStorage.setItem(ANIMATIONS_KEY, 'off');
-      }
-    } catch {
-      // Storage may be blocked; the switch then holds only until a reload.
-    }
-  };
-
-  return [animated, change] as const;
+const ANIMATIONS_CODEC: StoredCodec<boolean> = {
+  read: (stored) => stored !== 'off',
+  write: (animated) => (animated ? null : 'off'),
 };
 
-/** The share of the page's width the preview may take; on a narrower page it shrinks early. */
-const PREVIEW_WIDTH_SHARE = 0.3;
+/** Why the path from the URL could not be replayed to its end. */
+const replayProblem = (stop: ReplayStop) =>
+  'token' in stop
+    ? `Cestu z adresy nešlo celou přehrát: část „${stop.token}“ není tah.`
+    : `Cestu z adresy nešlo celou přehrát: ${errorMessage(stop.error)}`;
 
-/**
- * Shrinks the preview on a narrow or low page: the scale that keeps the block in its natural size
- * within its share of the width, and between the top edge and the graph's zoom buttons in the
- * bottom left corner. The page and the block are measured again whenever either changes size.
- */
-const usePreviewScale = () => {
-  // Kept in state, because the page first renders only a spinner, without these elements.
-  const [page, pageRef] = React.useState<HTMLElement | null>(null);
-  const [block, blockRef] = React.useState<HTMLElement | null>(null);
-  const [scale, setScale] = React.useState(1);
-  React.useEffect(() => {
-    if (page === null || block === null) {
-      return undefined;
-    }
-
-    const measure = () => {
-      // The offset sizes ignore the transform, so these are the block's natural size.
-      if (block.offsetWidth === 0 || block.offsetHeight === 0) {
-        return;
-      }
-
-      const height = (page.clientHeight - remPx(1) - remPx(8)) / block.offsetHeight;
-      // On a phone a third of the width would be too small to read; the graph stays behind it.
-      const available =
-        page.clientWidth < NARROW_PX
-          ? page.clientWidth - 2 * remPx(1)
-          : page.clientWidth * PREVIEW_WIDTH_SHARE;
-      const width = available / block.offsetWidth;
-      setScale(Math.min(1, height, width));
-    };
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(page);
-    observer.observe(block);
-    return () => observer.disconnect();
-  }, [page, block]);
-  return [pageRef, blockRef, scale] as const;
-};
-
-type Move = { readonly choice: number } | { readonly scan: number } | { readonly code: string };
-
-/** One visited node and how the run got there; the first visit has no `via`. */
-interface PlaytestVisit extends PlaytestView {
-  readonly via?: string;
-  /** The move that led here, as written in the URL. */
-  readonly token?: string;
-  /** The intro before login; it has no position yet. */
-  readonly intro?: true;
-}
-
-/**
- * Moves in the URL, separated by dots: `c2` the choice with index 2, `s1` scanning code 1
- * skipped, `qL-1-5FV2XY` a scanned code, `x` the login skipped.
- */
-const encodeMove = (move: Move | undefined) =>
-  move === undefined
-    ? 'x'
-    : 'choice' in move
-      ? `c${move.choice}`
-      : 'scan' in move
-        ? `s${move.scan}`
-        : `q${move.code}`;
-
-/** `undefined` is the skipped login; a token nobody wrote is `invalid`, not a move. */
-const decodeMove = (token: string): Move | undefined | 'invalid' => {
-  const rest = token.slice(1);
-  if (token === 'x') {
-    return undefined;
-  }
-
-  if (token.startsWith('c') && /^\d+$/.test(rest)) {
-    return { choice: Number(rest) };
-  }
-
-  if (token.startsWith('s') && /^\d+$/.test(rest)) {
-    return { scan: Number(rest) };
-  }
-
-  if (token.startsWith('q') && rest !== '') {
-    return { code: rest };
-  }
-
-  return 'invalid';
-};
-
-/** How the path shows the move from `from`. */
-const viaOf = (from: PlaytestVisit, move: Move | undefined) => {
-  if (move === undefined) {
-    return 'Přihlášení přeskočeno';
-  }
-
-  if ('choice' in move) {
-    const label = from.view.choices.find((choice) => choice.index === move.choice)?.label;
-    // An empty text is the plain arrow „Další“.
-    return label === undefined ? `Volba ${move.choice}` : label === '' ? 'Další' : label;
-  }
-
-  const scanned = 'scan' in move ? move.scan : parseQr(move.code)?.id;
-  const name = from.view.scans.find((qrCode) => qrCode.id === scanned)?.name;
-  if ('scan' in move) {
-    return `${name ?? `Kód ${move.scan}`} (přeskočeno)`;
-  }
-
-  return from.intro === true ? `Kód týmu ${move.code}` : `QR ${name ?? move.code}`;
-};
-
+/** Sends one move of the test run from `from`; the server keeps nothing of it. */
 const playFrom = async (from: PlaytestVisit, move: Move | undefined): Promise<PlaytestVisit> => {
   const next = await api((client) =>
     client.admin.playtest({
@@ -217,35 +84,7 @@ const playFrom = async (from: PlaytestVisit, move: Move | undefined): Promise<Pl
       },
     }),
   );
-  return { ...next, via: viaOf(from, move), token: encodeMove(move) };
-};
-
-/**
- * Replays the moves one after another from `from`. The story may have changed since the path was
- * written; the path stops where it no longer goes on.
- */
-const replayVisits = async (
-  from: PlaytestVisit,
-  tokens: readonly string[],
-): Promise<readonly PlaytestVisit[]> => {
-  const [token, ...rest] = tokens;
-  if (token === undefined) {
-    return [];
-  }
-
-  const move = decodeMove(token);
-  // A mistyped token, or a skipped login after the intro, would otherwise replay as a skipped
-  // login and the rest of the path would go on from a wrong place.
-  if (move === 'invalid' || (move === undefined && from.intro !== true)) {
-    toast.error(`Cestu z adresy nešlo celou přehrát: část „${token}“ není tah.`);
-    return [];
-  }
-
-  const next = await playFrom(from, move).catch((error: unknown) => {
-    toast.error(`Cestu z adresy nešlo celou přehrát: ${errorMessage(error)}`);
-    return undefined;
-  });
-  return next === undefined ? [] : [next, ...(await replayVisits(next, rest))];
+  return visitAfter(from, move, next);
 };
 
 const introVisit = (intro: PlayerIntro): PlaytestVisit => ({
@@ -253,130 +92,8 @@ const introVisit = (intro: PlayerIntro): PlaytestVisit => ({
   team: { id: 0, name: '' },
   node: 'Úvod',
   state: {},
-  view: {
-    ...intro,
-    id: 'intro',
-    type: 'passage',
-    choices: [],
-    scan: true,
-    timeStops: false,
-    scans: [],
-  },
+  view: { ...introNode(intro), scans: [] },
 });
-
-/** A tooltip over a tool; the wrapper lets it show on a disabled button too. */
-const Hint = ({
-  text,
-  children,
-}: {
-  readonly text: string;
-  readonly children: React.ReactNode;
-}) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <span className='inline-flex'>{children}</span>
-    </TooltipTrigger>
-    <TooltipContent sideOffset={6}>{text}</TooltipContent>
-  </Tooltip>
-);
-
-/** A QR code picked from the story's codes or typed in, for a test run without a printed one. */
-const CodeEntry = ({
-  kind,
-  disabled,
-  busy,
-  onCode,
-}: {
-  /** The codes that make sense here: teams at the login, the story's codes after it. */
-  readonly kind: PrintableCode['kind'];
-  readonly disabled: boolean;
-  readonly busy: boolean;
-  /** `done` is called once the code worked; one that did not stays in the field to be fixed. */
-  readonly onCode: (code: string, done: () => void) => void;
-}) => {
-  const [open, setOpen] = React.useState(false);
-  const [text, setText] = React.useState('');
-  const codes = useQuery({
-    queryKey: adminKeys.codes,
-    queryFn: ({ signal }) => api((client) => client.admin.codes(), { signal }),
-    enabled: open,
-  });
-  const offered = codes.data?.filter((entry) => entry.kind === kind);
-  const code = text.trim();
-  const send = (value: string) =>
-    onCode(value, () => {
-      setText('');
-      setOpen(false);
-    });
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (code !== '' && !busy) {
-      send(code);
-    }
-  };
-
-  return (
-    <Popover open={open && !disabled} onOpenChange={setOpen}>
-      <Hint text='Kód'>
-        <PopoverTrigger asChild>
-          <Button variant='ghost' size='icon-sm' disabled={disabled} aria-label='Kód'>
-            <IconQrcode />
-          </Button>
-        </PopoverTrigger>
-      </Hint>
-      <PopoverContent side='top' sideOffset={6} className='flex flex-col'>
-        <PopoverArrow />
-        <section className='flex flex-col'>
-          <h3 className='-mx-3 border-b px-3 pb-2 text-sm font-medium'>
-            {kind === 'T' ? 'Kódy týmů' : 'Ostatní kódy'}
-          </h3>
-          {codes.isError ? (
-            <p className='my-3 text-xs text-destructive'>{errorMessage(codes.error)}</p>
-          ) : offered === undefined ? (
-            <IconLoader2 className='my-3 size-4 animate-spin' />
-          ) : offered.length === 0 ? (
-            <p className='my-3 text-xs text-muted-foreground'>Příběh žádné nemá.</p>
-          ) : (
-            <ul className='-mx-3 flex max-h-56 flex-col overflow-y-auto p-2'>
-              {offered.map((entry) => (
-                <li key={entry.code}>
-                  <button
-                    type='button'
-                    disabled={busy}
-                    onClick={() => send(entry.code)}
-                    className='flex w-full items-baseline justify-between gap-3 rounded-md px-1 py-1 text-left text-sm hover:bg-accent disabled:opacity-50'
-                  >
-                    <span className='truncate'>{entry.label}</span>
-                    <span className='shrink-0 font-mono text-xs text-muted-foreground'>
-                      {entry.code}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-        <form onSubmit={submit} className='-mx-3 flex flex-col gap-2 border-t px-3 pt-3'>
-          <h3 className='text-sm font-medium'>Zadat ručně</h3>
-          <div className='flex gap-2'>
-            <Input
-              value={text}
-              onChange={(event) => setText(event.target.value.toUpperCase())}
-              placeholder='L-12-ABCDEF'
-              aria-label='Kód z QR'
-              autoCapitalize='characters'
-              autoComplete='off'
-              className='min-w-0 flex-1 font-mono'
-            />
-            <Button type='submit' disabled={code === '' || busy}>
-              {busy ? <IconLoader2 className='animate-spin' /> : 'Potvrdit'}
-            </Button>
-          </div>
-        </form>
-      </PopoverContent>
-    </Popover>
-  );
-};
 
 /**
  * Plays the story as a team would, without a team: nothing is stored, the page keeps the path and
@@ -387,8 +104,8 @@ const CodeEntry = ({
 export const PlaytestPage = () => {
   const search = useSearch({ from: '/admin/playtest' });
   const navigate = useNavigate();
-  const [animated, setAnimated] = useAnimations();
-  const [logPanelOpen, setLogOpen] = useLogPanel();
+  const [animated, setAnimated] = useStoredState(ANIMATIONS_KEY, ANIMATIONS_CODEC, true);
+  const [logPanelOpen, setLogOpen] = useStoredState(LOG_KEY, LOG_CODEC, true);
   // On a phone the log is a subpage kept in the URL instead of a floating panel.
   const narrow = useNarrow();
   const logOpen = !narrow && logPanelOpen;
@@ -399,19 +116,21 @@ export const PlaytestPage = () => {
     () => (graph.data === undefined ? [] : graphProblems(graph.data)),
     [graph.data],
   );
-  const intro = useQuery({
-    queryKey: ['player', 'intro'],
-    queryFn: ({ signal }) => api((client) => client.player.intro(), { signal }),
-    // The story changes only with a deploy.
-    staleTime: Infinity,
-  });
+  const intro = useQuery(introQuery);
   const start = intro.data === undefined ? undefined : introVisit(intro.data);
 
   // The path the page opened with is replayed once; from then on the page keeps it.
   const [opened] = React.useState(() => search.path ?? '');
   const replay = useQuery({
     queryKey: ['admin', 'playtest', 'replay', opened],
-    queryFn: () => replayVisits(start!, opened.split('.')),
+    queryFn: async () => {
+      const result = await replayVisits(start!, opened.split('.'), playFrom);
+      if (result.stop !== undefined) {
+        toast.error(replayProblem(result.stop));
+      }
+
+      return result.visits;
+    },
     enabled: start !== undefined && opened !== '',
     staleTime: Infinity,
     gcTime: 0,
@@ -419,7 +138,8 @@ export const PlaytestPage = () => {
   // Steps after the intro; undefined until the first move, while the replayed path stands.
   // The URL follows the moves (see the effect below).
   const [moves, setMoves] = React.useState<readonly PlaytestVisit[]>();
-  const visits = moves ?? (opened === '' ? [] : (replay.data ?? []));
+  const replayed = opened === '' ? [] : (replay.data ?? []);
+  const visits = moves ?? replayed;
   const path: readonly PlaytestVisit[] = start === undefined ? [] : [start, ...visits];
   const current = path.at(-1);
   const scans = current?.view.scans ?? [];
@@ -433,10 +153,18 @@ export const PlaytestPage = () => {
       playFrom(from, move),
     onError: (error) => toast.error(errorMessage(error)),
   });
-  const advance = (next: PlaytestVisit) => setMoves([...visits, next]);
+  const scanAnswer = useScanAnswer();
+  // Built on the path as it is when the answer lands, not as it was when the move was sent.
+  const advance = (next: PlaytestVisit) => setMoves((before) => [...(before ?? replayed), next]);
 
-  /** Keeps the path up to and including the visit with this index. */
-  const backTo = (index: number) => setMoves(visits.slice(0, index));
+  /**
+   * Keeps the path up to and including the visit with this index. A scanned code still showing its
+   * check mark is dropped: it would land on the path the tester has just left.
+   */
+  const backTo = (index: number) => {
+    scanAnswer.cancel();
+    setMoves(visits.slice(0, index));
+  };
 
   const take = (move: Move | undefined) => {
     if (current !== undefined) {
@@ -448,18 +176,12 @@ export const PlaytestPage = () => {
   };
 
   /** As in the game: a code taken shows its check mark first, a refused one an exclamation mark. */
-  const scan = async (code: string): Promise<ScanOutcome> => {
+  const scan = (code: string): ScanOutcome | Promise<ScanOutcome> => {
     if (current === undefined) {
       return undefined;
     }
 
-    try {
-      const next = await play.mutateAsync({ from: current, move: { code } });
-      setTimeout(() => advance(next), ACCEPTED_MS);
-      return 'accepted';
-    } catch {
-      return 'rejected';
-    }
+    return scanAnswer.answer(play.mutateAsync({ from: current, move: { code } }), advance);
   };
 
   const logContent = (
@@ -556,12 +278,14 @@ export const PlaytestPage = () => {
     });
   }, [moves, urlPath, pathParam, urlPanel, navigate]);
 
-  if (intro.isPending || (opened !== '' && replay.isPending)) {
-    return <IconLoader2 className='m-8 size-6 animate-spin' />;
-  }
-
+  // The error first: a replay waiting for an intro that failed would never start, and its query,
+  // disabled, would stay pending for good.
   if (intro.isError) {
     return <p className='p-8 text-destructive'>{errorMessage(intro.error)}</p>;
+  }
+
+  if (intro.isPending || replay.isLoading) {
+    return <IconLoader2 className='m-8 size-6 animate-spin' />;
   }
 
   return (
@@ -644,7 +368,7 @@ export const PlaytestPage = () => {
               size='icon-sm'
               aria-label='Znovu od začátku'
               disabled={visits.length === 0 || play.isPending}
-              onClick={() => setMoves([])}
+              onClick={() => backTo(0)}
             >
               <IconRotate />
             </Button>

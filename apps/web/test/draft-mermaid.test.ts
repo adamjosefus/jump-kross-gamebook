@@ -59,6 +59,28 @@ describe('fromMermaid', () => {
     expect(draftOf(toMermaid(draft, 'full'))).toEqual(draft);
   });
 
+  it('keeps a Mermaid word as an id apart from the same word with `_` after it', () => {
+    const node = (id: string) => ({ id, summary: id, segments: [{ text: '' }], choices: [] });
+    const draft: Draft = {
+      version: 1,
+      starts: ['a'],
+      nodes: [
+        {
+          ...node('a'),
+          choices: [
+            { label: 'k', to: 'end' },
+            { label: 'l', to: 'end_' },
+            { label: 'm', to: 'end__' },
+          ],
+        },
+        node('end'),
+        node('end_'),
+        node('end__'),
+      ],
+    };
+    expect(linksOf(draftOf(toMermaid(draft)))).toEqual(linksOf(draft));
+  });
+
   it('reads a flowchart written by hand', () => {
     const read = draftOf(
       [

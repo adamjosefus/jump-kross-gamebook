@@ -12,10 +12,10 @@ import {
   PlayerSessionCookie,
   Unauthorized,
 } from '../api.ts';
+import { AdminLogin } from './admin-login.ts';
 import { ServerConfig } from './config.ts';
-import { Game, isDeviceId, LOCK_LEASE_MS, PLAYER_SESSION_TTL_MS } from './game.ts';
-import { Store } from './store.ts';
-import { ADMIN_MAX_AGE, createAdminToken, secretsEqual, verifyAdminToken } from './tokens.ts';
+import { Game, isDeviceId, PLAYER_SESSION_TTL_MS } from './game.ts';
+import { ADMIN_MAX_AGE, verifyAdminToken } from './tokens.ts';
 
 const PLAYER_MAX_AGE = `${PLAYER_SESSION_TTL_MS / 1000} seconds` as const;
 
@@ -30,20 +30,6 @@ const orDie = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<
       (error) => Effect.die(error),
     ),
   );
-
-/**
- * After this many wrong passwords from one address, each further try waits twice as long as the
- * one before (4 s, 8 s, 16 s, …, at most five minutes). On serverless, a pause inside the request
- * alone would not slow down parallel guesses, so the count lives in the store.
- */
-const FREE_FAILURES = 3;
-const LOGIN_LOCKOUT_BASE_MS = 2000;
-const LOGIN_LOCKOUT_MAX_MS = 5 * 60 * 1000;
-
-const lockoutMs = (failures: number) =>
-  failures < FREE_FAILURES
-    ? 0
-    : Math.min(LOGIN_LOCKOUT_BASE_MS * 2 ** (failures - FREE_FAILURES + 1), LOGIN_LOCKOUT_MAX_MS);
 
 /** The client's address, as the proxy in front of the function reports it. */
 const clientKey = (request: HttpServerRequest.HttpServerRequest) =>
@@ -60,7 +46,7 @@ const cookieOptions = (config: ServerConfig['Service']) => ({
 const PlayerAuthLive = Layer.effect(
   PlayerAuth,
   Effect.gen(function* () {
-    const store = yield* Store;
+    const game = yield* Game;
     return PlayerAuth.of({
       session: Effect.fn(function* (httpEffect, { credential }) {
         const sessionId = Redacted.value(credential);
@@ -68,13 +54,7 @@ const PlayerAuthLive = Layer.effect(
           return yield* new Unauthorized({ message: 'Nejste přihlášeni.' });
         }
 
-        const touched = yield* orDie(
-          store.touchSession(
-            sessionId,
-            new Date(Date.now() - PLAYER_SESSION_TTL_MS),
-            LOCK_LEASE_MS,
-          ),
-        );
+        const touched = yield* orDie(game.resolveSession(sessionId));
         if (touched === undefined) {
           return yield* new Unauthorized({ message: 'Přihlášení vypršelo.' });
         }
@@ -109,7 +89,6 @@ const PlayerHandlers = HttpApiBuilder.group(
   'player',
   Effect.fn(function* (handlers) {
     const game = yield* Game;
-    const store = yield* Store;
     const cookie = cookieOptions(yield* ServerConfig);
     return handlers.handleAll({
       intro: () => orDie(game.intro()),
@@ -158,7 +137,7 @@ const PlayerHandlers = HttpApiBuilder.group(
       }),
       logout: Effect.fn(function* () {
         const { sessionId } = yield* CurrentTeam;
-        yield* orDie(store.deleteSession(sessionId));
+        yield* orDie(game.logout(sessionId));
         yield* HttpApiBuilder.securitySetCookie(PlayerSessionCookie, '', { ...cookie, maxAge: 0 });
       }),
     });
@@ -170,35 +149,13 @@ const AdminHandlers = HttpApiBuilder.group(
   'admin',
   Effect.fn(function* (handlers) {
     const game = yield* Game;
-    const store = yield* Store;
-    const config = yield* ServerConfig;
-    const cookie = cookieOptions(config);
+    const adminLogin = yield* AdminLogin;
+    const cookie = cookieOptions(yield* ServerConfig);
 
     return handlers.handleAll({
       login: Effect.fn(function* ({ payload }) {
         const key = clientKey(yield* HttpServerRequest.HttpServerRequest);
-        const previous = yield* orDie(store.adminFailures(key));
-        const lockedFor =
-          previous === undefined
-            ? 0
-            : previous.lastAt.getTime() + lockoutMs(previous.failures) - Date.now();
-        if (lockedFor > 0) {
-          yield* new Unauthorized({
-            message: `Příliš mnoho pokusů. Zkuste to za ${Math.ceil(lockedFor / 1000)} s.`,
-          });
-        }
-
-        if (!secretsEqual(config.adminPassword, payload.password)) {
-          yield* orDie(store.recordAdminFailure(key));
-          yield* Effect.sleep('600 millis');
-          yield* new Unauthorized({ message: 'Špatné heslo.' });
-        }
-
-        if (previous !== undefined) {
-          yield* orDie(store.clearAdminFailures(key));
-        }
-
-        const token = yield* Effect.promise(() => createAdminToken(config));
+        const token = yield* orDie(adminLogin.login(key, payload.password));
         yield* HttpApiBuilder.securitySetCookie(AdminSessionCookie, token, {
           ...cookie,
           maxAge: ADMIN_MAX_AGE,
@@ -229,8 +186,12 @@ const AdminHandlers = HttpApiBuilder.group(
   }),
 );
 
-/** Every handler with its dependencies, except `Store`, `ServerConfig` and `CurrentStory`. */
+/**
+ * Every handler with its dependencies, except `Store`, `ServerConfig` and `CurrentStory`. The
+ * handlers and the authentication speak HTTP and leave the rest to the services: `Game` and
+ * `AdminLogin`, which reach the store.
+ */
 export const HandlersLayer = Layer.mergeAll(PlayerHandlers, AdminHandlers).pipe(
   Layer.provide([PlayerAuthLive, AdminAuthLive]),
-  Layer.provideMerge(Game.layer),
+  Layer.provideMerge(Layer.mergeAll(Game.layer, AdminLogin.layer)),
 );

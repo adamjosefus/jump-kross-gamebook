@@ -9,25 +9,11 @@ import { makeHandler, type ServerConfigShape } from '../src/server/index.ts';
 import {
   makePostgresStore,
   schemaStatements,
-  type Row,
   type SqlClient,
 } from '../src/server/store-postgres.ts';
 import { Store } from '../src/server/store.ts';
 import { COMPACT } from './compact.ts';
-
-/**
- * The store's SQL on a real Postgres, embedded: the same statements the Neon driver sends, run by
- * PGlite in this process. What the driver itself does (HTTP, pooling) is Neon's to test.
- */
-const pgliteClient = (db: PGlite): SqlClient => ({
-  query: async ({ text, params }) => (await db.query<Row>(text, [...params])).rows,
-  transaction: (statements) =>
-    db.transaction(async (transaction) => {
-      for (const { text, params } of statements) {
-        await transaction.query(text, [...params]);
-      }
-    }),
-});
+import { pgliteClient } from './pglite.ts';
 
 const LEASE = LOCK_LEASE_MS;
 
@@ -139,28 +125,8 @@ describe('postgres store', () => {
     expect(await run(store.gameStartedAt())).toEqual(started);
   });
 
-  it('records the first login once and clears it with the sessions', async () => {
-    await run(
-      store.createSession('forgotten', 1, {
-        ip: undefined,
-        userAgent: undefined,
-        deviceId: undefined,
-      }),
-    );
-    await run(store.markStarted(1));
-    const started = (await run(store.getTeam(1)))!.startedAt;
-    expect(started).toBeInstanceOf(Date);
-    await run(store.markStarted(1));
-    expect((await run(store.getTeam(1)))!.startedAt).toEqual(started);
-
-    await run(store.ensureTeam(2));
-    await run(store.clearTiming(1));
-    expect((await run(store.getTeam(1)))!.startedAt).toBeUndefined();
-    const old = new Date(Date.now() - 60_000);
-    expect(await run(store.touchSession('forgotten', old, LEASE))).toBeUndefined();
-  });
-
   it('resolves sessions created after the limit and counts the devices', async () => {
+    await run(store.ensureTeam(2));
     await run(
       store.createSession('phone', 1, {
         ip: '203.0.113.7',
@@ -229,65 +195,6 @@ describe('postgres store', () => {
     expect(await run(store.touchSession('tablet', old, LEASE))).toBeUndefined();
   });
 
-  it('gives the lock of a team to one session and frees it after the lease', async () => {
-    await run(store.ensureTeam(7));
-    const client = { ip: undefined, userAgent: undefined, deviceId: undefined };
-    await run(store.createSession('lock-a', 7, client));
-    await run(store.createSession('lock-b', 7, client));
-    const old = new Date(Date.now() - 60_000);
-    const touch = (id: string) => run(store.touchSession(id, old, LEASE));
-
-    // Both ask for the free lock; exactly one gets it. PGlite runs the two one after the other,
-    // so this checks the order, not two instances racing.
-    const [first, second] = await Promise.all([touch('lock-a'), touch('lock-b')]);
-    expect(
-      [first!.holdsLock, second!.holdsLock].toSorted((one, other) => Number(one) - Number(other)),
-    ).toEqual([false, true]);
-    const holder = first!.holdsLock ? 'lock-a' : 'lock-b';
-    const waiter = holder === 'lock-a' ? 'lock-b' : 'lock-a';
-    expect(await touch(holder)).toEqual({ teamId: 7, holdsLock: true });
-    expect(await touch(waiter)).toEqual({ teamId: 7, holdsLock: false });
-    const listed = await run(store.listSessions(old, LEASE));
-    expect(listed.find(({ id }) => id === holder)?.holdsLock).toBe(true);
-    expect(listed.find(({ id }) => id === waiter)?.holdsLock).toBe(false);
-
-    // Not renewed for the lease, the lock goes to the next session to ask.
-    await db.query(
-      `update team set lock_seen_at = now() - interval '${LEASE + 1000} milliseconds' where id = 7`,
-    );
-    const expired = await run(store.listSessions(old, LEASE));
-    expect(expired.some(({ teamId, holdsLock }) => teamId === 7 && holdsLock)).toBe(false);
-    expect(await touch(waiter)).toEqual({ teamId: 7, holdsLock: true });
-    expect(await touch(holder)).toEqual({ teamId: 7, holdsLock: false });
-
-    // Released by the organisers, the lock does not go back to the same session for the lease;
-    // with its session deleted, it is free at once.
-    await run(store.releaseLock(waiter));
-    expect(await touch(waiter)).toEqual({ teamId: 7, holdsLock: false });
-    expect(await touch(holder)).toEqual({ teamId: 7, holdsLock: true });
-    await run(store.deleteSession(holder));
-    await run(store.createSession('lock-c', 7, client));
-    expect(await touch('lock-c')).toEqual({ teamId: 7, holdsLock: true });
-    // A login sent again from the same attempt replaces the session of its first try.
-    const retry = { ...client, attempt: crypto.randomUUID() };
-    await run(store.createSession('lock-d', 7, retry));
-    await run(store.createSession('lock-e', 7, retry));
-    expect(await touch('lock-d')).toBeUndefined();
-    expect(await touch('lock-e')).toEqual({ teamId: 7, holdsLock: false });
-
-    // A released device does not take the lock back with another session either.
-    const phone = { ...client, deviceId: 'device-lock' };
-    await run(store.createSession('lock-f', 7, phone));
-    await db.query(`update team set lock_session = 'lock-f', lock_seen_at = now() where id = 7`);
-    await run(store.releaseLock('lock-f'));
-    await run(store.createSession('lock-g', 7, phone));
-    expect(await touch('lock-g')).toEqual({ teamId: 7, holdsLock: false });
-    expect(await touch('lock-e')).toEqual({ teamId: 7, holdsLock: true });
-
-    // The later tests count the teams.
-    await db.query('delete from team where id = 7');
-  });
-
   it('turns a failed statement into a StoreError and runs the migration again after it', async () => {
     const calls: string[] = [];
     let failing = true;
@@ -335,173 +242,12 @@ describe('postgres store', () => {
     expect(calls).toEqual(['select pg_ad']);
   });
 
-  it('bans a device, ends its sessions and unbans it', async () => {
-    const device = { ip: '198.51.100.4', userAgent: 'Android', deviceId: 'device-ban' };
-    await run(store.createSession('banned-1', 1, device));
-    await run(store.createSession('banned-2', 2, device));
-    await run(store.createSession('kept', 2, { ...device, deviceId: 'device-other' }));
-    expect(await run(store.isBanned('device-ban'))).toBe(false);
-
-    await run(
-      store.banDevice({ deviceId: 'device-ban', teamId: 1, ip: device.ip, userAgent: 'Android' }),
-    );
-    // A second ban of the same device changes nothing.
-    await run(
-      store.banDevice({ deviceId: 'device-ban', teamId: 2, ip: undefined, userAgent: undefined }),
-    );
-    expect(await run(store.isBanned('device-ban'))).toBe(true);
-    expect(await run(store.listBans())).toMatchObject([
-      { deviceId: 'device-ban', teamId: 1, ip: '198.51.100.4', userAgent: 'Android' },
-    ]);
-    const old = new Date(Date.now() - 60_000);
-    expect(await run(store.touchSession('banned-1', old, LEASE))).toBeUndefined();
-    expect(await run(store.touchSession('banned-2', old, LEASE))).toBeUndefined();
-    expect(await run(store.touchSession('kept', old, LEASE))).toMatchObject({ teamId: 2 });
-    // A session created while the ban was being written is refused all the same.
-    await run(store.createSession('late', 1, device));
-    expect(await run(store.touchSession('late', old, LEASE))).toBeUndefined();
-
-    await run(store.unbanDevice('device-ban'));
-    expect(await run(store.isBanned('device-ban'))).toBe(false);
-    expect(await run(store.listBans())).toEqual([]);
-  });
-
-  it('keeps whether the game is closed', async () => {
-    expect(await run(store.gameSettings())).toEqual({ closed: false, changedAt: undefined });
-    const closed = await run(store.setGameClosed(true));
-    expect(closed.closed).toBe(true);
-    expect(closed.changedAt).toBeInstanceOf(Date);
-    expect((await run(store.gameSettings())).closed).toBe(true);
-    expect((await run(store.setGameClosed(false))).closed).toBe(false);
-    expect((await run(store.gameSettings())).closed).toBe(false);
-  });
-
-  it('records a pause from closing the game to opening it, one at a time', async () => {
-    const before = (await run(store.listPauses())).length;
-    await run(store.setGameClosed(true));
-    await run(store.setGameClosed(true));
-    const running = (await run(store.listPauses())).slice(before);
-    expect(running).toHaveLength(1);
-    expect(running[0]!.endedAt).toBeUndefined();
-    await run(store.setGameClosed(false));
-    await run(store.setGameClosed(false));
-    const [ended] = (await run(store.listPauses())).slice(before);
-    expect(ended!.endedAt!.getTime()).toBeGreaterThanOrEqual(ended!.startedAt.getTime());
-    expect(await run(store.listPauses())).toHaveLength(before + 1);
-  });
-
   it('reads a state with a value it cannot hold leniently', async () => {
     await db.query(
       `update team set state = '{"gold": null, "bag": {"a": 1}, "ok": 3}'::jsonb where id = 2`,
     );
     expect((await run(store.getTeam(2)))?.state).toEqual({ ok: 3 });
     expect((await run(store.listTeams())).map(({ id }) => id)).toEqual([1, 2]);
-  });
-
-  it('resets several teams in one go', async () => {
-    await run(
-      store.createSession('again', 1, { ip: undefined, userAgent: undefined, deviceId: undefined }),
-    );
-    await run(store.markStarted(1));
-    const rows = await run(
-      store.resetTeams([1, 2, 3], {
-        node: 'A1',
-        state: { gold: 100 },
-        finished: false,
-        action: 'reset',
-      }),
-    );
-    expect(
-      rows.map(({ id, node, state, startedAt, finishedAt }) => [
-        id,
-        node,
-        state,
-        startedAt,
-        finishedAt,
-      ]),
-    ).toEqual([
-      [1, 'A1', { gold: 100 }, undefined, undefined],
-      [2, 'A1', { gold: 100 }, undefined, undefined],
-      [3, 'A1', { gold: 100 }, undefined, undefined],
-    ]);
-    expect(rows.map(({ revision }) => revision)).toEqual([rows[0]!.revision, 1, 1]);
-    // The devices are logged out and the game waits for the organisers to start it again.
-    expect(
-      await run(store.touchSession('again', new Date(Date.now() - 60_000), LEASE)),
-    ).toBeUndefined();
-    expect(await run(store.gameStartedAt())).toBeUndefined();
-    const log = await run(store.recentLog(3));
-    expect(log.map(({ teamId, action, toNode }) => [teamId, action, toNode])).toEqual([
-      [3, 'reset', 'A1'],
-      [2, 'reset', 'A1'],
-      [1, 'reset', 'A1'],
-    ]);
-  });
-
-  it('counts failed admin logins per address', async () => {
-    expect(await run(store.adminFailures('1.2.3.4'))).toBeUndefined();
-    await run(store.recordAdminFailure('1.2.3.4'));
-    await run(store.recordAdminFailure('1.2.3.4'));
-    const failures = await run(store.adminFailures('1.2.3.4'));
-    expect(failures?.failures).toBe(2);
-    expect(failures?.lastAt).toBeInstanceOf(Date);
-    await run(store.clearAdminFailures('1.2.3.4'));
-    expect(await run(store.adminFailures('1.2.3.4'))).toBeUndefined();
-  });
-
-  it('resets the timing of a team on its way only', async () => {
-    const team = await run(store.ensureTeam(2));
-    const moved = await run(
-      store.moveTeam(2, team.revision, {
-        node: 'A2',
-        state: { gold: 80 },
-        finished: false,
-        action: 'choice:1',
-      }),
-    );
-    await run(store.markStarted(2));
-    const now = Date.now();
-    await run(
-      store.createSession('reset-phone', 2, {
-        ip: undefined,
-        userAgent: undefined,
-        deviceId: undefined,
-      }),
-    );
-    const visits = await run(store.visitCounts());
-
-    expect(await run(store.resetTiming(2))).toBe(true);
-    expect(await run(store.getTeam(2))).toMatchObject({
-      node: 'A2',
-      state: { gold: 80 },
-      revision: moved!.revision,
-      startedAt: undefined,
-    });
-    expect(
-      await run(store.touchSession('reset-phone', new Date(now - 60_000), LEASE)),
-    ).toBeUndefined();
-    expect((await run(store.recentLog(1)))[0]).toMatchObject({
-      teamId: 2,
-      action: 'reset-time',
-      fromNode: 'A2',
-      toNode: undefined,
-    });
-    expect(await run(store.visitCounts())).toEqual(visits);
-
-    // At the end the times stay, and so does everything else.
-    await run(store.markStarted(2));
-    await run(
-      store.moveTeam(2, undefined, {
-        node: 'END',
-        state: { gold: 80 },
-        finished: true,
-        action: 'choice:0',
-      }),
-    );
-    expect(await run(store.resetTiming(2))).toBe(false);
-    expect((await run(store.getTeam(2)))!.startedAt).toBeInstanceOf(Date);
-    expect((await run(store.recentLog(1)))[0]!.action).toBe('choice:0');
-    expect(await run(store.resetTiming(99))).toBe(false);
   });
 
   // The last test: it moves the teams the other tests count on.
@@ -619,6 +365,45 @@ describe('the api on postgres', () => {
 });
 
 describe('postgres schema', () => {
+  it('keeps the earliest of several running pauses and lets no second one start', async () => {
+    const db = new PGlite();
+    await db.waitReady;
+    // Two closings at once on an earlier deploy each started a pause.
+    await db.exec(`
+      create table game (id int primary key check (id = 1), started_at timestamptz);
+      alter table game add column closed boolean not null default false;
+      alter table game add column closed_changed_at timestamptz;
+      insert into game (id, closed, closed_changed_at) values (1, true, '2026-05-15T09:00:00Z');
+      create table game_pause (
+        id bigserial primary key,
+        started_at timestamptz not null,
+        ended_at timestamptz
+      );
+      insert into game_pause (started_at, ended_at) values
+        ('2026-05-15T08:00:00Z', '2026-05-15T08:30:00Z'),
+        ('2026-05-15T09:00:00.020Z', null),
+        ('2026-05-15T09:00:00Z', null);
+    `);
+    const migrated = makePostgresStore(pgliteClient(db));
+    expect(await run(migrated.listPauses())).toEqual([
+      { startedAt: new Date('2026-05-15T08:00:00Z'), endedAt: new Date('2026-05-15T08:30:00Z') },
+      { startedAt: new Date('2026-05-15T09:00:00Z'), endedAt: undefined },
+    ]);
+    await expect(db.query(`insert into game_pause (started_at) values (now())`)).rejects.toThrow(
+      /game_pause_running/,
+    );
+    // Closing the closed game again keeps its pause; opening it ends it, and the next one may run.
+    await run(migrated.setGameClosed(true));
+    await run(migrated.setGameClosed(false));
+    await run(migrated.setGameClosed(true));
+    expect((await run(migrated.listPauses())).map(({ endedAt }) => endedAt === undefined)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    await db.close();
+  });
+
   it('moves a database of the old schema to the new names and keeps its rows', async () => {
     const db = new PGlite();
     await db.waitReady;

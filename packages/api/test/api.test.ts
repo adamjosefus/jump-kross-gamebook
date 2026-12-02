@@ -15,8 +15,6 @@ import { makeMemoryStore } from '../src/server/store-memory.ts';
 import { Store, StoreError, type StoreShape } from '../src/server/store.ts';
 import { COMPACT, readPlayerView } from './compact.ts';
 
-const LEASE = LOCK_LEASE_MS;
-
 const config: ServerConfigShape = {
   adminPassword: 'heslo',
   qrSecret: 'qr-secret',
@@ -742,19 +740,6 @@ describe('devices from the admin', () => {
     await fresh.dispose();
   });
 
-  it('refuses a session that slipped in while its device was being banned', async () => {
-    const store = makeMemoryStore();
-    const old = new Date(Date.now() - 60_000);
-    await Effect.runPromise(store.ensureTeam(1));
-    const client = { ip: undefined, userAgent: undefined, deviceId: 'device-late' };
-    await Effect.runPromise(
-      store.banDevice({ deviceId: 'device-late', teamId: 1, ip: undefined, userAgent: undefined }),
-    );
-    // The login checked the ban before it existed and creates its session only now.
-    await Effect.runPromise(store.createSession('late', 1, client));
-    expect(await Effect.runPromise(store.touchSession('late', old, LEASE))).toBeUndefined();
-  });
-
   it('lets one device of a team play at a time and hands the lock over', async () => {
     const data = emptyMemoryData();
     const fresh = makeHandler(config, MemoryStoreLayer(data), SAMPLE);
@@ -1046,15 +1031,13 @@ describe('server failures', () => {
       ensureTeam: fail,
       moveTeam: fail,
       resetTeams: fail,
-      markStarted: fail,
-      clearTiming: fail,
+      resetTeam: fail,
       resetTiming: fail,
       gameStartedAt: fail,
       startGame: fail,
       createSession: fail,
       touchSession: fail,
       releaseLock: fail,
-      dropLock: fail,
       deleteSession: fail,
       activeDevices: fail,
       listSessions: fail,
@@ -1066,7 +1049,7 @@ describe('server failures', () => {
       isBanned: fail,
       listBans: fail,
       adminFailures: fail,
-      recordAdminFailure: fail,
+      countAdminAttempt: fail,
       clearAdminFailures: fail,
       recentLog: fail,
       listMoves: fail,

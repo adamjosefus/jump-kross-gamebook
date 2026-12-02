@@ -45,7 +45,7 @@ const radians = (degrees: number) => (degrees * Math.PI) / 180;
  * The closest distance at which the far edge of the code is still in front of the viewer's eye
  * (closer than that, the stretched print would have to be infinitely long). Used with a margin.
  */
-export const minDistance = (angle: number, extent = 1) => (Math.tan(radians(angle)) * extent) / 2;
+const minDistance = (angle: number, extent = 1) => (Math.tan(radians(angle)) * extent) / 2;
 
 /**
  * `minDistance` with room to spare, so the print stays a sensible shape. `extent` is the printed

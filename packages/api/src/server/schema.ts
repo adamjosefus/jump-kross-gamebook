@@ -89,6 +89,15 @@ create table if not exists game_pause (
 );
 -- A game closed before the pauses were recorded gets its running pause, from when it closed.
 insert into game_pause (started_at) select coalesce(closed_changed_at, now()) from game where closed and not exists (select from game_pause where ended_at is null);
+-- Only one pause runs at a time. Two closings at once used to start one each; of the running ones
+-- the earliest is kept, as it covers the others, before the index makes sure of it.
+delete from game_pause later
+where later.ended_at is null
+  and exists (
+    select from game_pause earlier
+    where earlier.ended_at is null and (earlier.started_at, earlier.id) < (later.started_at, later.id)
+  );
+create unique index if not exists game_pause_running on game_pause ((true)) where ended_at is null;
 
 create table if not exists admin_login (
   key text primary key,

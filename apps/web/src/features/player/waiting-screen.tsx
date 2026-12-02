@@ -1,6 +1,7 @@
 import { GAME_CLOSED_MESSAGE, GAME_NOT_STARTED_MESSAGE } from '@gamebook/api';
 import * as React from 'react';
 
+import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 
 import { PlayerFrame } from './player-frame';
@@ -111,11 +112,7 @@ const minutesAndSeconds = (seconds: number) =>
  * the browser sends nothing, and the text says that instead.
  */
 const CheckCountdown = ({ at, offline }: { readonly at: number; readonly offline: boolean }) => {
-  const [now, setNow] = React.useState(Date.now);
-  React.useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow();
   const left = Math.ceil((at - now) / 1000);
   return (
     // Kept out of the screen's live region: a screen reader would read it out every second.

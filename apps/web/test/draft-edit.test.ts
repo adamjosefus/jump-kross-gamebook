@@ -21,6 +21,7 @@ import {
   updateNode,
   withNote,
 } from '@/features/editor/draft-edit';
+import { historyReducer, startHistory } from '@/features/editor/draft-history';
 import { SAMPLE_DRAFT } from '@/features/editor/sample-draft';
 
 const draft: Draft = {
@@ -241,6 +242,40 @@ describe('setSize and stampChanges', () => {
     const noted = updateNode(sized, 'a', (node) => withNote(node, 'Poznámka'));
     const reset = setSize(noted, 'a', undefined);
     expect(stampChanges(noted, reset, 'later').nodes[0]?.updatedAt).toBe(at);
+  });
+});
+
+describe('an edit that changes nothing', () => {
+  it('gives back the same draft', () => {
+    expect(updateNode(draft, 'a', (node) => node)).toBe(draft);
+    expect(updateNode(draft, 'missing', (node) => ({ ...node, summary: 'X' }))).toBe(draft);
+    expect(setSize(draft, 'a', undefined)).toBe(draft);
+    const sized = setSize(draft, 'a', { width: 300 });
+    expect(sized).not.toBe(draft);
+    expect(setSize(sized, 'a', { width: 300 })).toBe(sized);
+    expect(setSize(sized, 'a', { width: 320 })).not.toBe(sized);
+    expect(moveChoice(draft, 'a', 0, -1)).toBe(draft);
+    expect(moveChoice(draft, 'a', 2, 5)).toBe(draft);
+    expect(moveChoice(draft, 'a', 7, 1)).toBe(draft);
+    expect(removeStart(draft, 'b')).toBe(draft);
+  });
+
+  it('adds no step to undo', () => {
+    let history = startHistory(draft);
+    for (const next of [
+      setSize(draft, 'a', undefined),
+      moveChoice(draft, 'a', 2, 1),
+      removeStart(draft, 'c'),
+    ]) {
+      history = historyReducer(history, {
+        type: 'change',
+        draft: stampChanges(history.present, next, 'now'),
+        at: 0,
+      });
+    }
+
+    expect(history.past).toHaveLength(0);
+    expect(history.present).toBe(draft);
   });
 });
 

@@ -19,6 +19,17 @@ export interface TeamRow {
   readonly updatedAt: Date;
 }
 
+/** A team's row before its first move: on no node, at revision 0, not started. */
+export const newTeamRow = (id: number, updatedAt: Date): TeamRow => ({
+  id,
+  node: undefined,
+  state: {},
+  revision: 0,
+  startedAt: undefined,
+  finishedAt: undefined,
+  updatedAt,
+});
+
 export interface LogRow {
   readonly teamId: number;
   readonly at: Date;
@@ -153,30 +164,40 @@ export interface StoreShape {
   /** Starts the game and returns when it started; a game already started keeps its start. */
   readonly startGame: () => Effect.Effect<Date, StoreError>;
 
-  /** Records the team's first login; later calls change nothing. */
-  readonly markStarted: (id: number) => Effect.Effect<void, StoreError>;
   /**
-   * Forgets the first login and logs the team's devices out, whatever the team's
-   * state, as after its move back to the start: its next login starts its clock.
+   * Moves the team to `start` at whatever revision it is, forgets its first login, logs its
+   * devices out and frees its lock with any release of it, in one write: its next login starts its
+   * clock and plays, and a device's move at the same moment cannot come between the move and the
+   * rest. Returns the team as it is then, or undefined when the team has no row.
    */
-  readonly clearTiming: (id: number) => Effect.Effect<void, StoreError>;
+  readonly resetTeam: (
+    id: number,
+    start: TeamMove,
+  ) => Effect.Effect<TeamRow | undefined, StoreError>;
   /**
-   * The same for a team on its way, which keeps where it is: in one write, so a team that reaches
-   * the end at the same moment keeps its times. The action log gets a `reset-time` row with no
-   * target node, which is not a visit. False when the team is at the end or does not exist, and
-   * nothing changed.
+   * Forgets the first login, logs the devices out and frees the lock of a team on its way, which
+   * keeps where it is: in one write, so a team that reaches the end at the same moment keeps its
+   * times. The action log gets a `reset-time` row with no target node, which is not a visit. False
+   * when the team is at the end or does not exist, and nothing changed.
    */
   readonly resetTiming: (id: number) => Effect.Effect<boolean, StoreError>;
 
   /**
-   * Creates the session. A session of the same team from the same login attempt (`client.attempt`)
-   * is deleted in the same write: its answer got lost and the client never got its cookie, so it
-   * would only hold the team's lock against the device that made it.
+   * Creates the session of a login, and in the same write:
+   *
+   * - records the team's first login, unless it has one;
+   * - deletes a session of the same team from the same login attempt (`client.attempt`): its answer
+   *   got lost and the client never got its cookie, so it would only hold the team's lock against
+   *   the device that made it;
+   * - lets `previousSession`, the device's session before this login, go of the lock it may hold:
+   *   the device plays for one team. That session may take the lock again at once; it stays logged
+   *   in until this login's answer arrives.
    */
   readonly createSession: (
     id: string,
     teamId: number,
     client: SessionClient,
+    previousSession?: string,
   ) => Effect.Effect<void, StoreError>;
   /**
    * Resolves a session created after `createdAfter` and records that the device is alive; an
@@ -200,11 +221,6 @@ export interface StoreShape {
    * behind by a lost login does not lock out the phone itself.
    */
   readonly releaseLock: (sessionId: string) => Effect.Effect<void, StoreError>;
-  /**
-   * The session lets go of its team's lock, if it holds it, and may take it again at once: the
-   * device moved on to another team, but stays logged in here until that login's answer arrives.
-   */
-  readonly dropLock: (sessionId: string) => Effect.Effect<void, StoreError>;
   /** Devices seen since `since`, per team. */
   readonly activeDevices: (since: Date) => Effect.Effect<ReadonlyMap<number, number>, StoreError>;
   /**
@@ -232,9 +248,18 @@ export interface StoreShape {
   /** Every pause of the game, the earliest first. */
   readonly listPauses: () => Effect.Effect<readonly PauseRow[], StoreError>;
 
-  /** Failed admin logins from `key` (the client's address) since the last success. */
+  /** Admin logins from `key` (the client's address) counted since the last success. */
   readonly adminFailures: (key: string) => Effect.Effect<AdminFailures | undefined, StoreError>;
-  readonly recordAdminFailure: (key: string) => Effect.Effect<void, StoreError>;
+  /**
+   * Counts a login from `key` before its password is checked, so parallel guesses cannot all get
+   * past the lockout: only while the count is still what the caller `seen` (undefined: none), in
+   * one write. False when another login was counted first; nothing changed then, and the caller
+   * reads the count again.
+   */
+  readonly countAdminAttempt: (
+    key: string,
+    seen: AdminFailures | undefined,
+  ) => Effect.Effect<boolean, StoreError>;
   readonly clearAdminFailures: (key: string) => Effect.Effect<void, StoreError>;
 
   readonly recentLog: (limit: number) => Effect.Effect<readonly LogRow[], StoreError>;

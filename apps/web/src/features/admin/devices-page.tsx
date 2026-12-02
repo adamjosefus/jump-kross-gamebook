@@ -51,6 +51,7 @@ import { DeviceActionDialog, type DeviceAction } from './device-action-dialog';
 import { deviceLabel } from './device-label';
 import { formatDateTime, timeAgo } from './format';
 import { adminKeys, useDevices } from './queries';
+import { StaleNotice } from './stale-notice';
 
 const POLL_MS = 10_000;
 
@@ -129,10 +130,11 @@ export const DevicesPage = () => {
         </CardHeader>
         <CardContent>
           {overview.isError && (
-            <p role='alert' className='mb-3 text-sm text-destructive'>
-              Nepodařilo se obnovit ({errorMessage(overview.error)}). Zobrazená data jsou z{' '}
-              {new Date(overview.dataUpdatedAt).toLocaleTimeString('cs-CZ')}.
-            </p>
+            <StaleNotice
+              at={overview.dataUpdatedAt}
+              error={overview.error}
+              className='mb-3 text-destructive'
+            />
           )}
           <Table>
             <TableHeader>

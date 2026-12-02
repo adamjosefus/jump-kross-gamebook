@@ -48,7 +48,7 @@ export const resultTime = (team: TeamStatus, clock: Clock) =>
     : team.resultMs + (team.phase?.counts === false ? 0 : sinceMeasured(team, clock));
 
 /** The name of a gap in the results: `home>shopping`, with `start` and `end` for none. */
-export const gapName = ({ from, to }: ChapterGap) => `${from || 'start'}>${to || 'end'}`;
+const gapName = ({ from, to }: ChapterGap) => `${from || 'start'}>${to || 'end'}`;
 
 /**
  * One team's result, as the organisers take it away: times to the second and the state. A value

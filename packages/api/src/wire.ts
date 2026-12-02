@@ -429,8 +429,11 @@ export const TimeBreakdownWire = Schema.Tuple([
   ),
 ]);
 
-/** The key of a gap, as `gapKey` in `api.ts` makes it; repeated here to keep the import a type. */
-const gapKeyOf = ({ from, to }: ChapterGap) => `${from}>${to}`;
+/**
+ * The key of a gap in the teams' times: `from>to`. Here rather than in `api.ts`, which imports
+ * this file, so both use it; `api.ts` exports it with the rest of the API.
+ */
+export const gapKey = ({ from, to }: ChapterGap) => `${from}>${to}`;
 
 /** The times by key, in the order of `keys`, `null` where one is missing. */
 const aligned = (keys: readonly string[], times: Readonly<Record<string, number>>) =>
@@ -447,7 +450,7 @@ const byKey = (keys: readonly string[], times: readonly (number | null)[]) =>
 
 export const timeBreakdownToWire = (breakdown: TimeBreakdown): typeof TimeBreakdownWire.Type => {
   const chapterIds = breakdown.chapters.map(({ id }) => id);
-  const gapKeys = breakdown.gaps.map(gapKeyOf);
+  const gapKeys = breakdown.gaps.map(gapKey);
   return [
     breakdown.chapters.map(chapterToWire),
     breakdown.timers.map((timer) => [timer.key, timer.name] as const),
@@ -467,7 +470,7 @@ export const timeBreakdownFromWire = ([
   const decodedChapters = chapters.map(chapterFromWire);
   const decodedGaps = gaps.map(([from, to]): ChapterGap => ({ from, to }));
   const chapterIds = decodedChapters.map(({ id }) => id);
-  const gapKeys = decodedGaps.map(gapKeyOf);
+  const gapKeys = decodedGaps.map(gapKey);
   return {
     chapters: decodedChapters,
     timers: timers.map(([key, name]): Timer => ({ key, name })),

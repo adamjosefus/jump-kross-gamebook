@@ -35,7 +35,7 @@ const cameraProblem = async (error: unknown) => {
   return 'Kameru se nepodařilo spustit.';
 };
 
-/** The same code read again within this time is ignored, so one code is not sent twice. */
+/** An accepted code read again within this time is ignored, so it is not sent twice. */
 const REPEAT_MS = 3000;
 
 /**
@@ -65,7 +65,8 @@ const REJECTED_MS = 1600;
 /**
  * What the game said to a sent code: `accepted` is shown with a check mark, `rejected` (the code
  * does not work, or could not be sent) with an exclamation mark. Nothing is shown when the game
- * handles the code in its own way, e.g. by asking first.
+ * handles the code in its own way, e.g. by asking first; like a refused one, such a code is not
+ * sent again until it has left the view.
  */
 export type ScanOutcome = 'accepted' | 'rejected' | undefined;
 
@@ -215,13 +216,21 @@ const QrScannerView = ({
   // The switch shows only on a phone or tablet with a back and a front camera, known once one runs.
   const [canSwitch, setCanSwitch] = React.useState(false);
   const [switching, setSwitching] = React.useState(false);
+  // A camera that fails to open leaves the library's scanner stopped for good, so the failure is
+  // shown like one at the start, with „Zkusit znovu“, which builds a new scanner on the camera
+  // that worked before.
   const switchCamera = async () => {
-    const next = camera === 'environment' ? 'user' : 'environment';
+    const previous = camera;
+    const next = previous === 'environment' ? 'user' : 'environment';
     chosenCamera = next;
     setCamera(next);
     setSwitching(true);
     try {
       await scanner.current?.setCamera(next);
+    } catch (error: unknown) {
+      chosenCamera = previous;
+      setCamera(previous);
+      setCameraError(await cameraProblem(error));
     } finally {
       setSwitching(false);
     }
@@ -230,8 +239,9 @@ const QrScannerView = ({
   // A failed camera stays off until the player tries again.
   const failed = cameraError !== undefined;
 
-  // A refused code is also held until it leaves the view: one the node does not accept would
-  // otherwise be sent, and refused with a toast, every few seconds.
+  // A code not taken is held until it leaves the view: one the node does not accept would
+  // otherwise be sent, and refused with a toast, every few seconds, and one the game asks about
+  // (another team's card) would open its question again while it is still open or just declined.
   const last = React.useRef<{
     readonly code: string;
     readonly at: number;
@@ -265,7 +275,7 @@ const QrScannerView = ({
     setAnswer('busy');
     const outcome = await Promise.resolve(onCode(code)).catch(() => 'rejected' as const);
     // Counted from the answer, so a code left in view is not sent again right away.
-    last.current = { code, at: Date.now(), untilLost: outcome === 'rejected' };
+    last.current = { code, at: Date.now(), untilLost: outcome !== 'accepted' };
     setAnswer(outcome);
   });
 

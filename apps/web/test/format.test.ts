@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDateTime, formatTime, timeAgo } from '@/features/admin/format';
+import { formatDateTime, formatFetchedAt, formatTime, timeAgo } from '@/features/admin/format';
 
 describe('timeAgo', () => {
   const now = new Date('2026-11-07T10:00:00');
@@ -22,5 +22,13 @@ describe('timeAgo', () => {
 
   it('never counts into the future', () => {
     expect(timeAgo(at('2026-11-07T10:00:05'), now)).toBe('před 0 s');
+  });
+});
+
+describe('formatFetchedAt', () => {
+  it('shows the time of day to the second, from epoch milliseconds', () => {
+    const at = new Date('2026-11-07T09:51:07').getTime();
+    expect(formatFetchedAt(at)).toBe(formatTime(new Date(at).toISOString(), { seconds: true }));
+    expect(formatFetchedAt(at)).toMatch(/9:51:07$/);
   });
 });

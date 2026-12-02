@@ -1,6 +1,5 @@
-import { jittered } from '@/features/player/poll';
-
 import { isTransient } from './api';
+import { jittered } from './jitter';
 
 /**
  * How long to wait before sending a failed request again, one entry per retry. Short, since a

@@ -67,15 +67,15 @@ export const writeSetting = (key: string, value: string) => {
 const SPACING_KEY = 'gamebook:graph:spacing';
 const EDGE_STYLE_KEY = 'gamebook:graph:edges';
 
-export const readGraphSpacing = () => parseSpacing(readSetting(SPACING_KEY));
+const readGraphSpacing = () => parseSpacing(readSetting(SPACING_KEY));
 
-export const writeGraphSpacing = (spacing: Spacing) => {
+const writeGraphSpacing = (spacing: Spacing) => {
   writeSetting(SPACING_KEY, spacing);
 };
 
-export const readGraphEdgeStyle = () => parseEdgeStyle(readSetting(EDGE_STYLE_KEY));
+const readGraphEdgeStyle = () => parseEdgeStyle(readSetting(EDGE_STYLE_KEY));
 
-export const writeGraphEdgeStyle = (style: EdgeStyle) => {
+const writeGraphEdgeStyle = (style: EdgeStyle) => {
   writeSetting(EDGE_STYLE_KEY, style);
 };
 

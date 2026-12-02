@@ -1,4 +1,4 @@
-import { Api } from '@gamebook/api';
+import { Api, APP_VERSION_HEADER } from '@gamebook/api';
 import { Cause, Context, Effect, Layer, ManagedRuntime } from 'effect';
 import { FetchHttpClient, HttpClientError } from 'effect/http';
 import { HttpApiClient } from 'effect/http-api';
@@ -12,7 +12,7 @@ class ApiClient extends Context.Service<ApiClient, HttpApiClient.ForApi<typeof A
 /** Fetch that notes which build of the API answered (see `reloadIfOutdated`). */
 const fetchNotingVersion: typeof fetch = async (input, init) => {
   const response = await globalThis.fetch(input, init);
-  noteServerVersion(response.headers.get('x-app-version'));
+  noteServerVersion(response.headers.get(APP_VERSION_HEADER));
   return response;
 };
 

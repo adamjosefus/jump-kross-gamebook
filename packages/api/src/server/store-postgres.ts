@@ -258,17 +258,40 @@ export const makePostgresStore = (client: SqlClient) => {
         return timestamp(row!['started_at']);
       }),
 
-    markStarted: (id) =>
-      query(
-        async () =>
-          void (await run(
-            sql`update team set started_at = coalesce(started_at, now()) where id = ${id}`,
-          )),
-      ),
-    clearTiming: (id) =>
-      query(() =>
-        transaction([
-          sql`
+    resetTeam: (id, start) =>
+      query(async () => {
+        // One statement, like `moveTeam`; `previous` holds the node the team left.
+        const [row] = await run(sql`
+          with previous as (select node from team where id = ${id}),
+          updated as (
+            update team set
+              node = ${start.node ?? null},
+              state = ${JSON.stringify(start.state)}::jsonb,
+              revision = revision + 1,
+              finished_at = case when ${start.finished} then coalesce(finished_at, now()) else null end,
+              started_at = null,
+              lock_session = null,
+              lock_seen_at = null,
+              lock_released_session = null,
+              lock_released_device = null,
+              lock_released_at = null,
+              updated_at = now()
+            where id = ${id}
+            returning *
+          ),
+          logged as (
+            insert into action_log (team_id, action, from_node, to_node, state)
+            select updated.id, ${start.action}, (select node from previous), updated.node, updated.state from updated
+          ),
+          logged_out as (delete from session where team_id in (select id from updated))
+          select * from updated`);
+        return row === undefined ? undefined : toTeam(row);
+      }),
+    resetTiming: (id) =>
+      query(async () => {
+        // One statement, so the check of the end and the clearing cannot be split by a move.
+        const rows = await run(sql`
+          with cleared as (
             update team set
               started_at = null,
               lock_session = null,
@@ -276,16 +299,6 @@ export const makePostgresStore = (client: SqlClient) => {
               lock_released_session = null,
               lock_released_device = null,
               lock_released_at = null
-            where id = ${id}`,
-          sql`delete from session where team_id = ${id}`,
-        ]),
-      ),
-    resetTiming: (id) =>
-      query(async () => {
-        // One statement, so the check of the end and the clearing cannot be split by a move.
-        const rows = await run(sql`
-          with cleared as (
-            update team set started_at = null
             where id = ${id} and finished_at is null
             returning id, node, state
           ),
@@ -298,9 +311,10 @@ export const makePostgresStore = (client: SqlClient) => {
         return rows.length > 0;
       }),
 
-    createSession: (id, teamId, { ip, userAgent, deviceId, attempt }) =>
+    createSession: (id, teamId, { ip, userAgent, deviceId, attempt }, previousSession) =>
       query(() =>
         transaction([
+          sql`update team set started_at = now() where id = ${teamId} and started_at is null`,
           sql`
             insert into session (id, team_id, ip, user_agent, device_id, login_attempt)
             values (
@@ -310,6 +324,9 @@ export const makePostgresStore = (client: SqlClient) => {
           sql`
             delete from session
             where login_attempt = ${attempt ?? null} and team_id = ${teamId} and id <> ${id}`,
+          sql`
+            update team set lock_session = null, lock_seen_at = null
+            where lock_session = ${previousSession ?? null}`,
         ]),
       ),
     touchSession: (id, createdAfter, lockLeaseMs) =>
@@ -396,13 +413,6 @@ export const makePostgresStore = (client: SqlClient) => {
               lock_released_at = now()
             where lock_session = ${sessionId}`)),
       ),
-    dropLock: (sessionId) =>
-      query(
-        async () =>
-          void (await run(sql`
-            update team set lock_session = null, lock_seen_at = null
-            where lock_session = ${sessionId}`)),
-      ),
     activeDevices: (since) =>
       query(async () => {
         const rows = await run(sql`
@@ -457,7 +467,8 @@ export const makePostgresStore = (client: SqlClient) => {
       }),
     setGameClosed: (closed) =>
       query(async () => {
-        // One statement: the setting and its pause change together or not at all.
+        // One statement: the setting and its pause change together or not at all. Two closings at
+        // once both find no running pause; the index on the running pause lets one of them in.
         const [row] = await run(sql`
           with settings as (
             insert into game (id, closed, closed_changed_at) values (1, ${closed}, now())
@@ -469,6 +480,7 @@ export const makePostgresStore = (client: SqlClient) => {
             insert into game_pause (started_at)
             select now() where ${closed}::boolean
               and not exists (select from game_pause where ended_at is null)
+            on conflict do nothing
           ),
           resumed as (
             update game_pause set ended_at = now() where not ${closed}::boolean and ended_at is null
@@ -488,13 +500,22 @@ export const makePostgresStore = (client: SqlClient) => {
         const [row] = await run(sql`select failures, last_at from admin_login where key = ${key}`);
         return row === undefined ? undefined : toFailures(row);
       }),
-    recordAdminFailure: (key) =>
-      query(
-        async () =>
-          void (await run(sql`
-            insert into admin_login (key, failures, last_at) values (${key}, 1, now())
-            on conflict (key) do update set failures = admin_login.failures + 1, last_at = now()`)),
-      ),
+    countAdminAttempt: (key, seen) =>
+      query(async () => {
+        // Compared by the count alone: the time comes back rounded to milliseconds.
+        const rows = await run(
+          seen === undefined
+            ? sql`
+                insert into admin_login (key, failures, last_at) values (${key}, 1, now())
+                on conflict (key) do nothing
+                returning key`
+            : sql`
+                update admin_login set failures = failures + 1, last_at = now()
+                where key = ${key} and failures = ${seen.failures}
+                returning key`,
+        );
+        return rows.length > 0;
+      }),
     clearAdminFailures: (key) =>
       query(async () => void (await run(sql`delete from admin_login where key = ${key}`))),
 

@@ -2,7 +2,7 @@ import {
   draftNodeId,
   FALLBACK_ID,
   MERMAID_START,
-  MERMAID_WORDS,
+  isMermaidWord,
   NEXT_LABEL,
   type Draft,
   type DraftChoice,
@@ -336,11 +336,11 @@ const fieldsOf = (label: string | undefined): Pick<DraftNode, 'summary' | 'note'
   };
 };
 
-/** A node's id as the draft had it: a word Mermaid keeps for itself without the `_` `toMermaid` added. */
-const unescapeId = (id: string) => {
-  const word = id.endsWith('_') ? id.slice(0, -1) : id;
-  return MERMAID_WORDS.has(word.toLowerCase()) ? word : id;
-};
+/**
+ * A node's id as the draft had it: a word Mermaid keeps for itself, with or without `_` after it,
+ * without the one `_` `toMermaid` added.
+ */
+const unescapeId = (id: string) => (id.endsWith('_') && isMermaidWord(id) ? id.slice(0, -1) : id);
 
 /** An id in the draft's own form: lowercase letters without diacritics, digits and `_`. */
 const DRAFT_ID = /^[a-z0-9_]+$/;

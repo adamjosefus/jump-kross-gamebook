@@ -394,6 +394,9 @@ describe('validateStory', () => {
             { svg, content: 'A' },
             { svg: `\n  ${svg}\n`, content: 'B' },
             { svg: '<svg>', content: 'C' },
+            { svg: `${svg}<p>text</p>${svg}`, content: 'D' },
+            { svg: '<svg></svg><svg/>', content: 'E' },
+            { svg: '<svg><g></svg></g></svg>', content: 'F' },
           ],
           choices: [{ label: 'Konec', goto: 'B' }],
         },
@@ -403,6 +406,9 @@ describe('validateStory', () => {
     expect(validateStory(story)).toEqual([
       'Úvod má neplatné svg v segmentu č. 1.',
       'Uzel A má neplatné svg v segmentu č. 3.',
+      'Uzel A má neplatné svg v segmentu č. 4.',
+      'Uzel A má neplatné svg v segmentu č. 5.',
+      'Uzel A má neplatné svg v segmentu č. 6.',
     ]);
   });
 
@@ -867,5 +873,189 @@ describe('validateStory', () => {
         'Kapitola „Vlastní stopky“ má neplatné stopky „na_cestu“: smí mít jen písmena bez diakritiky a číslice a začínat písmenem.',
       ]),
     );
+  });
+
+  it('reports a timer named after another chapter, an empty timer name and an unused one', () => {
+    const story = define({
+      teams: { 1: 'Tým' },
+      codes: {},
+      // „Pekárna“ measures into „butcher“, which has no timer of its own, so the two are summed
+      // up together without „Řeznictví“ saying so.
+      chapters: {
+        bakery: { name: 'Pekárna', timer: 'butcher' },
+        butcher: 'Řeznictví',
+        way: { name: 'Cesta', timer: 'road' },
+      },
+      timers: { butcher: ' ', road: 'Cesta domů', raod: 'Překlep' },
+      introNode: 'INTRO',
+      outroNode: 'OUTRO',
+      nodes: {
+        INTRO: { segments: ['Úvod'] },
+        A: {
+          chapter: 'bakery',
+          initialState: { n: 0 },
+          segments: ['A'],
+          choices: [{ goto: 'B' }],
+        },
+        B: { chapter: 'butcher', segments: ['B'], choices: [{ goto: 'C' }] },
+        C: { chapter: 'way', segments: ['C'], choices: [{ goto: 'OUTRO' }] },
+        OUTRO: { segments: ['Konec'] },
+      },
+    });
+    expect(validateStory(story)).toEqual([
+      'Kapitola „Pekárna“ má stopky „butcher“, což je id kapitoly „Řeznictví“; sdíleným stopkám dejte vlastní klíč a uveďte ho u všech kapitol, které je sdílejí.',
+      'Stopky „butcher“ mají prázdný název.',
+      'Stopky „raod“ z timers nepoužívá žádná kapitola.',
+    ]);
+  });
+
+  it('reports login texts and intro segments that throw instead of throwing', () => {
+    const story = define({
+      teams: { 1: 'Tým' },
+      codes: {},
+      introNode: 'INTRO',
+      outroNode: 'OUTRO',
+      nodes: {
+        INTRO: {
+          segments: ['Úvod'],
+          loginMessages: {
+            loggedIn: () => {
+              throw new Error('bez jména');
+            },
+          },
+        },
+        A: { initialState: { n: 0 }, segments: ['A'], choices: [{ goto: 'OUTRO' }] },
+        OUTRO: { segments: ['Konec'] },
+      },
+    });
+    expect(validateStory(story)).toEqual(['Texty přihlášení v úvodu spadly: bez jména']);
+    // A story built by hand can give the intro a function for its segments, and it can throw.
+    const throwing: Story = {
+      ...story,
+      nodes: {
+        ...story.nodes,
+        INTRO: {
+          segments: () => {
+            throw new Error('bez stavu');
+          },
+        },
+      },
+    };
+    expect(validateStory(throwing)).toEqual(
+      expect.arrayContaining(['Obsah úvodu spadl: bez stavu']),
+    );
+  });
+
+  it('names a problem once when teams have it in different numbers of states', () => {
+    const story = define({
+      teams: { 1: 'Vlci', 2: 'Lišky' },
+      codes: {},
+      introNode: 'INTRO',
+      outroNode: 'OUTRO',
+      nodes: {
+        INTRO: { segments: ['Úvod'] },
+        START: {
+          initialState: { n: 0 },
+          segments: ['Start'],
+          choices: (_state, team) => [
+            { label: 'Jedna', goto: 'D', nextState: () => ({ n: 1 }) },
+            team.id === 1
+              ? { label: 'Dvě', goto: 'D', nextState: () => ({ n: 2 }) }
+              : { label: 'Konec', goto: 'OUTRO' },
+          ],
+        },
+        // Gives no choice: the wolves get here in two states, the foxes in one.
+        D: { segments: ['D'], choices: () => unchecked('[]') },
+        OUTRO: { segments: ['Konec'] },
+      },
+    });
+    expect(validateStory(story)).toEqual([
+      'Volby uzlu D jsou ve stavu {"n":1} prázdné: choices musí dát aspoň jednu možnost. (a v dalších 1 stavech)',
+      'Konec OUTRO je ze startu nedosažitelný: tým nemůže hru dohrát. (týká se: Vlci)',
+    ]);
+  });
+
+  it('reads the state of a problem whatever its values contain', () => {
+    const story = define({
+      teams: { 1: 'Tým' },
+      codes: {},
+      introNode: 'INTRO',
+      outroNode: 'OUTRO',
+      nodes: {
+        INTRO: { segments: ['Úvod'] },
+        START: {
+          initialState: { n: 0, bag: '}' },
+          segments: ['Start'],
+          choices: [
+            { label: 'Rovnou', goto: 'C' },
+            { label: 'Oklikou', goto: 'C', nextState: () => ({ bag: '} ve stavu {' }) },
+          ],
+        },
+        C: { segments: [], choices: [{ label: 'Konec', goto: 'OUTRO' }] },
+        OUTRO: { segments: ['Konec'] },
+      },
+    });
+    expect(validateStory(story)).toEqual([
+      'Uzel C nemá ve stavu {"n":0,"bag":"}"} žádný obsah. (a v dalších 1 stavech)',
+    ]);
+  });
+
+  it('reports no unreachable node and no unused code when the exploration is cut short', () => {
+    const story = define({
+      teams: { 1: 'Tým' },
+      codes: { 1: 'Pozdě' },
+      introNode: 'INTRO',
+      outroNode: 'OUTRO',
+      nodes: {
+        INTRO: { segments: ['Úvod'] },
+        START: {
+          initialState: { n: 0 },
+          segments: ['Start'],
+          choices: (state) => {
+            if (state.n >= 60) {
+              return [{ label: 'Dál', goto: 'LATE' }];
+            }
+
+            return [{ label: 'Znovu', goto: 'START', nextState: () => ({ n: state.n + 1 }) }];
+          },
+        },
+        LATE: { segments: ['Pozdě'], scans: [{ code: 1, goto: 'OUTRO' }] },
+        OUTRO: { segments: ['Konec'] },
+      },
+    });
+    expect(validateStory(story, { maxStates: 50 })).toEqual([
+      'Příběh má pro jeden tým víc než 50 kombinací uzlu a stavu, kontrola prošla jen část.',
+    ]);
+    expect(validateStory(story)).toEqual([]);
+  });
+
+  it('reports a node only one team could reach with another team’s choices as unreachable', () => {
+    const story = define({
+      teams: { 1: 'Vlci', 2: 'Lišky' },
+      codes: {},
+      introNode: 'INTRO',
+      outroNode: 'OUTRO',
+      nodes: {
+        INTRO: { segments: ['Úvod'] },
+        S: {
+          initialState: { n: 0 },
+          segments: ['S'],
+          choices: (_state, team) =>
+            team.id === 1
+              ? [{ label: 'Do X', goto: 'X', nextState: () => ({ n: 1 }) }]
+              : [{ label: 'Konec', goto: 'OUTRO' }],
+        },
+        X: {
+          segments: ['X'],
+          choices: (state, team) =>
+            team.id === 2 && state.n === 1
+              ? [{ label: 'Do Y', goto: 'Y' }]
+              : [{ label: 'Konec', goto: 'OUTRO' }],
+        },
+        Y: { segments: ['Y'], choices: [{ label: 'Konec', goto: 'OUTRO' }] },
+        OUTRO: { segments: ['Konec'] },
+      },
+    });
+    expect(validateStory(story)).toEqual(['Uzel Y je nedosažitelný ze startu.']);
   });
 });
