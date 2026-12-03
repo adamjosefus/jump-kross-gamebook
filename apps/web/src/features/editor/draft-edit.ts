@@ -360,6 +360,10 @@ const parseSize = (value: unknown): DraftSize | undefined | null => {
   };
 };
 
+/** Whether `value` is missing or a date and time `Date` reads; a type guard for the parsers. */
+const isTime = (value: unknown): value is string | undefined =>
+  value === undefined || (typeof value === 'string' && !Number.isNaN(Date.parse(value)));
+
 const parseNode = (value: unknown): DraftNode | undefined => {
   if (!isRecord(value) || typeof value['id'] !== 'string' || typeof value['summary'] !== 'string') {
     return undefined;
@@ -381,11 +385,8 @@ const parseNode = (value: unknown): DraftNode | undefined => {
     return undefined;
   }
 
-  const { updatedAt } = value;
-  if (
-    updatedAt !== undefined &&
-    (typeof updatedAt !== 'string' || Number.isNaN(Date.parse(updatedAt)))
-  ) {
+  const { updatedAt, readAt } = value;
+  if (!isTime(updatedAt) || !isTime(readAt)) {
     return undefined;
   }
 
@@ -397,6 +398,7 @@ const parseNode = (value: unknown): DraftNode | undefined => {
     choices,
     ...(size === undefined ? {} : { size }),
     ...(updatedAt === undefined ? {} : { updatedAt }),
+    ...(readAt === undefined ? {} : { readAt }),
   };
 };
 
@@ -469,7 +471,10 @@ export const draftForFile = (draft: Draft): Draft => ({
 /** The text of the draft's file, as the editor writes it. */
 export const draftFileText = (draft: Draft) => `${JSON.stringify(draftForFile(draft), null, 2)}\n`;
 
-/** What of a node counts as a change of it: all but the size of its card and the time itself. */
+/**
+ * What of a node counts as a change of it: all but the size of its card, the time itself and when
+ * it was read.
+ */
 const contentOf = ({ id, summary, note, segments, choices }: DraftNode) =>
   // In a fixed order: the same content written by other edits in another order is the same.
   JSON.stringify([

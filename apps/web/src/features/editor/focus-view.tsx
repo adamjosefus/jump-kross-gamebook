@@ -2,7 +2,6 @@ import {
   IconArrowsJoin,
   IconArrowsSplit,
   IconClock,
-  IconHash,
   IconNote,
   IconTrash,
 } from '@tabler/icons-react';
@@ -59,8 +58,11 @@ export interface FocusViewProps {
    * while a rename keeps it. The node's id by default, which a rename changes.
    */
   readonly opening?: string | number;
-  /** Over the node's text, beside the side panel: the way along the nodes, the layouts, a cross. */
-  readonly header?: React.ReactNode;
+  /**
+   * Over the node's text, beside the side panel: the way along the nodes, the node's id to write,
+   * given here, the layouts and a cross.
+   */
+  readonly header?: (idEditor: React.ReactNode) => React.ReactNode;
   /**
    * Whether the side panel on the left is shown, with the id, where the story comes from and goes,
    * the note and the remove button; without it only the node's text is, as in the narrow panel
@@ -191,21 +193,6 @@ export const FocusView = ({
     >
       {sidePanel && (
         <aside className='flex min-h-0 flex-col overflow-y-auto border-r bg-muted/30 p-4'>
-          <Section title='Id' icon={IconHash}>
-            <IdEditor
-              // A new node, a new field.
-              key={node.id}
-              id={node.id}
-              color={colorOf(id)}
-              onId={
-                onChange &&
-                ((typed) => {
-                  following.current = undefined;
-                  rename(draft, draftNodeId(typed, others));
-                })
-              }
-            />
-          </Section>
           {/* The tags are grey till the pointer is over the part: where the story comes from is
           only for reference here. */}
           <Section title='Odkud' icon={IconArrowsJoin} className='group/from'>
@@ -302,7 +289,21 @@ export const FocusView = ({
       {/* One piece to write in: the summary on top, the segments' text under it, the choices at
         the bottom; lines across the whole width part them. */}
       <main className='flex min-h-0 min-w-0 flex-col'>
-        {header}
+        {header?.(
+          <IdEditor
+            // A new node, a new field.
+            key={node.id}
+            id={node.id}
+            color={colorOf(id)}
+            onId={
+              onChange &&
+              ((typed) => {
+                following.current = undefined;
+                rename(draft, draftNodeId(typed, others));
+              })
+            }
+          />,
+        )}
         {/* The summary and the choices stay in place; only the text between them scrolls. */}
         <div className='shrink-0 border-b'>
           <div className={cn(NODE_COLUMN, 'relative py-4')}>

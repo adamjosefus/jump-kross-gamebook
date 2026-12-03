@@ -101,6 +101,7 @@ import {
   type CardEdit,
   type DotKey,
 } from './draft-node-card';
+import { readViewport, writeViewport } from './editor-view';
 
 /** How far the pointer may move on a dot, in pixels, and still make a click, not a drag. */
 const CLICK_DISTANCE = 4;
@@ -416,8 +417,8 @@ export interface PlayedWay {
 /** How opaque the cards and edges are that a play did not go through. */
 const UNPLAYED_OPACITY = 0.25;
 
-/** The color of the edges a play went along. */
-const PLAYED_COLOR = 'var(--color-sky-500)';
+/** The color of the edges a play went along: the text's, white on the dark theme. */
+const PLAYED_COLOR = 'var(--foreground)';
 
 /** What the page around can ask of the canvas. */
 export interface DraftCanvasHandle {
@@ -529,12 +530,17 @@ const Canvas = ({
   const pending = React.useRef<string>(undefined);
 
   /**
-   * Whether every layout is fitted in whole: from the start, and again after `fitNext`, till the
-   * author takes the view over, by a click, a drag or the wheel, or a card is brought to the
-   * middle. The cards are measured after the first layout and the graph laid out again, larger,
+   * Where the author left the graph, kept in this browser: it is shown again instead of the
+   * whole graph fitted in, till another draft is opened or imported.
+   */
+  const [kept] = React.useState(readViewport);
+  /**
+   * Whether every layout is fitted in whole: from the start when no view is kept, and again after
+   * `fitNext`, till the author takes the view over, by a click, a drag or the wheel, or a card is
+   * brought to the middle. The cards are measured after the first layout and the graph laid out again, larger,
    * so fitting only the first would leave the graph cut off.
    */
-  const fitting = React.useRef(true);
+  const fitting = React.useRef(kept === undefined);
   const stopFitting = () => {
     fitting.current = false;
   };
@@ -1418,6 +1424,11 @@ const Canvas = ({
             colorMode={resolved}
             // Far enough out for the whole of a wide graph, as many ends side by side, in a small window.
             minZoom={MIN_ZOOM}
+            {...(kept === undefined ? {} : { defaultViewport: kept })}
+            // Each move kept, by the author or the editor, so a reload comes back to it.
+            onMoveEnd={(_event, viewport) => {
+              writeViewport(viewport);
+            }}
             nodesDraggable={false}
             nodesConnectable={onChange !== undefined}
             zoomOnDoubleClick={false}

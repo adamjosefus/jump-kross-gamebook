@@ -7,6 +7,8 @@ import {
   type Spacing,
 } from '@/features/story/graph-view';
 
+import { READING_MODES, type ReadingMode } from './reading';
+
 /** Where this browser keeps the editor's view settings; they are no part of the draft. */
 const SPACING_KEY = 'gamebook:editor:spacing';
 const EDGE_STYLE_KEY = 'gamebook:editor:edges';
@@ -57,4 +59,77 @@ export const readFocusWidth = (): number | undefined => {
 /** Keeps the panel's width; none brings back the width it has at first. */
 export const writeFocusWidth = (width: number | undefined) => {
   write(FOCUS_WIDTH_KEY, width === undefined ? '' : String(Math.round(width)));
+};
+
+const READING_WIDTH_KEY = 'gamebook:editor:reading-width';
+
+/** The width of the reading's panel the author dragged it to, in pixels; none at first. */
+export const readReadingWidth = (): number | undefined => {
+  const kept = Number(read(READING_WIDTH_KEY));
+  return Number.isFinite(kept) && kept > 0 ? kept : undefined;
+};
+
+/** Keeps the reading panel's width; none brings back the width it has at first. */
+export const writeReadingWidth = (width: number | undefined) => {
+  write(READING_WIDTH_KEY, width === undefined ? '' : String(Math.round(width)));
+};
+
+const READING_MODE_KEY = 'gamebook:editor:reading-mode';
+
+/** What the reading shows of the nodes, kept in this browser; their content when none is kept. */
+export const readReadingMode = (): ReadingMode => {
+  const kept = read(READING_MODE_KEY);
+  return (
+    READING_MODES.find((mode) => {
+      return mode === kept;
+    }) ?? 'content'
+  );
+};
+
+export const writeReadingMode = (mode: ReadingMode) => {
+  write(READING_MODE_KEY, mode);
+};
+
+/** Where the graph was looked at and how close: kept till another draft is opened or imported. */
+export type GraphViewport = {
+  readonly x: number;
+  readonly y: number;
+  readonly zoom: number;
+};
+
+const VIEWPORT_KEY = 'gamebook:editor:viewport';
+
+export const readViewport = (): GraphViewport | undefined => {
+  const kept = read(VIEWPORT_KEY);
+  if (kept === null || kept === '') {
+    return undefined;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(kept);
+    if (typeof parsed !== 'object' || parsed === null) {
+      return undefined;
+    }
+
+    const { x, y, zoom } = parsed as Partial<Record<'x' | 'y' | 'zoom', unknown>>;
+    return typeof x === 'number' &&
+      typeof y === 'number' &&
+      typeof zoom === 'number' &&
+      Number.isFinite(x) &&
+      Number.isFinite(y) &&
+      zoom > 0
+      ? { x, y, zoom }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const writeViewport = (viewport: GraphViewport) => {
+  write(VIEWPORT_KEY, JSON.stringify({ x: viewport.x, y: viewport.y, zoom: viewport.zoom }));
+};
+
+/** Forgets the view, so the next draft shown is fitted in whole. */
+export const forgetViewport = () => {
+  write(VIEWPORT_KEY, '');
 };

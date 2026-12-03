@@ -1,6 +1,4 @@
-import type { PlayerView } from '@gamebook/api';
-
-import { NEXT_LABEL, type Draft, type DraftNode } from './draft';
+import type { Draft, DraftNode } from './draft';
 
 /**
  * A play through the draft, as the players would go: where it started and the choices taken, by
@@ -85,6 +83,39 @@ export const backTo = (play: Play, walk: PlayWalk, step: number): Play => ({
 });
 
 /**
+ * Whether `play` goes along `other`: from the same start, by the first of `other`'s choices, so
+ * that it stands on `other`'s way or where `other` stands.
+ */
+export const isAlong = (play: Play, other: Play): boolean =>
+  play.start === other.start &&
+  play.choices.length <= other.choices.length &&
+  play.choices.every((index, step) => other.choices[step] === index);
+
+/**
+ * Where the reading was, kept when it moves from `previous` to `next`, so it can go back there:
+ * `left`, the place kept so far, or else `previous`. A move along the place keeps it, and reaching
+ * it lets it go. A step on by a choice of the reader's own, off the place's way, lets it go too;
+ * a jump (`how` is `'jump'`, a node picked on the graph or found) keeps it wherever it leads.
+ */
+export const placeKept = (
+  previous: Play,
+  next: Play,
+  left: Play | undefined,
+  how: 'read' | 'jump',
+): Play | undefined => {
+  const place = left ?? previous;
+  if (isAlong(next, place)) {
+    return next.choices.length < place.choices.length ? place : undefined;
+  }
+
+  if (how === 'read' && isAlong(previous, next) && isAlong(previous, place)) {
+    return undefined;
+  }
+
+  return place;
+};
+
+/**
  * The indexes of the choices along the shortest way from `from` to `to` in `draft`: empty when
  * they are the same node, undefined when `to` cannot be reached from `from`.
  */
@@ -154,32 +185,3 @@ export const walkCharacters = (walk: PlayWalk): number =>
     (sum, node) => sum + node.segments.reduce((inNode, segment) => inNode + segment.text.length, 0),
     0,
   );
-
-type PlayerNode = NonNullable<PlayerView['node']>;
-
-/**
- * A node of the draft as the player shows it: its segments, or its summary while none has a text
- * yet, and its choices in their order. A
- * choice without a text is „Další“ among others, and the plain arrow when it is the only one, as
- * in the game. A node without choices is an end.
- */
-export const playerNode = (node: DraftNode): PlayerNode => ({
-  id: node.id,
-  type: node.choices.length === 0 ? 'end' : 'passage',
-  segments: node.segments.every((segment) => segment.text.trim() === '')
-    ? // A node not written yet is read by its summary, so the play can go through it already.
-      [{ theme: node.segments[0]?.theme ?? 'default', content: node.summary }]
-    : node.segments.map((segment) => ({
-        theme: segment.theme ?? 'default',
-        content: segment.text,
-      })),
-  choices: node.choices.map((choice, index) => {
-    const label = choice.label.trim();
-    return {
-      index,
-      label: label === '' && node.choices.length > 1 ? NEXT_LABEL : label,
-    };
-  }),
-  scan: false,
-  timeStops: false,
-});

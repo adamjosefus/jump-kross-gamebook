@@ -107,7 +107,7 @@ export const IdEditor = ({
   const [typed, setTyped] = React.useState<string>();
   if (typed === undefined || onId === undefined) {
     return (
-      <div className='flex items-center gap-1'>
+      <div className='flex min-w-0 items-center gap-1'>
         <IdTag id={id} color={color} />
         {onId !== undefined && (
           <Button

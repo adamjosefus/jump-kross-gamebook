@@ -4,7 +4,8 @@ import type { Draft, DraftNode } from '@/features/editor/draft';
 import {
   backTo,
   choose,
-  playerNode,
+  isAlong,
+  placeKept,
   playTo,
   startPlay,
   walkCharacters,
@@ -63,21 +64,6 @@ describe('a play through the draft', () => {
     const back = backTo(play, walkPlay(draft, play), 1);
     expect(walkPlay(draft, back).nodes.map((step) => step.id)).toEqual(['a', 'b']);
   });
-
-  it('shows an empty label as „Další“ among others, and alone as the arrow', () => {
-    const many = playerNode({
-      ...node('a'),
-      choices: [
-        { label: '', to: 'b' },
-        { label: 'Jinam', to: 'c' },
-      ],
-    });
-    expect(many.choices.map((choice) => choice.label)).toEqual(['Další', 'Jinam']);
-    expect(playerNode({ ...node('a'), choices: [{ label: ' ', to: 'b' }] }).choices[0]?.label).toBe(
-      '',
-    );
-    expect(playerNode(node('c')).type).toBe('end');
-  });
 });
 
 describe('a node picked on the graph during a play', () => {
@@ -108,13 +94,33 @@ describe('a node picked on the graph during a play', () => {
   });
 });
 
-describe('a node not written yet', () => {
-  it('is read by its summary', () => {
-    const empty = playerNode({
-      ...node('a'),
-      summary: 'Pekárna',
-      segments: [{ theme: 'red', text: ' ' }, { text: '' }],
-    });
-    expect(empty.segments).toEqual([{ theme: 'red', content: 'Pekárna' }]);
+describe('placeKept', () => {
+  const at = (...choices: readonly number[]) => ({ start: 'a', startIndex: 0, choices });
+
+  it('keeps the place the reading went back from, and lets it go once reached again', () => {
+    const far = at(0, 1, 0);
+    const back = placeKept(far, at(0), undefined, 'read');
+    expect(back).toEqual(far);
+    expect(placeKept(at(0), at(0, 1), back, 'read')).toEqual(far);
+    expect(placeKept(at(0, 1), far, far, 'read')).toBeUndefined();
+  });
+
+  it('lets the place go when the reader takes another choice', () => {
+    const far = at(0, 1, 0);
+    expect(placeKept(at(0), at(0, 2), far, 'read')).toBeUndefined();
+  });
+
+  it('keeps the place over a jump off its way and the steps after it', () => {
+    const far = at(0, 1);
+    const jumped = at(2);
+    expect(placeKept(far, jumped, undefined, 'jump')).toEqual(far);
+    expect(placeKept(jumped, at(2, 0), far, 'read')).toEqual(far);
+    expect(placeKept(far, at(0, 1, 3), undefined, 'jump')).toEqual(far);
+  });
+
+  it('tells a play along another from one off it', () => {
+    expect(isAlong(at(0), at(0, 1))).toBe(true);
+    expect(isAlong(at(1), at(0, 1))).toBe(false);
+    expect(isAlong(at(0, 1, 2), at(0, 1))).toBe(false);
   });
 });

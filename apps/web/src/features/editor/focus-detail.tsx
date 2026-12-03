@@ -42,6 +42,11 @@ export interface FocusDetailProps {
    */
   readonly sideRight?: string;
   /**
+   * The reading's panel joined on the right of the panel beside the graph, which a drag of its
+   * edge widens or narrows once the detail cannot.
+   */
+  readonly beside?: BesidePanel | undefined;
+  /**
    * Whether the node opened takes the focus into its text; not one selected on the graph, which
    * opens in the panel beside it, so the graph's keys go on working. Takes it by default.
    */
@@ -74,38 +79,69 @@ const SIDE_MAX_SHARE = 0.8;
 /** How much of that room the panel takes at most before it was dragged wider. */
 const SIDE_FIRST_MAX_SHARE = 0.6;
 
+/**
+ * How much of the graph's width the detail and the reading's panel joined to it take at most
+ * together, when a drag of the detail's edge widens both.
+ */
+const JOINED_MAX_SHARE = 0.9;
+
+/** A panel joined to the right of the one dragged, which takes up what that one cannot. */
+export interface BesidePanel {
+  /** Its width now, in pixels. */
+  readonly width: number;
+  /** Its width as the drag sets it; `done` once the drag ends, to keep it. */
+  readonly onWidth: (width: number, done: boolean) => void;
+}
+
 /** How far one press of an arrow key moves the panel's edge, in pixels. */
 const SIDE_KEY_STEP_PX = 32;
 
 /**
- * The left edge of the panel beside the graph, to drag it wider or narrower; arrow keys move it
- * too, and a double click brings back the width it has at first. The width is kept in this
- * browser.
+ * The left edge of a panel floating beside the graph, to drag it wider or narrower; arrow keys
+ * move it too, and a double click brings back the width it has at first. The detail and the
+ * reading's panel use it, and keep the width in this browser.
  */
-const SideResizeHandle = ({
+export const SideResizeHandle = ({
   panel,
   onWidth,
+  beside,
 }: {
   readonly panel: React.RefObject<HTMLElement | null>;
   /** None for the width at first; `done` once the drag ends, to keep it. */
   readonly onWidth: (width: number | undefined, done: boolean) => void;
+  /**
+   * The panel joined on the right: once this one is as wide or as narrow as it may be, a drag
+   * goes on widening or narrowing that one.
+   */
+  readonly beside?: BesidePanel | undefined;
 }) => {
-  /** Where the drag started: the pointer and the panel's width then. */
-  const start = React.useRef<{ readonly x: number; readonly width: number }>(undefined);
+  /**
+   * Where the drag started: the pointer, the panel's width then and the room it had, and the
+   * width of the panel beside.
+   */
+  const start = React.useRef<{
+    readonly x: number;
+    readonly width: number;
+    readonly room: number;
+    readonly beside: number | undefined;
+  }>(undefined);
+  /** The width the drag gave the panel beside, kept when it ends. */
+  const besideWidth = React.useRef<number>(undefined);
   /** Whether the pointer moved the edge since; a click alone keeps no width. */
   const moved = React.useRef(false);
 
-  /** The width within what the panel may take of the room around it. */
-  const clamp = (width: number) => {
+  /** The room from the left of the graph to the panel's right edge, which stays in place. */
+  const roomNow = () => {
     const own = panel.current?.getBoundingClientRect();
     const around = panel.current?.parentElement?.getBoundingClientRect();
-    // The room from the left of the graph to the panel's right edge, which stays in place.
-    const room =
-      own === undefined || around === undefined
-        ? Number.POSITIVE_INFINITY
-        : own.right - around.left;
-    return Math.round(Math.max(SIDE_MIN_PX, Math.min(width, room * SIDE_MAX_SHARE)));
+    return own === undefined || around === undefined
+      ? Number.POSITIVE_INFINITY
+      : own.right - around.left;
   };
+
+  /** The width within what the panel may take of the room around it. */
+  const clamp = (width: number, room = roomNow()) =>
+    Math.round(Math.max(SIDE_MIN_PX, Math.min(width, room * SIDE_MAX_SHARE)));
 
   const current = () => panel.current?.offsetWidth ?? SIDE_MIN_PX;
   return (
@@ -127,7 +163,13 @@ const SideResizeHandle = ({
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         event.currentTarget.dataset['dragging'] = '';
-        start.current = { x: event.clientX, width: current() };
+        start.current = {
+          x: event.clientX,
+          width: current(),
+          room: roomNow(),
+          beside: beside?.width,
+        };
+        besideWidth.current = undefined;
         moved.current = false;
       }}
       onPointerMove={(event) => {
@@ -141,7 +183,22 @@ const SideResizeHandle = ({
 
         moved.current = true;
         // The edge is on the left: the pointer going left widens the panel.
-        onWidth(clamp(start.current.width + start.current.x - event.clientX), false);
+        const wanted = start.current.width + start.current.x - event.clientX;
+        // Within the room it had as the drag started, as the panel beside may take some since.
+        const own = clamp(wanted, start.current.room);
+        onWidth(own, false);
+        if (beside !== undefined && start.current.beside !== undefined) {
+          // What this panel cannot take or give up, the one beside does, within its own bounds
+          // and the share of the graph both may take.
+          const around = panel.current?.parentElement?.getBoundingClientRect().width;
+          const most =
+            around === undefined ? Number.POSITIVE_INFINITY : around * JOINED_MAX_SHARE - own;
+          const next = Math.round(
+            Math.max(SIDE_MIN_PX, Math.min(start.current.beside + wanted - own, most)),
+          );
+          besideWidth.current = next;
+          beside.onWidth(next, false);
+        }
       }}
       onLostPointerCapture={(event) => {
         delete event.currentTarget.dataset['dragging'];
@@ -149,6 +206,9 @@ const SideResizeHandle = ({
         // width the panel has at first.
         if (start.current !== undefined && moved.current) {
           onWidth(current(), true);
+          if (besideWidth.current !== undefined && besideWidth.current !== start.current.beside) {
+            beside?.onWidth(besideWidth.current, true);
+          }
         }
 
         start.current = undefined;
@@ -189,8 +249,11 @@ const DetailHeader = ({
   onTrail,
   layout,
   onLayout,
+  idEditor,
 }: {
   readonly id: string;
+  /** The node's id as its tag, with a pencil to write it over, in place of a title. */
+  readonly idEditor: React.ReactNode;
   /** The heading's element: the dialog's title, which names it to a screen reader. */
   readonly title: React.ElementType<{
     readonly className?: string;
@@ -230,9 +293,9 @@ const DetailHeader = ({
       >
         <IconArrowRight />
       </Button>
-      <Title className='ml-2 min-w-0 truncate text-sm font-normal text-muted-foreground'>
-        Uzel <code className='text-foreground'>{id}</code>
-      </Title>
+      {/* Named for a screen reader; the id shows as its tag, to write over by its pencil. */}
+      <Title className='sr-only'>Uzel {id}</Title>
+      <div className='ml-2 min-w-0 flex-1'>{idEditor}</div>
       <div
         role='group'
         aria-label='Zobrazení detailu'
@@ -287,6 +350,7 @@ export const FocusDetail = ({
   onSideWidth,
   className,
   sideRight = '0px',
+  beside,
   takeFocus = true,
 }: FocusDetailProps) => {
   const id = trail?.ids[trail.at];
@@ -371,20 +435,22 @@ export const FocusDetail = ({
   }, [floating]);
 
   /** The header over the node's text, its title the element given. */
-  const header = (title: React.ComponentProps<typeof DetailHeader>['title']) => (
-    <DetailHeader
-      id={node?.id ?? shown?.id ?? ''}
-      title={title}
-      draft={draft}
-      trail={trail}
-      onTrail={onTrail}
-      layout={layout}
-      onLayout={onLayout}
-    />
-  );
+  const header =
+    (title: React.ComponentProps<typeof DetailHeader>['title']) => (idEditor: React.ReactNode) => (
+      <DetailHeader
+        idEditor={idEditor}
+        id={node?.id ?? shown?.id ?? ''}
+        title={title}
+        draft={draft}
+        trail={trail}
+        onTrail={onTrail}
+        layout={layout}
+        onLayout={onLayout}
+      />
+    );
 
   /** The open node to write, with the header given over its text. */
-  const view = (over: React.ReactNode, sidePanel = true) =>
+  const view = (over: (idEditor: React.ReactNode) => React.ReactNode, sidePanel = true) =>
     node !== undefined &&
     trail !== undefined && (
       <FocusView
@@ -431,9 +497,14 @@ export const FocusDetail = ({
           // Of the room left of the panel's right edge: the graph keeps the larger part at first,
           // and some of it however wide the panel was dragged, as the window may have narrowed
           // since, or the play's panel opened beside it.
-          maxWidth: `calc((100% - ${sideRight}) * ${
-            sideWidth === undefined ? SIDE_FIRST_MAX_SHARE : SIDE_MAX_SHARE
-          })`,
+          // Joined to the reading's panel and dragged, it keeps its width as that one widens,
+          // only within the graph; a drag keeps both within their share.
+          maxWidth:
+            beside !== undefined && sideWidth !== undefined
+              ? `calc(100% - ${sideRight} - 1rem)`
+              : `calc((100% - ${sideRight}) * ${
+                  sideWidth === undefined ? SIDE_FIRST_MAX_SHARE : SIDE_MAX_SHARE
+                })`,
         }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
@@ -451,6 +522,7 @@ export const FocusDetail = ({
       >
         <SideResizeHandle
           panel={side}
+          beside={beside}
           onWidth={(width, done) => {
             setSideWidth(width);
             if (done) {

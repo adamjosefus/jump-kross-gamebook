@@ -3,8 +3,8 @@ import {
   IconArrowsDiagonalMinimize2,
   IconArrowBackUp,
   IconArrowForwardUp,
+  IconBook,
   IconBraces,
-  IconDeviceGamepad2,
   IconDownload,
   IconFileText,
   IconSchema,
@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Kbd } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { saveBlob } from '@/features/admin/download';
 import { Hint } from '@/features/admin/tool-hint';
@@ -42,6 +43,7 @@ import {
   type Spacing,
 } from '@/features/story/graph-view';
 import { czechPlural } from '@/lib/czech-plural';
+import { cn } from '@/lib/utils';
 
 import {
   draftProblems,
@@ -67,25 +69,40 @@ import {
 import {
   readEdgeStyle,
   readFocusLayout,
+  readReadingMode,
+  readReadingWidth,
   readSpacing,
   writeEdgeStyle,
   writeFocusLayout,
+  writeReadingMode,
+  writeReadingWidth,
   writeSpacing,
   type FocusLayout,
+  forgetViewport,
 } from './editor-view';
 import { FocusDetail } from './focus-detail';
 import { goTo, startTrail, type FocusTrail } from './focus-trail';
 import { ImportDialog, ImportMenu, type ImportSource } from './import-dialog';
 import { NodeSearchDialog } from './node-search-dialog';
-import { playTo, startPlay, walkEdges, walkPlay, type Play } from './playtest';
-import { PlaytestPanel, PlayWayBar } from './playtest-panel';
+import {
+  backTo,
+  choose,
+  placeKept,
+  playTo,
+  startPlay,
+  walkEdges,
+  walkPlay,
+  type Play,
+} from './playtest';
+import { clearRead, toggleRead, type ReadingMode } from './reading';
+import { ReadingPanel } from './reading-panel';
 
 /** Whether a key press belongs to a text being written, which has its own undo. */
 const inText = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input, textarea, [contenteditable]') !== null;
 
-/** How much of the canvas the floating panel of a play covers on the right, in rem. */
-const PANEL_INSET_REM = 25;
+/** How wide the reading's panel is at first, in rem, as its class `w-[28rem]` says. */
+const READING_WIDTH_REM = 28;
 
 /** The size of a rem, in pixels. */
 const remPx = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -232,6 +249,8 @@ const Editor = ({
   const [focusLayout, setFocusLayout] = React.useState<FocusLayout>(readFocusLayout);
   /** How wide the detail floating over the graph is, in pixels; none while it is not there. */
   const [sideWidth, setSideWidth] = React.useState<number>();
+  /** How wide the reading's panel was dragged, in pixels; none for its width at first. */
+  const [readingWidth, setReadingWidth] = React.useState<number | undefined>(readReadingWidth);
   /** The node open in the detail. */
   const focused = trail?.ids[trail.at];
   /**
@@ -260,6 +279,21 @@ const Editor = ({
   const [searching, setSearching] = React.useState(false);
   /** A play through the draft in the panel beside the canvas; closed without one. */
   const [play, setPlay] = React.useState<Play>();
+  /**
+   * Where the reading was before it went back or was moved to a node picked, to go back to: its
+   * way on shows faded in the panel. Undefined while there is no such place.
+   */
+  const [left, setLeft] = React.useState<Play>();
+  /** The reading moved to `next`, the place it left kept as `placeKept` says; closed without it. */
+  const movePlay = (next: Play | undefined, how: 'read' | 'jump') => {
+    setLeft(
+      play === undefined || next === undefined ? undefined : placeKept(play, next, left, how),
+    );
+    setPlay(next);
+  };
+
+  /** What the reading shows of the nodes; kept in this browser, it is no part of the draft. */
+  const [readingMode, setReadingMode] = React.useState<ReadingMode>(readReadingMode);
   const draft = history.present;
   const walk = React.useMemo(
     () => (play === undefined ? undefined : walkPlay(draft, play)),
@@ -275,16 +309,26 @@ const Editor = ({
   /** The node the play stands on, which the canvas brings to the middle at every step. */
   const playing = walk?.nodes.at(-1)?.id;
   /**
+   * Whether the detail beside the graph and the play's panel are both open, joined into one panel
+   * with a line between them.
+   */
+  const joined = play !== undefined && sideWidth !== undefined;
+  /**
+   * How far the reading panel's left edge is from its right one, in pixels, where the detail joins
+   * it; 1 rem from the window's edge is added where it is used.
+   */
+  const readingRight = readingWidth ?? READING_WIDTH_REM * remPx();
+  /**
    * How much of the canvas on the right the floating panels cover, in pixels: the play's, and the
-   * detail left of it, each with a gap of 1 rem.
+   * detail joined left of it, with a gap of 1 rem from the window's edge and from the graph.
    */
   const rightInset = (() => {
-    const playInset = play === undefined ? 0 : PANEL_INSET_REM * remPx();
+    const playInset = play === undefined ? 0 : readingRight + 2 * remPx();
     return sideWidth === undefined
       ? playInset
-      : (play === undefined ? remPx() : playInset) + sideWidth + remPx();
+      : (play === undefined ? remPx() : playInset - remPx()) + sideWidth + remPx();
   })();
-  /** The node the story starts at, where „Hrát“ starts. */
+  /** The node the story starts at, where „Číst“ starts. */
   const start = startsOf(draft)[0]?.id;
   // What another program wrote into the file is one step of the history, with its own times.
   const load = React.useCallback((loaded: Draft) => {
@@ -384,7 +428,8 @@ const Editor = ({
     }
   }, [focusLayout, sideShown, focused]);
 
-  // P plays from the node selected, or from the start; Esc ends the play. Not while writing, nor
+  // P reads from the node selected, or from the start; during a reading 1–9 take a choice,
+  // Backspace steps back, R marks the node reached read and Esc ends it. Not while writing, nor
   // over the detail in a dialog or the import, which have their own keys; the panel beside the
   // graph leaves the graph's keys working.
   React.useEffect(() => {
@@ -401,9 +446,43 @@ const Editor = ({
         return;
       }
 
-      if (event.key === 'Escape' && play !== undefined) {
-        setPlay(undefined);
-        return;
+      if (play !== undefined && walk !== undefined) {
+        const reached = walk.nodes.at(-1);
+        const number = Number(event.key);
+        // As `movePlay` does; it is made anew at each render, so not called from here.
+        const move = (next: Play) => {
+          setLeft(placeKept(play, next, left, 'read'));
+          setPlay(next);
+        };
+
+        if (event.key === 'Escape') {
+          setPlay(undefined);
+          setLeft(undefined);
+          return;
+        }
+
+        if (Number.isInteger(number) && number >= 1 && reached?.choices[number - 1] !== undefined) {
+          event.preventDefault();
+          move(choose(play, walk, number - 1));
+          return;
+        }
+
+        if (event.key === 'Backspace' && walk.nodes.length > 1) {
+          event.preventDefault();
+          move(backTo(play, walk, walk.nodes.length - 2));
+          return;
+        }
+
+        if (event.key.toLowerCase() === 'r' && reached !== undefined) {
+          event.preventDefault();
+          // Being read is no change of the node's content: no time of change to stamp.
+          dispatch({
+            type: 'change',
+            draft: toggleRead(draft, reached.id, new Date().toISOString()),
+            at: Date.now(),
+          });
+          return;
+        }
       }
 
       if (event.key.toLowerCase() === 'p') {
@@ -411,6 +490,7 @@ const Editor = ({
         const next = from === undefined ? undefined : startPlay(draft, from);
         if (next !== undefined) {
           event.preventDefault();
+          setLeft(play === undefined ? undefined : placeKept(play, next, left, 'jump'));
           setPlay(next);
         }
       }
@@ -420,7 +500,7 @@ const Editor = ({
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [draft, start, play, trail, focusLayout, importing]);
+  }, [draft, start, play, left, walk, trail, focusLayout, importing]);
 
   // ⌘K opens the search through the nodes, while writing too; not over the detail in a dialog or
   // the import, which cover the graph the search shows a node on.
@@ -452,7 +532,7 @@ const Editor = ({
   /** A node picked on the graph or found by the search, during a play, moves the play there. */
   const playThere = (id: string) => {
     if (play !== undefined && walk !== undefined && id !== playing) {
-      setPlay(playTo(draft, play, walk, id) ?? play);
+      movePlay(playTo(draft, play, walk, id) ?? play, 'jump');
     }
   };
 
@@ -513,7 +593,13 @@ const Editor = ({
               </span>
             </GraphToolbar>
             <GraphToolbar label='Nástroje editoru' className='ml-auto max-w-full overflow-x-auto'>
-              <Hint text='Hledat uzel podle id, shrnutí nebo textu (⌘K)'>
+              <Hint
+                text={
+                  <>
+                    Hledat uzel podle id, shrnutí nebo textu<Kbd>⌘K</Kbd>
+                  </>
+                }
+              >
                 <Button
                   variant='ghost'
                   size='icon-sm'
@@ -554,17 +640,27 @@ const Editor = ({
                   writeEdgeStyle(next);
                 }}
               />
-              <Hint text='Hrát příběh od začátku. P na vybraném uzlu hraje od něj.'>
+              <Hint
+                text={
+                  // One span, so the tooltip's flex row doesn't break the sentence around the key.
+                  <span>
+                    Číst příběh od začátku. <Kbd>P</Kbd> na vybraném uzlu čte od něj.
+                  </span>
+                }
+              >
                 <Button
-                  variant='ghost'
+                  // Filled while a play is on, as a switch that is on; with the filled button's
+                  // hover, not the ghost's, which would dim it to grey.
+                  variant={play === undefined ? 'ghost' : 'default'}
                   size='icon-sm'
                   disabled={start === undefined}
                   onClick={() => {
-                    setPlay(start === undefined ? undefined : startPlay(draft, start));
+                    movePlay(start === undefined ? undefined : startPlay(draft, start), 'jump');
                   }}
-                  aria-label='Hrát'
+                  aria-label='Číst'
+                  aria-pressed={play !== undefined}
                 >
-                  <IconDeviceGamepad2 />
+                  <IconBook />
                 </Button>
               </Hint>
               <ToolbarSeparator />
@@ -606,30 +702,49 @@ const Editor = ({
             </GraphToolbar>
           </div>
         </ToolbarMenus>
-        {play !== undefined && walk !== undefined && walk.nodes.length > 0 && (
-          <div
-            className='pointer-events-none absolute bottom-4 left-4 z-10 flex justify-center'
-            style={{ right: rightInset }}
-          >
-            <PlayWayBar play={play} walk={walk} onPlay={setPlay} />
-          </div>
-        )}
         {/* Floats over the canvas, under the tools, as the canvas goes on behind it. */}
         {play !== undefined && walk !== undefined && (
-          <PlaytestPanel
-            className='absolute top-[4.25rem] right-4 bottom-4 z-10'
+          <ReadingPanel
+            // Joined to the detail on its left, whose edge is the line between them.
+            className={cn(
+              'absolute top-[4.25rem] right-4 bottom-4 z-10',
+              joined && 'rounded-l-none',
+            )}
+            draft={draft}
             play={play}
             walk={walk}
-            onPlay={setPlay}
+            mode={readingMode}
+            onMode={(next) => {
+              setReadingMode(next);
+              writeReadingMode(next);
+            }}
+            left={left}
+            onPlay={(next) => {
+              movePlay(next, 'read');
+            }}
+            onToggleRead={(id) => {
+              change(toggleRead(draft, id, new Date().toISOString()));
+            }}
+            onClearRead={() => {
+              change(clearRead(draft));
+            }}
             onRestart={() => {
-              setPlay(
+              movePlay(
                 startPlay(draft, walk.nodes[0]?.id ?? play.start) ??
                   (start === undefined ? undefined : startPlay(draft, start)),
+                'read',
               );
             }}
             onEdit={openNode}
             onClose={() => {
-              setPlay(undefined);
+              movePlay(undefined, 'read');
+            }}
+            width={readingWidth}
+            onWidth={(width, done) => {
+              setReadingWidth(width);
+              if (done) {
+                writeReadingWidth(width);
+              }
             }}
           />
         )}
@@ -668,6 +783,7 @@ const Editor = ({
               at: Date.now(),
             });
             // The imported draft may lie anywhere: it is fitted in, not left where the view was.
+            forgetViewport();
             canvas.current?.fitNext();
             setImporting(undefined);
           }}
@@ -676,10 +792,27 @@ const Editor = ({
           }}
         />
         <FocusDetail
-          // Floats over the canvas under the tools, as the play's panel does, left of it when
-          // both are open.
-          className='absolute top-[4.25rem] bottom-4 z-10'
-          sideRight={play === undefined ? '1rem' : `${PANEL_INSET_REM}rem`}
+          // Floats over the canvas under the tools, as the play's panel does; when both are open,
+          // joined to it on its right, without a gap, as one panel with a line between. A drag of
+          // its edge past its own bounds widens or narrows the play's panel too.
+          className={cn(
+            'absolute top-[4.25rem] bottom-4 z-10',
+            joined && 'rounded-r-none border-r-0',
+          )}
+          sideRight={play === undefined ? '1rem' : `calc(1rem + ${readingRight}px)`}
+          beside={
+            joined
+              ? {
+                  width: readingRight,
+                  onWidth: (width, done) => {
+                    setReadingWidth(width);
+                    if (done) {
+                      writeReadingWidth(width);
+                    }
+                  },
+                }
+              : undefined
+          }
           onSideWidth={setSideWidth}
           draft={draft}
           trail={trail}
