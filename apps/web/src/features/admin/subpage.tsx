@@ -44,7 +44,10 @@ export const useSubpageBack = (close: () => void) => {
   } as const;
 };
 
-/** A panel shown on a phone as a page of its own over the page it belongs to. */
+/**
+ * A panel shown on a phone as a page of its own over the page it belongs to, above the section's
+ * floating tabs too, which would otherwise cover its bottom.
+ */
 export const Subpage = ({
   title,
   aside,
@@ -57,7 +60,7 @@ export const Subpage = ({
   readonly onBack: () => void;
   readonly children: React.ReactNode;
 }) => (
-  <section className='absolute inset-0 z-10 flex animate-in flex-col bg-background fade-in slide-in-from-right-4'>
+  <section className='absolute inset-0 z-20 flex animate-in flex-col bg-background fade-in slide-in-from-right-4'>
     <header className='flex items-center gap-1 border-b px-2 py-1'>
       <Button variant='ghost' size='sm' onClick={onBack}>
         <IconChevronLeft /> Zpět

@@ -122,6 +122,9 @@ const TimesHeader = () => (
   </CardHeader>
 );
 
+/** The card's anchor on „Přehled“, where the old address of „Časy“ leads; the router repeats it. */
+export const TIMES_ANCHOR = 'casy';
+
 /**
  * How long each team took in each chapter of the story and between the chapters, side by side with
  * its total and its result: where the teams spend their time and where one got stuck. Times of a
@@ -133,7 +136,7 @@ export const TimesCard = ({ className }: { readonly className?: string }) => {
 
   if (breakdown.data === undefined || overview.data === undefined) {
     return (
-      <Card className={className}>
+      <Card id={TIMES_ANCHOR} className={cn('scroll-mt-20', className)}>
         <TimesHeader />
         <CardContent>
           {breakdown.isPending || overview.isPending ? (
@@ -172,7 +175,7 @@ export const TimesCard = ({ className }: { readonly className?: string }) => {
   );
 
   return (
-    <Card className={className}>
+    <Card id={TIMES_ANCHOR} className={cn('scroll-mt-20', className)}>
       <TimesHeader />
       <CardContent>
         <Table>

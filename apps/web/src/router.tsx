@@ -40,7 +40,7 @@ const AdminRouteNotFound = () => {
 /**
  * A crash of the page. The player gets one sentence in their language and the one way out that
  * always works; the admin also gets the error itself to pass on. A crashed admin page stays under
- * the admin bar, a crash of the admin itself takes the whole page. „Na přehled“ is left out on the
+ * the admin bar, a crash of the admin itself takes the whole page. „Na mapu“ is left out on the
  * live graph, where it would lead back to the same crash.
  */
 const Crashed = ({ error }: ErrorComponentProps) => {
@@ -49,12 +49,12 @@ const Crashed = ({ error }: ErrorComponentProps) => {
   React.useEffect(() => {
     console.error(error);
   }, [error]);
-  const onDashboard = pathname === '/admin/story' || pathname === '/admin/story/';
+  const onLiveGraph = pathname === '/admin/story' || pathname === '/admin/story/';
   return pathname === '/admin' || pathname.startsWith('/admin/') ? (
     <AdminCrashed
       error={error}
       onReload={reload}
-      onHome={onDashboard ? undefined : () => void router.navigate({ to: '/admin/story' })}
+      onHome={onLiveGraph ? undefined : () => void router.navigate({ to: '/admin/story' })}
     />
   ) : (
     <PlayerCrashed onReload={reload} />
@@ -181,7 +181,9 @@ const oldPlaytest = createRoute({
 const oldTimes = createRoute({
   getParentRoute: () => admin,
   path: '/times',
-  component: () => <Navigate to='/admin/game' replace />,
+  // To the times card on „Přehled“: its TIMES_ANCHOR, written out so the router does not load the
+  // admin's code for it.
+  component: () => <Navigate to='/admin/game' hash='casy' replace />,
 });
 const oldDevices = createRoute({
   getParentRoute: () => admin,

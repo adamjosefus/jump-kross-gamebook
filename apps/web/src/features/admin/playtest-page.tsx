@@ -106,16 +106,17 @@ export const PlaytestPage = () => {
   const overview = useOverview();
   if (overview.data === undefined) {
     return overview.isPending ? (
-      <IconLoader2 className='m-8 size-6 animate-spin' />
+      <IconLoader2 className='m-8 size-6 animate-spin md:mt-20' />
     ) : (
-      <p className='p-8 text-destructive'>{errorMessage(overview.error)}</p>
+      <p className='p-8 text-destructive md:pt-20'>{errorMessage(overview.error)}</p>
     );
   }
 
-  // A test run while teams play would be easy to mistake for the game; paused, it is fine.
+  // A test run while teams play would be easy to mistake for the game; paused, it is fine. On a
+  // computer the section's tabs float over the top, so these messages start below them.
   if (phaseOf(overview.data.game) === 'running') {
     return (
-      <div className='flex flex-col items-center gap-3 p-8 text-center'>
+      <div className='flex flex-col items-center gap-3 p-8 text-center md:pt-20'>
         <p>Test jde spustit, jen když hra neběží.</p>
         <p className='text-sm text-muted-foreground'>
           Hru můžete pozastavit na stránce{' '}

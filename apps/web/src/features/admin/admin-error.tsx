@@ -50,7 +50,7 @@ export const AdminCrashed = ({
 }: {
   readonly error: unknown;
   readonly onReload: () => void;
-  /** Leads to the dashboard; left out where the dashboard itself crashed, since it would lead back here. */
+  /** Leads to the live graph; left out where the live graph itself crashed, since it would lead back here. */
   readonly onHome?: (() => void) | undefined;
 }) => (
   <AdminErrorCard
@@ -70,7 +70,7 @@ export const AdminCrashed = ({
       </Button>
       {onHome !== undefined && (
         <Button variant='outline' onClick={onHome}>
-          Na přehled
+          Na mapu
         </Button>
       )}
     </div>
@@ -94,7 +94,7 @@ export const AdminNotFound = ({
       {pathname}
     </code>
     <div>
-      <Button onClick={onHome}>Na přehled</Button>
+      <Button onClick={onHome}>Na mapu</Button>
     </div>
   </AdminErrorCard>
 );

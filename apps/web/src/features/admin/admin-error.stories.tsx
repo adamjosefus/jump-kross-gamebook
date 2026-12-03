@@ -27,8 +27,8 @@ export const NotFound: StoryObj<typeof AdminNotFound> = {
   args: { pathname: '/admin/vysledky', onHome: fn() },
 };
 
-/** The dashboard itself crashed: „Na přehled“ would lead back here, so only reloading is offered. */
-export const DashboardCrashed: StoryObj<typeof AdminCrashed> = {
+/** The live graph itself crashed: „Na mapu“ would lead back here, so only reloading is offered. */
+export const LiveGraphCrashed: StoryObj<typeof AdminCrashed> = {
   render: (args) => <AdminCrashed {...args} />,
   args: {
     error: new TypeError("Cannot read properties of undefined (reading 'teams')"),
