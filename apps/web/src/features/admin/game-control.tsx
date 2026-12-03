@@ -32,9 +32,9 @@ import { invalidateGame, useStoryGraph } from './queries';
  * Where the game is in its life: not started (no team logs in), running, or paused (the admin
  * closed it; the teams keep their progress and go on once it runs again).
  */
-type GamePhase = 'idle' | 'running' | 'paused';
+export type GamePhase = 'idle' | 'running' | 'paused';
 
-const phaseOf = (game: GameInfo): GamePhase =>
+export const phaseOf = (game: GameInfo): GamePhase =>
   game.startedAt === undefined ? 'idle' : game.closed ? 'paused' : 'running';
 
 const PHASE_BADGE = {

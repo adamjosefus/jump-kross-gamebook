@@ -13,7 +13,7 @@ import {
   IconSnail,
 } from '@tabler/icons-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import * as React from 'react';
 import { toast } from 'sonner';
 
@@ -39,6 +39,7 @@ import { type StoredCodec, useStoredState } from '@/lib/stored-state';
 import { cn } from '@/lib/utils';
 
 import { CodeEntry } from './code-entry';
+import { phaseOf } from './game-control';
 import {
   type Move,
   type PlaytestVisit,
@@ -46,7 +47,7 @@ import {
   type ReplayStop,
   visitAfter,
 } from './playtest-path';
-import { useStoryGraph } from './queries';
+import { useOverview, useStoryGraph } from './queries';
 import { Subpage, useNarrow, useSubpageBack } from './subpage';
 import { Hint } from './tool-hint';
 import { remPx, usePreviewScale } from './use-preview-scale';
@@ -99,10 +100,39 @@ const introVisit = (intro: PlayerIntro): PlaytestVisit => ({
  * Plays the story as a team would, without a team: nothing is stored, the page keeps the path and
  * sends the position with every move. It begins with the intro and the login scan; QR codes are
  * scanned like in the game, or typed in or skipped from the toolbar. The moves and the segment are
- * in the URL, so a reload replays the same path.
+ * in the URL, so a reload replays the same path. Only while the game does not run.
  */
 export const PlaytestPage = () => {
-  const search = useSearch({ from: '/admin/playtest' });
+  const overview = useOverview();
+  if (overview.data === undefined) {
+    return overview.isPending ? (
+      <IconLoader2 className='m-8 size-6 animate-spin' />
+    ) : (
+      <p className='p-8 text-destructive'>{errorMessage(overview.error)}</p>
+    );
+  }
+
+  // A test run while teams play would be easy to mistake for the game; paused, it is fine.
+  if (phaseOf(overview.data.game) === 'running') {
+    return (
+      <div className='flex flex-col items-center gap-3 p-8 text-center'>
+        <p>Test jde spustit, jen když hra neběží.</p>
+        <p className='text-sm text-muted-foreground'>
+          Hru můžete pozastavit na stránce{' '}
+          <Link to='/admin/game' className='underline underline-offset-2'>
+            Hra
+          </Link>
+          .
+        </p>
+      </div>
+    );
+  }
+
+  return <PlaytestRun />;
+};
+
+const PlaytestRun = () => {
+  const search = useSearch({ from: '/admin/story/test' });
   const navigate = useNavigate();
   const [animated, setAnimated] = useStoredState(ANIMATIONS_KEY, ANIMATIONS_CODEC, true);
   const [logPanelOpen, setLogOpen] = useStoredState(LOG_KEY, LOG_CODEC, true);
@@ -247,7 +277,7 @@ export const PlaytestPage = () => {
   );
   const subpageBack = useSubpageBack(() => {
     const { panel: _closed, ...rest } = search;
-    void navigate({ to: '/admin/playtest', search: rest, replace: true });
+    void navigate({ to: '/admin/story/test', search: rest, replace: true });
   });
   const openLog = () => {
     if (!narrow) {
@@ -255,7 +285,7 @@ export const PlaytestPage = () => {
     }
 
     subpageBack.opened();
-    void navigate({ to: '/admin/playtest', search: { ...search, panel: 'log' } });
+    void navigate({ to: '/admin/story/test', search: { ...search, panel: 'log' } });
   };
 
   // The run's moves go to the URL in place of its entry, so a reload replays them. It is done
@@ -269,7 +299,7 @@ export const PlaytestPage = () => {
     }
 
     void navigate({
-      to: '/admin/playtest',
+      to: '/admin/story/test',
       search: {
         ...(pathParam === '' ? {} : { path: pathParam }),
         ...(urlPanel === undefined ? {} : { panel: urlPanel }),
@@ -335,7 +365,7 @@ export const PlaytestPage = () => {
                 initialIndex={(search.path ?? '') === pathParam ? (search.segment ?? 0) : 0}
                 onIndexChange={(segment) =>
                   void navigate({
-                    to: '/admin/playtest',
+                    to: '/admin/story/test',
                     search: {
                       ...(pathParam === '' ? {} : { path: pathParam }),
                       segment,

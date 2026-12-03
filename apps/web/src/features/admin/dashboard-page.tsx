@@ -1,5 +1,5 @@
 import type { QrCode, TeamStatus } from '@gamebook/api';
-import type { Value } from '@gamebook/core';
+import { graphProblems, type Value } from '@gamebook/core';
 import {
   IconAlertTriangle,
   IconChevronsRight,
@@ -15,7 +15,7 @@ import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { GraphToolbar } from '@/features/story/graph-toolbar';
+import { FloatingBar, GraphToolbar } from '@/features/story/graph-toolbar';
 import { useGraphView } from '@/features/story/graph-view';
 import { GraphViewPickers, StoryGraph } from '@/features/story/story-graph';
 import { TeamAvatar } from '@/features/teams/team-avatar';
@@ -159,19 +159,20 @@ export const DashboardPage = () => {
   const overview = useOverview(POLL_MS);
   const graph = useStoryGraph().data;
   const [view, setView] = useGraphView();
+  const problems = React.useMemo(() => (graph === undefined ? [] : graphProblems(graph)), [graph]);
   const [moving, setMoving] = React.useState<TeamStatus>();
   const [panels, setPanels] = useStoredState(PANELS_KEY, PANELS_CODEC, NO_PANELS);
   const now = useNow();
   const [sort, setSort] = useStoredState(TEAM_SORT_KEY, TEAM_SORT_CODEC, DEFAULT_TEAM_SORT);
   const narrow = useNarrow();
-  const { panel: subpage } = useSearch({ from: '/admin/dashboard' });
+  const { panel: subpage } = useSearch({ from: '/admin/story/' });
   const navigate = useNavigate();
   const subpageBack = useSubpageBack(
-    () => void navigate({ to: '/admin/dashboard', search: {}, replace: true }),
+    () => void navigate({ to: '/admin/story', search: {}, replace: true }),
   );
   const openSubpage = (panel: Panel) => {
     subpageBack.opened();
-    void navigate({ to: '/admin/dashboard', search: { panel } });
+    void navigate({ to: '/admin/story', search: { panel } });
   };
 
   /** The floating panel's state and its change; on a phone it is only the button to the subpage. */
@@ -309,6 +310,26 @@ export const DashboardPage = () => {
             })
           }
         />
+      )}
+
+      {/* What the graph is and where it is written, top left, wrapped short of the section's tabs in
+        the middle of the top; the bars of the top take a phone's whole width, so it is left out
+        there. */}
+      {graph !== undefined && !narrow && (
+        <FloatingBar
+          corner='top-left'
+          className='max-w-[calc(50%-5.5rem)] flex-col items-start gap-1 px-3 py-1.5'
+        >
+          <span>
+            {graph.order.length} uzlů. Příběh se upravuje v{' '}
+            <code className='text-foreground'>packages/story/src/story.ts</code>.
+          </span>
+          {problems.map((problem) => (
+            <span key={problem} className='flex items-center gap-1.5 text-destructive'>
+              <IconAlertTriangle className='size-4 shrink-0' /> {problem}
+            </span>
+          ))}
+        </FloatingBar>
       )}
 
       {/* Only the panels catch the mouse, the graph goes on under the empty rest of the column. */}

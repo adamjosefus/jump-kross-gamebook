@@ -110,22 +110,39 @@ const extremesOf = (values: readonly number[]) =>
     ? undefined
     : { fastest: Math.min(...values), slowest: Math.max(...values) };
 
+/** The card's title and what its table says, the same while it loads. */
+const TimesHeader = () => (
+  <CardHeader>
+    <CardTitle>Časy</CardTitle>
+    <CardDescription>
+      Jak dlouho byl tým v každé kapitole příběhu a mezi kapitolami, celkem a ve výsledku, do
+      kterého se nepočítají kapitoly označené „nepočítá se“. Zeleně je nejrychlejší a červeně
+      nejpomalejší tým v cíli. U týmu na cestě se čas počítá do teď.
+    </CardDescription>
+  </CardHeader>
+);
+
 /**
  * How long each team took in each chapter of the story and between the chapters, side by side with
  * its total and its result: where the teams spend their time and where one got stuck. Times of a
  * team on its way count up to now.
  */
-export const TimesPage = () => {
+export const TimesCard = ({ className }: { readonly className?: string }) => {
   const breakdown = useTimeBreakdown(POLL_MS);
   const overview = useOverview(POLL_MS);
 
-  if (breakdown.isPending || overview.isPending) {
-    return <IconLoader2 className='m-8 size-6 animate-spin' />;
-  }
-
   if (breakdown.data === undefined || overview.data === undefined) {
     return (
-      <p className='p-8 text-destructive'>{errorMessage(breakdown.error ?? overview.error)}</p>
+      <Card className={className}>
+        <TimesHeader />
+        <CardContent>
+          {breakdown.isPending || overview.isPending ? (
+            <IconLoader2 className='size-6 animate-spin' />
+          ) : (
+            <p className='text-destructive'>{errorMessage(breakdown.error ?? overview.error)}</p>
+          )}
+        </CardContent>
+      </Card>
     );
   }
 
@@ -155,104 +172,92 @@ export const TimesPage = () => {
   );
 
   return (
-    <div className='mx-auto flex max-w-6xl flex-col gap-4 p-4 md:gap-6 md:p-6'>
-      <Card>
-        <CardHeader>
-          <CardTitle>Časy</CardTitle>
-          <CardDescription>
-            Jak dlouho byl tým v každé kapitole příběhu a mezi kapitolami, celkem a ve výsledku, do
-            kterého se nepočítají kapitoly označené „nepočítá se“. Zeleně je nejrychlejší a červeně
-            nejpomalejší tým v cíli. U týmu na cestě se čas počítá do teď.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className='sticky left-0 z-10 bg-card'>Tým</TableHead>
-                {columns.map((column) => (
-                  <TableHead key={column.key} className='h-auto py-2 align-bottom'>
-                    <div className='flex flex-col'>
-                      <span>{column.label}</span>
-                      {column.note !== undefined && (
-                        <span className='text-xs font-normal text-muted-foreground'>
-                          {column.note}
-                        </span>
-                      )}
-                    </div>
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {started.map((team) => (
-                <TableRow key={team.id}>
-                  {/* The row's header, so a screen reader names the team with each time. */}
-                  <TableHead
-                    scope='row'
-                    className='sticky left-0 z-10 h-auto bg-card p-2 font-normal'
-                  >
-                    <div className='flex items-center gap-2'>
-                      <TeamAvatar id={team.id} name={team.name} />
-                      <span className='whitespace-nowrap'>{team.name}</span>
-                    </div>
-                  </TableHead>
-                  {columns.map((column) => {
-                    const ms = column.ms(times.get(team.id), team, clock);
-                    const mark = team.finished ? marks.get(column.key) : undefined;
-                    const shown = ms === undefined ? undefined : shownSeconds(ms);
-                    const rank =
-                      mark === undefined || shown === undefined
-                        ? undefined
-                        : shown === mark.fastest
-                          ? 'nejrychlejší'
-                          : shown === mark.slowest
-                            ? 'nejpomalejší'
-                            : undefined;
-                    return (
-                      <TableCell
-                        key={column.key}
-                        className={cn(
-                          'align-top',
-                          rank === 'nejrychlejší' && 'bg-emerald-500/10 dark:bg-emerald-400/15',
-                          rank === 'nejpomalejší' && 'bg-red-500/10 dark:bg-red-400/15',
-                        )}
-                      >
-                        {ms === undefined ? (
-                          <span className='text-muted-foreground'>–</span>
-                        ) : (
-                          <div className='flex flex-col gap-0.5'>
-                            <span
-                              className={cn(
-                                'font-mono',
-                                column.key === 'result' && 'font-semibold',
-                              )}
-                            >
-                              {formatDuration(ms)}
-                            </span>
-                            {/* The color has a word too, for a screen reader and for whom the
-                                colors look alike. */}
-                            {rank !== undefined && (
-                              <span className='text-xs text-muted-foreground'>{rank}</span>
-                            )}
-                          </div>
-                        )}
-                      </TableCell>
-                    );
-                  })}
-                </TableRow>
+    <Card className={className}>
+      <TimesHeader />
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className='sticky left-0 z-10 bg-card'>Tým</TableHead>
+              {columns.map((column) => (
+                <TableHead key={column.key} className='h-auto py-2 align-bottom'>
+                  <div className='flex flex-col'>
+                    <span>{column.label}</span>
+                    {column.note !== undefined && (
+                      <span className='text-xs font-normal text-muted-foreground'>
+                        {column.note}
+                      </span>
+                    )}
+                  </div>
+                </TableHead>
               ))}
-              {started.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={columns.length + 1} className='text-muted-foreground'>
-                    Zatím žádný tým nezačal.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-    </div>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {started.map((team) => (
+              <TableRow key={team.id}>
+                {/* The row's header, so a screen reader names the team with each time. */}
+                <TableHead
+                  scope='row'
+                  className='sticky left-0 z-10 h-auto bg-card p-2 font-normal'
+                >
+                  <div className='flex items-center gap-2'>
+                    <TeamAvatar id={team.id} name={team.name} />
+                    <span className='whitespace-nowrap'>{team.name}</span>
+                  </div>
+                </TableHead>
+                {columns.map((column) => {
+                  const ms = column.ms(times.get(team.id), team, clock);
+                  const mark = team.finished ? marks.get(column.key) : undefined;
+                  const shown = ms === undefined ? undefined : shownSeconds(ms);
+                  const rank =
+                    mark === undefined || shown === undefined
+                      ? undefined
+                      : shown === mark.fastest
+                        ? 'nejrychlejší'
+                        : shown === mark.slowest
+                          ? 'nejpomalejší'
+                          : undefined;
+                  return (
+                    <TableCell
+                      key={column.key}
+                      className={cn(
+                        'align-top',
+                        rank === 'nejrychlejší' && 'bg-emerald-500/10 dark:bg-emerald-400/15',
+                        rank === 'nejpomalejší' && 'bg-red-500/10 dark:bg-red-400/15',
+                      )}
+                    >
+                      {ms === undefined ? (
+                        <span className='text-muted-foreground'>–</span>
+                      ) : (
+                        <div className='flex flex-col gap-0.5'>
+                          <span
+                            className={cn('font-mono', column.key === 'result' && 'font-semibold')}
+                          >
+                            {formatDuration(ms)}
+                          </span>
+                          {/* The color has a word too, for a screen reader and for whom the
+                                colors look alike. */}
+                          {rank !== undefined && (
+                            <span className='text-xs text-muted-foreground'>{rank}</span>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            ))}
+            {started.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={columns.length + 1} className='text-muted-foreground'>
+                  Zatím žádný tým nezačal.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 };

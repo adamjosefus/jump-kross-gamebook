@@ -6,22 +6,28 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { api, errorMessage, isApiError } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
+import { cn } from '@/lib/utils';
 
 import { adminKeys, useOverview } from './queries';
+import { SECTION_TABS } from './section-layout';
 
+/** The sections for running the game, on the left of the bar. */
 const NAV = [
-  { to: '/admin/story', label: 'Příběh' },
-  { to: '/admin/editor', label: 'Editor' },
-  { to: '/admin/playtest', label: 'Test' },
+  { to: '/admin/story', label: 'Mapa' },
   { to: '/admin/game', label: 'Hra' },
-  { to: '/admin/dashboard', label: 'Živě' },
-  { to: '/admin/times', label: 'Časy' },
-  { to: '/admin/devices', label: 'Zařízení' },
+] as const;
+
+/** The tools for preparing the game, on the right of the bar. */
+const TOOLS_NAV = [
+  { to: '/admin/editor', label: 'Lokální editor' },
   { to: '/admin/qr-codes', label: 'QR kódy' },
 ] as const;
+
+const ALL_NAV = [...NAV, ...TOOLS_NAV] as const;
 
 /** The button has two states: without a choice it shows the system's mode, a click settles it. */
 const THEME_NEXT = { light: 'dark', dark: 'light' } as const;
@@ -111,8 +117,12 @@ const AdminPages = () => {
     onSettled: () => queryClient.clear(),
   });
 
-  // The page's name from the bar, so the tab and the highlighted button always say the same.
-  const page = NAV.find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`));
+  // The page's name from the bar or the section's tab, so the browser's tab and the highlighted
+  // button always say the same.
+  const within = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
+  const page =
+    SECTION_TABS.find((tab) => pathname.replace(/\/$/, '') === tab.to) ??
+    ALL_NAV.find((item) => within(item.to));
   usePageTitle(me.data === false ? 'Přihlášení' : page?.label);
 
   if (me.isPending) {
@@ -138,16 +148,22 @@ const AdminPages = () => {
       */}
       <header className='flex flex-wrap items-center gap-1 border-b px-2 py-1 md:flex-nowrap md:px-4 md:py-2 print:hidden'>
         <span className='mr-auto px-2 font-semibold md:mr-4 md:px-0'>Gamebook</span>
-        <nav className='order-last flex w-full [scrollbar-width:none] gap-1 overflow-x-auto pb-1 md:order-none md:w-auto md:overflow-visible md:pb-0'>
-          {NAV.map((item) => (
-            <Button key={item.to} variant='ghost' size='sm' className='shrink-0' asChild>
+        {/* The game's sections on the left, the tools for preparing it pushed to the right. */}
+        <nav className='order-last flex w-full [scrollbar-width:none] gap-1 overflow-x-auto pb-1 md:order-none md:flex-1 md:overflow-visible md:pb-0'>
+          {ALL_NAV.map((item) => (
+            <Button
+              key={item.to}
+              variant='ghost'
+              size='sm'
+              className={cn('shrink-0', item.to === TOOLS_NAV[0].to && 'ml-auto')}
+              asChild
+            >
               <Link to={item.to} activeProps={{ className: 'bg-accent' }}>
                 {item.label}
               </Link>
             </Button>
           ))}
         </nav>
-        <span className='hidden flex-1 md:block' />
         <Button
           variant='ghost'
           size='sm'
@@ -156,6 +172,7 @@ const AdminPages = () => {
         >
           <ThemeIcon /> <span className='hidden md:inline'>{THEME_LABEL[resolved]}</span>
         </Button>
+        <Separator orientation='vertical' className='mx-1 h-5 self-center!' />
         <Button variant='ghost' size='sm' onClick={() => logout.mutate()} aria-label='Odhlásit se'>
           <span className='hidden md:inline'>Odhlásit se</span> <IconLogout />
         </Button>

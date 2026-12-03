@@ -32,7 +32,7 @@ const AdminRouteNotFound = () => {
   return (
     <AdminNotFound
       pathname={pathname}
-      onHome={() => void router.navigate({ to: '/admin/dashboard' })}
+      onHome={() => void router.navigate({ to: '/admin/story' })}
     />
   );
 };
@@ -41,7 +41,7 @@ const AdminRouteNotFound = () => {
  * A crash of the page. The player gets one sentence in their language and the one way out that
  * always works; the admin also gets the error itself to pass on. A crashed admin page stays under
  * the admin bar, a crash of the admin itself takes the whole page. „Na přehled“ is left out on the
- * dashboard, where it would lead back to the same crash.
+ * live graph, where it would lead back to the same crash.
  */
 const Crashed = ({ error }: ErrorComponentProps) => {
   const router = useRouter();
@@ -49,12 +49,12 @@ const Crashed = ({ error }: ErrorComponentProps) => {
   React.useEffect(() => {
     console.error(error);
   }, [error]);
-  const onDashboard = pathname === '/admin/dashboard' || pathname.startsWith('/admin/dashboard/');
+  const onDashboard = pathname === '/admin/story' || pathname === '/admin/story/';
   return pathname === '/admin' || pathname.startsWith('/admin/') ? (
     <AdminCrashed
       error={error}
       onReload={reload}
-      onHome={onDashboard ? undefined : () => void router.navigate({ to: '/admin/dashboard' })}
+      onHome={onDashboard ? undefined : () => void router.navigate({ to: '/admin/story' })}
     />
   ) : (
     <PlayerCrashed onReload={reload} />
@@ -99,12 +99,13 @@ const admin = createRoute({
 const adminIndex = createRoute({
   getParentRoute: () => admin,
   path: '/',
-  component: () => <Navigate to='/admin/dashboard' />,
+  component: () => <Navigate to='/admin/story' />,
 });
+/** „Mapa“: the live graph and the test run, as tabs. */
 const story = createRoute({
   getParentRoute: () => admin,
   path: '/story',
-  component: lazyRouteComponent(() => import('@/features/admin/story-page'), 'StoryPage'),
+  component: lazyRouteComponent(() => import('@/features/admin/section-layout'), 'StorySection'),
 });
 /** The test run's moves and segment, so a reload replays the same path. */
 export interface PlaytestSearch {
@@ -114,23 +115,31 @@ export interface PlaytestSearch {
   readonly panel?: 'log';
 }
 
+const validatePlaytest = (search: Readonly<Record<string, unknown>>): PlaytestSearch => {
+  const path = typeof search['path'] === 'string' ? search['path'] : undefined;
+  const segment = index(search['segment']);
+  return {
+    ...(path === undefined || path === '' ? {} : { path }),
+    ...(segment === undefined ? {} : { segment }),
+    ...(search['panel'] === 'log' ? { panel: 'log' } : {}),
+  };
+};
+
 const playtest = createRoute({
-  getParentRoute: () => admin,
-  path: '/playtest',
-  validateSearch: (search): PlaytestSearch => {
-    const path = typeof search['path'] === 'string' ? search['path'] : undefined;
-    const segment = index(search['segment']);
-    return {
-      ...(path === undefined || path === '' ? {} : { path }),
-      ...(segment === undefined ? {} : { segment }),
-      ...(search['panel'] === 'log' ? { panel: 'log' } : {}),
-    };
-  },
+  getParentRoute: () => story,
+  path: '/test',
+  validateSearch: validatePlaytest,
   component: lazyRouteComponent(() => import('@/features/admin/playtest-page'), 'PlaytestPage'),
 });
+/** „Hra“: its control and the devices, as tabs. */
 const game = createRoute({
   getParentRoute: () => admin,
   path: '/game',
+  component: lazyRouteComponent(() => import('@/features/admin/section-layout'), 'GameSection'),
+});
+const gameControl = createRoute({
+  getParentRoute: () => game,
+  path: '/',
   component: lazyRouteComponent(() => import('@/features/admin/game-page'), 'GamePage'),
 });
 /** The live view's panel opened as a subpage on a phone. */
@@ -138,22 +147,46 @@ export interface DashboardSearch {
   readonly panel?: 'teams' | 'log';
 }
 
+const validateDashboard = (search: Readonly<Record<string, unknown>>): DashboardSearch =>
+  search['panel'] === 'teams' || search['panel'] === 'log' ? { panel: search['panel'] } : {};
+
 const dashboard = createRoute({
-  getParentRoute: () => admin,
-  path: '/dashboard',
-  validateSearch: (search): DashboardSearch =>
-    search['panel'] === 'teams' || search['panel'] === 'log' ? { panel: search['panel'] } : {},
+  getParentRoute: () => story,
+  path: '/',
+  validateSearch: validateDashboard,
   component: lazyRouteComponent(() => import('@/features/admin/dashboard-page'), 'DashboardPage'),
 });
-const times = createRoute({
-  getParentRoute: () => admin,
-  path: '/times',
-  component: lazyRouteComponent(() => import('@/features/admin/times-page'), 'TimesPage'),
-});
 const devices = createRoute({
-  getParentRoute: () => admin,
+  getParentRoute: () => game,
   path: '/devices',
   component: lazyRouteComponent(() => import('@/features/admin/devices-page'), 'DevicesPage'),
+});
+
+/*
+ * The pages' former addresses, from before „Živě“ and „Test“ went under „Mapa“, „Připojená zařízení“
+ * under „Hra“ and „Časy“ onto its control: bookmarks and open tabs still land on them.
+ */
+const oldDashboard = createRoute({
+  getParentRoute: () => admin,
+  path: '/dashboard',
+  validateSearch: validateDashboard,
+  component: () => <Navigate to='/admin/story' search={oldDashboard.useSearch()} replace />,
+});
+const oldPlaytest = createRoute({
+  getParentRoute: () => admin,
+  path: '/playtest',
+  validateSearch: validatePlaytest,
+  component: () => <Navigate to='/admin/story/test' search={oldPlaytest.useSearch()} replace />,
+});
+const oldTimes = createRoute({
+  getParentRoute: () => admin,
+  path: '/times',
+  component: () => <Navigate to='/admin/game' replace />,
+});
+const oldDevices = createRoute({
+  getParentRoute: () => admin,
+  path: '/devices',
+  component: () => <Navigate to='/admin/game/devices' replace />,
 });
 /** The story editor, which writes its draft into a file on the author's disk. */
 const editor = createRoute({
@@ -186,14 +219,14 @@ export const router = createRouter({
     speedtest,
     admin.addChildren([
       adminIndex,
-      story,
+      story.addChildren([dashboard, playtest]),
+      game.addChildren([gameControl, devices]),
       editor,
-      playtest,
-      game,
-      dashboard,
-      times,
-      devices,
       print,
+      oldDashboard,
+      oldPlaytest,
+      oldTimes,
+      oldDevices,
     ]),
   ]),
   defaultErrorComponent: Crashed,

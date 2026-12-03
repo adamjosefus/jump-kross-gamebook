@@ -6,7 +6,7 @@ Slova jako uzel, segment a akce jsou ve [slovníčku](story-glossary.md), skript
 
 ## Editor
 
-Editor je v administraci pod „Editor“, při `pnpm dev` i v nasazené administraci. Koncept je soubor JSON na disku autora a editor do něj ukládá průběžně, půl sekundy po každé změně. Umí to jen prohlížeče na Chromiu (Chrome, Edge, Arc a podobné); v Safari a Firefoxu editor řekne, že potřebuje Chrome.
+Editor je v administraci pod „Lokální editor“, při `pnpm dev` i v nasazené administraci. Koncept je soubor JSON na disku autora a editor do něj ukládá průběžně, půl sekundy po každé změně. Umí to jen prohlížeče na Chromiu (Chrome, Edge, Arc a podobné); v Safari a Firefoxu editor řekne, že potřebuje Chrome.
 
 - **Soubor:** bez otevřeného souboru editor nabídne **Nový koncept…** (vyberete, kam a pod jakým jménem soubor uložit; začne jedním prázdným uzlem), **Otevřít koncept…** (existující soubor JSON). Koncept z doby, kdy ho editor ukládal přes vývojový server, leží v `packages/story/draft/story-draft.json` (git ho ignoruje); otevřete ho přes **Otevřít koncept…**. Nabídka **Soubor** v plovoucí liště vlevo nahoře na plátně umí totéž a navíc **Uložit jako novou verzi…**; jiné věci v ní nejsou. Vedle ní je počet uzlů, jméno otevřeného souboru a stav ukládání jako ikona: kroužek s fajfkou (uloženo), kroužek s tečkou (neuloženo), točící se kolečko (ukládám), červený trojúhelník (uložení selhalo) a soubor se šipkou (načteno ze souboru); po najetí myší řekne stav slovy.
   - **Otevřený JSON** editor otevře a píše rovnou do něj. Prohlížeč se hned při otevření zeptá, jestli do souboru smí zapisovat; když se nezeptá nebo zápis nepovolíte, první zápis selže a pruh nabídne **Povolit zápis**.
