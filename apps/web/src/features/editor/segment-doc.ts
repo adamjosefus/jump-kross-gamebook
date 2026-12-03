@@ -4,27 +4,33 @@ import type { DraftSegment } from './draft';
 
 /**
  * The segments of a node as one text, the way the segment editor holds them. Every segment starts
- * with a divider line, `===` followed by its theme (none for the default one), then its markdown:
+ * with a divider line, `---` followed by its theme (none for the default one), then its markdown:
  *
  * ```
- * ===
+ * ---
  * Voní to tu čerstvým chlebem.
- * === red
+ * --- red
  * „Ven!“
  * ```
  *
- * A line of a segment's own text that reads like a divider (`===`, `=== red`) gets one backslash
- * before it, `\===`, and loses it again when read back; a line that already starts with backslashes
+ * The divider is read in the shapes a keyboard turns three dashes into as well: `—-` and `-—`, where
+ * two of them became an em dash, and `===`, the divider the editor wrote before.
+ *
+ * A line of a segment's own text that reads like a divider (`---`, `--- red`) gets one backslash
+ * before it, `\---`, and loses it again when read back; a line that already starts with backslashes
  * before such a divider gets one more. The text of the segments thus comes back as it was.
  *
  * The segments' notes are no part of the text; the editor keeps them by their dividers.
  */
 
-/** A divider line: `===`, optionally followed by a theme. */
-const DIVIDER = /^===(?:[ \t]+(\S+))?[ \t]*$/;
+/** The dashes of a divider line, as typed or as a keyboard turned them into an em dash. */
+const RULE = '(?:---|—-|-—|===)';
+
+/** A divider line: `---`, optionally followed by a theme. */
+const DIVIDER = new RegExp(`^${RULE}(?:[ \\t]+(\\S+))?[ \\t]*$`);
 
 /** A divider line after any number of backslashes, as a segment's text escapes it. */
-const DIVIDER_LIKE = /^\\*===(?:[ \t]+\S+)?[ \t]*$/;
+const DIVIDER_LIKE = new RegExp(`^\\\\*${RULE}(?:[ \\t]+\\S+)?[ \\t]*$`);
 
 const THEME_NAMES: ReadonlySet<string> = new Set(THEMES);
 
@@ -33,10 +39,10 @@ const isTheme = (name: string): name is Theme => THEME_NAMES.has(name);
 /** The divider line opening a segment in this theme. */
 export const dividerLine = (theme: Theme | undefined): string => {
   if (theme === undefined || theme === 'default') {
-    return '===';
+    return '---';
   }
 
-  return `=== ${theme}`;
+  return `--- ${theme}`;
 };
 
 /** Whether a line divides segments; an unknown theme still divides, in the default theme. */

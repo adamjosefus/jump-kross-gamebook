@@ -37,6 +37,11 @@ export interface DraftNode {
    * choices, not the size of its card. Missing for a node not changed since the editor kept it.
    */
   readonly updatedAt?: string;
+  /**
+   * When the author marked the node read while reading the story through, as an ISO date and time
+   * in UTC; missing for a node not read. A node changed after it is read again, by `updatedAt`.
+   */
+  readonly readAt?: string;
 }
 
 /** A card's size in pixels; a side not given follows the card's content. */

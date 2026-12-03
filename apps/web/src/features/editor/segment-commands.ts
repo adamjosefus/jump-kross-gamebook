@@ -14,7 +14,10 @@ export const keepFirstDivider = EditorState.transactionFilter.of((transaction) =
     return transaction;
   }
 
-  return [transaction, { changes: { from: 0, insert: '===\n' }, sequential: true }];
+  return [
+    transaction,
+    { changes: { from: 0, insert: `${dividerLine(undefined)}\n` }, sequential: true },
+  ];
 });
 
 /**
@@ -123,7 +126,11 @@ const command = (
 
 const SLASH_COMMANDS: readonly Completion[] = [
   command('segment', 'Nový segment', (view, from, to) => {
-    view.dispatch({ changes: { from, to, insert: '===\n' }, selection: { anchor: from + 4 } });
+    const divider = `${dividerLine(undefined)}\n`;
+    view.dispatch({
+      changes: { from, to, insert: divider },
+      selection: { anchor: from + divider.length },
+    });
   }),
   ...THEMES.map((theme) => {
     return command(`téma ${theme}`, 'Téma segmentu', (view, from, to) => {

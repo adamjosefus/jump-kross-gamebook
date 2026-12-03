@@ -1,4 +1,4 @@
-import { IconAlertTriangle } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCheck } from '@tabler/icons-react';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import {
   type DraftProblem,
   type DraftSize,
 } from './draft';
+import { readStateOf } from './reading';
 import { SegmentEditor } from './segment-editor';
 
 /** The card's width; its height follows the text, up to `maxHeight`. */
@@ -210,6 +211,7 @@ export const RemoveButton = ({
   title,
   question,
   detail,
+  confirmText = 'Smazat',
   onConfirm,
   className,
   children,
@@ -217,6 +219,8 @@ export const RemoveButton = ({
   readonly title: string;
   readonly question: string;
   readonly detail?: string;
+  /** The yes; „Smazat“ by default. */
+  readonly confirmText?: string;
   readonly onConfirm: () => void;
   /** Of the button, over its small look. */
   readonly className?: string;
@@ -271,11 +275,50 @@ export const RemoveButton = ({
               onConfirm();
             }}
           >
-            Smazat
+            {confirmText}
           </Button>
         </div>
       </PopoverContent>
     </Popover>
+  );
+};
+
+/**
+ * Whether the node is marked read in the reading: a green tick, or an orange dot when it changed
+ * since; nothing for a node not read.
+ */
+const ReadSign = ({
+  node,
+  className,
+}: {
+  readonly node: DraftNode;
+  readonly className?: string;
+}) => {
+  const state = readStateOf(node);
+  if (state === 'unread') {
+    return null;
+  }
+
+  const text = state === 'read' ? 'Přečteno' : 'Změněno od přečtení';
+  return (
+    <span
+      role='img'
+      aria-label={text}
+      title={text}
+      className={cn(
+        'flex size-4 shrink-0 items-center justify-center rounded-full',
+        state === 'read'
+          ? 'bg-emerald-600 text-white dark:bg-emerald-500'
+          : 'border border-orange-500',
+        className,
+      )}
+    >
+      {state === 'read' ? (
+        <IconCheck className='size-[70%]' stroke={3} />
+      ) : (
+        <span className='size-[45%] rounded-full bg-orange-500' />
+      )}
+    </span>
   );
 };
 
@@ -455,6 +498,12 @@ const ResizeHandle = ({
           onResize(next);
         }
       }}
+      // A drag the browser took away, as a touch turned into a gesture, ends without a new size.
+      onPointerCancel={() => {
+        start.current = undefined;
+        live.current = undefined;
+        onLive(undefined);
+      }}
       onDoubleClick={(event) => {
         event.stopPropagation();
         const { width, height } = size ?? {};
@@ -485,6 +534,8 @@ export interface DraftNodeCardProps {
   readonly maxHeight?: number;
   /** What writing into the card changes; without it the card is only read. */
   readonly edit?: CardEdit;
+  /** A handle is dragged now (`true`), or it was let go (`false`). */
+  readonly onResizing?: (resizing: boolean) => void;
   /**
    * The dot of a choice, or a plus, a plain dot by default; `x` from the card's left only for the
    * plus, a choice's dot sits in its pill.
@@ -518,6 +569,7 @@ export const DraftNodeCard = ({
   problems = [],
   maxHeight,
   edit,
+  onResizing,
   dot = (key, x, dotColor) => <PlainDot dot={key} x={x} color={dotColor} />,
   color,
   choiceColors = [],
@@ -606,6 +658,7 @@ export const DraftNodeCard = ({
               <span className='rounded-md bg-muted px-1.5 py-0.5'>konec</span>
             )}
             {problems.length > 0 && <ProblemSign problems={problems} className='size-4' />}
+            <ReadSign node={node} className='ml-auto' />
           </div>
           <div className='flex flex-col gap-1 px-3 pt-1'>
             <p
@@ -665,6 +718,7 @@ export const DraftNodeCard = ({
             // In the top right corner, the text flowing round it; as large as a line of the text.
             <ProblemSign problems={problems} className='float-right ml-2 size-[1.2em]' />
           )}
+          <ReadSign node={node} className='float-right ml-2 size-[1.2em]' />
           {node.summary === '' ? (
             <span className='text-foreground/20'>{NO_SUMMARY}</span>
           ) : (
@@ -680,7 +734,10 @@ export const DraftNodeCard = ({
             className={place}
             card={own}
             size={node.size}
-            onLive={setLive}
+            onLive={(next) => {
+              setLive(next);
+              onResizing?.(next !== undefined);
+            }}
             onResize={edit.onResize}
           />
         ))}

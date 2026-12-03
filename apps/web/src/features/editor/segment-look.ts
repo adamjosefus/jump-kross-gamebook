@@ -56,18 +56,20 @@ export const LOOK = EditorView.theme({
     height: '1px',
     backgroundColor: 'var(--border)',
   },
-  // In place of the default theme's hidden picker: a dot at the end of the column, on the line.
+  // In place of the default theme's hidden picker: a tiny ring at the end of the column, on the
+  // line, which it hides under its ground.
   '.cm-divider-default:not(.cm-divider-noted)::after': {
     content: '""',
     position: 'absolute',
     right: '0',
     // On the rule, the only thing in the line while the picker is out of the way.
     top: 'calc(1.5em + 0.5px)',
-    width: '4px',
-    height: '4px',
+    width: '7px',
+    height: '7px',
     translate: '0 -50%',
     borderRadius: '9999px',
-    backgroundColor: 'var(--muted-foreground)',
+    border: '1px solid var(--muted-foreground)',
+    backgroundColor: 'var(--background)',
     pointerEvents: 'none',
     transition: 'opacity 150ms ease-out',
   },

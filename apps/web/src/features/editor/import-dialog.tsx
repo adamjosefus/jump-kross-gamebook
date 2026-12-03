@@ -1,7 +1,6 @@
 import {
   IconAlertTriangle,
   IconBraces,
-  IconChevronDown,
   IconClipboardText,
   IconSchema,
   IconUpload,
@@ -25,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ToolbarMenu } from '@/features/story/graph-toolbar';
 
 import { choicesText, nodesText, type Draft } from './draft';
@@ -78,6 +78,8 @@ const DRAFT_ACCEPT = '.json,application/json';
 export const ImportMenu = ({ onImport }: { readonly onImport: (source: ImportSource) => void }) => {
   const mermaidPicker = React.useRef<HTMLInputElement>(null);
   const draftPicker = React.useRef<HTMLInputElement>(null);
+  /** Whether the menu closes by an item chosen, not by Esc or a click outside. */
+  const chose = React.useRef(false);
   const picked = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     // The same file picked again is read again.
@@ -90,14 +92,31 @@ export const ImportMenu = ({ onImport }: { readonly onImport: (source: ImportSou
   return (
     <>
       <ToolbarMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant='ghost' size='sm'>
-            <IconUpload /> Import <IconChevronDown className='opacity-60' />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align='end' className='w-72'>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button variant='ghost' size='icon-sm' aria-label='Import'>
+                <IconUpload />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent sideOffset={6}>Import</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent
+          align='end'
+          className='w-72'
+          // After an item chosen the focus is not given back to the icon, whose tooltip would
+          // show and stay; closed by Esc it is, so the keyboard keeps its place in the toolbar.
+          onCloseAutoFocus={(event) => {
+            if (chose.current) {
+              chose.current = false;
+              event.preventDefault();
+            }
+          }}
+        >
           <DropdownMenuItem
             onSelect={() => {
+              chose.current = true;
               mermaidPicker.current?.click();
             }}
           >
@@ -109,6 +128,7 @@ export const ImportMenu = ({ onImport }: { readonly onImport: (source: ImportSou
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
+              chose.current = true;
               onImport({ kind: 'text' });
             }}
           >
@@ -121,6 +141,7 @@ export const ImportMenu = ({ onImport }: { readonly onImport: (source: ImportSou
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onSelect={() => {
+              chose.current = true;
               draftPicker.current?.click();
             }}
           >

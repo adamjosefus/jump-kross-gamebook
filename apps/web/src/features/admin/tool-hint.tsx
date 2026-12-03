@@ -7,7 +7,7 @@ export const Hint = ({
   text,
   children,
 }: {
-  readonly text: string;
+  readonly text: React.ReactNode;
   readonly children: React.ReactNode;
 }) => (
   <Tooltip>

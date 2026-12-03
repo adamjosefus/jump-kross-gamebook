@@ -68,8 +68,9 @@ const extensions = (
     }),
     ...historyKeymap,
   ]),
-  // A `===` line under text would read as a heading underline; here it divides segments.
-  markdown({ extensions: [{ remove: ['SetextHeading'] }] }),
+  // A `---` line under text would read as a heading underline, and alone as a rule; here it
+  // divides segments.
+  markdown({ extensions: [{ remove: ['SetextHeading', 'HorizontalRule'] }] }),
   syntaxHighlighting(MARKDOWN_LOOK),
   livePreviewPlugin,
   autocompletion({ override: [slashCommands], icons: false }),
@@ -114,7 +115,7 @@ export interface SegmentEditorProps {
 }
 
 /**
- * The segments of a node written as one text in a monospace font, like blocks in Notion: a `===`
+ * The segments of a node written as one text in a monospace font, like blocks in Notion: a `---`
  * line divides two segments and turns into a divider with the theme, `/` at the start of a line
  * offers commands. A segment's note is written in a popover of its divider. Markdown shows as the
  * players see it, its marks only where the cursor is.
@@ -130,8 +131,13 @@ export const SegmentEditor = ({
   className,
 }: SegmentEditorProps) => {
   const host = React.useRef<HTMLDivElement>(null);
-  /** The segments the editor starts with; later values come in through the second effect. */
+  /**
+   * The segments the editor is built from: the ones it starts with, then the latest, so an editor
+   * built anew, as its themes are turned off, does not bring back the text it was opened with.
+   */
   const initial = React.useRef(value);
+  /** Whether the editor takes the focus as it is built: asked for at first, kept when built anew. */
+  const focusFirst = React.useRef(autoFocus === true);
   const view = React.useRef<EditorView | null>(null);
   /** The segments the editor holds, so an echo of its own change does not reset it. */
   const known = React.useRef(JSON.stringify(value));
@@ -140,6 +146,10 @@ export const SegmentEditor = ({
   React.useEffect(() => {
     change.current = onChange;
   }, [onChange]);
+
+  React.useEffect(() => {
+    initial.current = value;
+  }, [value]);
 
   React.useEffect(() => {
     const text = segmentsToDoc(initial.current);
@@ -171,7 +181,8 @@ export const SegmentEditor = ({
       }),
     });
     view.current = created;
-    if (autoFocus === true) {
+    if (focusFirst.current) {
+      focusFirst.current = false;
       created.focus();
     }
 
@@ -188,10 +199,12 @@ export const SegmentEditor = ({
     window.addEventListener('keydown', closeCommands, { capture: true });
     return () => {
       window.removeEventListener('keydown', closeCommands, { capture: true });
+      // An editor built anew, as React does twice in development, has the focus this one had.
+      focusFirst.current = created.hasFocus;
       created.destroy();
       view.current = null;
     };
-  }, [autoFocus, readOnly, themes, firstThemeOutside]);
+  }, [readOnly, themes, firstThemeOutside]);
 
   React.useEffect(() => {
     const current = view.current;

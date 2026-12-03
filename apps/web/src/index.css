@@ -2,6 +2,8 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
+/* The hand of the summaries in the editor's reading; its files load only where it is used. */
+@import '@fontsource-variable/shantell-sans';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -117,6 +119,7 @@
   --font-heading: var(--font-sans);
   --font-sans: 'Geist Variable', sans-serif;
   --font-story: 'Noto Serif Variable', serif;
+  --font-summary: 'Shantell Sans Variable', sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -554,6 +557,8 @@ html:has(.player-page) {
   --xy-edge-stroke: var(--muted-foreground);
   --xy-edge-label-color: var(--foreground);
   --xy-edge-label-background-color: var(--graph-canvas);
+  /* A selected edge, as yellow as the line around a selected card. */
+  --graph-selected: var(--color-yellow-400);
   --xy-controls-button-background-color: var(--background);
   --xy-controls-button-color: var(--foreground);
   --xy-controls-button-border-color: var(--border);
@@ -567,6 +572,7 @@ html:has(.player-page) {
 .story-graph .react-flow.light {
   --xy-background-pattern-color: oklch(0.42 0 0);
   --xy-edge-stroke: oklch(0.32 0 0);
+  --graph-selected: var(--color-yellow-500);
 }
 
 .story-graph .react-flow.light .react-flow__node {

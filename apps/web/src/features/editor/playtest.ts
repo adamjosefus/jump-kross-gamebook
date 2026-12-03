@@ -1,6 +1,4 @@
-import type { PlayerView } from '@gamebook/api';
-
-import { NEXT_LABEL, type Draft, type DraftNode } from './draft';
+import type { Draft, DraftNode } from './draft';
 
 /**
  * A play through the draft, as the players would go: where it started and the choices taken, by
@@ -77,12 +75,118 @@ export const choose = (play: Play, walk: PlayWalk, index: number): Play => {
   };
 };
 
+/**
+ * The choice of the node `walk` reached that the key with `code` takes: the keys 1–9 by where
+ * they are, not by what they write, as a Czech keyboard writes letters with them. None for
+ * another key, a choice the node has not, or one leading to no node of the draft.
+ */
+export const choiceOfKey = (draft: Draft, walk: PlayWalk, code: string): number | undefined => {
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code)?.[1];
+  if (digit === undefined) {
+    return undefined;
+  }
+
+  const index = Number(digit) - 1;
+  const to = walk.nodes.at(-1)?.choices[index]?.to;
+  return draft.nodes.some((node) => node.id === to) ? index : undefined;
+};
+
 /** The play back at the `step`-th node of `walk`, the start being 0. */
 export const backTo = (play: Play, walk: PlayWalk, step: number): Play => ({
   ...play,
   start: walk.nodes[0]?.id ?? play.start,
   choices: walk.choices.slice(0, Math.max(0, step)),
 });
+
+/**
+ * Whether `play` goes along `other`: from the same start, by the first of `other`'s choices, so
+ * that it stands on `other`'s way or where `other` stands.
+ */
+export const isAlong = (play: Play, other: Play): boolean =>
+  play.start === other.start &&
+  play.choices.length <= other.choices.length &&
+  play.choices.every((index, step) => other.choices[step] === index);
+
+/**
+ * Where the reading was, kept when it moves from `previous` to `next`, so it can go back there:
+ * `left`, the place kept so far, or else `previous`. A move along the place keeps it, and reaching
+ * it lets it go. A step on by a choice of the reader's own, off the place's way, lets it go too;
+ * a jump (`how` is `'jump'`, a node picked on the graph or found) keeps it wherever it leads.
+ */
+export const placeKept = (
+  previous: Play,
+  next: Play,
+  left: Play | undefined,
+  how: 'read' | 'jump',
+): Play | undefined => {
+  const place = left ?? previous;
+  if (isAlong(next, place)) {
+    return next.choices.length < place.choices.length ? place : undefined;
+  }
+
+  if (how === 'read' && isAlong(previous, next) && isAlong(previous, place)) {
+    return undefined;
+  }
+
+  return place;
+};
+
+/**
+ * The indexes of the choices along the shortest way from `from` to `to` in `draft`: empty when
+ * they are the same node, undefined when `to` cannot be reached from `from`.
+ */
+const shortestWay = (draft: Draft, from: string, to: string): readonly number[] | undefined => {
+  const byId = new Map(draft.nodes.map((node) => [node.id, node]));
+  // How each node was first reached: from which node, by which choice.
+  const reachedBy = new Map<string, readonly [string, number] | undefined>([[from, undefined]]);
+  const queue = [from];
+  for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
+    if (at === to) {
+      const way: number[] = [];
+      for (let step = reachedBy.get(at); step !== undefined; step = reachedBy.get(step[0])) {
+        way.unshift(step[1]);
+      }
+
+      return way;
+    }
+
+    byId.get(at)?.choices.forEach((choice, index) => {
+      if (byId.has(choice.to) && !reachedBy.has(choice.to)) {
+        reachedBy.set(choice.to, [at, index]);
+        queue.push(choice.to);
+      }
+    });
+  }
+
+  return undefined;
+};
+
+/**
+ * The play moved to the node `id`, picked on the graph, keeping as much of its way as it can: back
+ * to it when it is on the way, on from the node the play stands on when the story leads there, or
+ * anew from the play's start along the shortest way. A node the start does not lead to starts a
+ * play of its own. Undefined when the draft has no node `id`.
+ */
+export const playTo = (draft: Draft, play: Play, walk: PlayWalk, id: string): Play | undefined => {
+  const step = walk.nodes.findLastIndex((node) => node.id === id);
+  if (step >= 0) {
+    return backTo(play, walk, step);
+  }
+
+  const first = walk.nodes[0];
+  const last = walk.nodes.at(-1);
+  const onwards = last === undefined ? undefined : shortestWay(draft, last.id, id);
+  if (onwards !== undefined) {
+    return { ...play, start: first?.id ?? play.start, choices: [...walk.choices, ...onwards] };
+  }
+
+  const anew = first === undefined ? undefined : shortestWay(draft, first.id, id);
+  if (first !== undefined && anew !== undefined) {
+    return { ...play, start: first.id, choices: anew };
+  }
+
+  return startPlay(draft, id);
+};
 
 /** The choices taken along `walk`, as the id of their node and their index in it. */
 export const walkEdges = (walk: PlayWalk): readonly (readonly [string, number])[] =>
@@ -97,32 +201,3 @@ export const walkCharacters = (walk: PlayWalk): number =>
     (sum, node) => sum + node.segments.reduce((inNode, segment) => inNode + segment.text.length, 0),
     0,
   );
-
-type PlayerNode = NonNullable<PlayerView['node']>;
-
-/**
- * A node of the draft as the player shows it: its segments, or its summary while none has a text
- * yet, and its choices in their order. A
- * choice without a text is „Další“ among others, and the plain arrow when it is the only one, as
- * in the game. A node without choices is an end.
- */
-export const playerNode = (node: DraftNode): PlayerNode => ({
-  id: node.id,
-  type: node.choices.length === 0 ? 'end' : 'passage',
-  segments: node.segments.every((segment) => segment.text.trim() === '')
-    ? // A node not written yet is read by its summary, so the play can go through it already.
-      [{ theme: node.segments[0]?.theme ?? 'default', content: node.summary }]
-    : node.segments.map((segment) => ({
-        theme: segment.theme ?? 'default',
-        content: segment.text,
-      })),
-  choices: node.choices.map((choice, index) => {
-    const label = choice.label.trim();
-    return {
-      index,
-      label: label === '' && node.choices.length > 1 ? NEXT_LABEL : label,
-    };
-  }),
-  scan: false,
-  timeStops: false,
-});

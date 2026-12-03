@@ -28,7 +28,7 @@ const meta = {
     docs: {
       description: {
         component:
-          '`===` a Enter rozdělí segment, `/` na začátku řádku nabídne příkazy, poznámka je v popoveru oddělovače, Backspace na začátku segmentu ho spojí s předchozím.',
+          '`---` (nebo `—-`) a Enter rozdělí segment, `/` na začátku řádku nabídne příkazy, poznámka je v popoveru oddělovače, Backspace na začátku segmentu ho spojí s předchozím.',
       },
     },
   },

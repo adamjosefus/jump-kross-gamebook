@@ -35,6 +35,7 @@ import {
   LABEL_FONT_SIZE,
   labelsOnLines,
   RouteEdgeView,
+  smoothLine,
   SCREEN_FOCUS_LINE,
   ScreenLines,
   type InitialFlowNode,
@@ -100,6 +101,7 @@ import {
   type CardEdit,
   type DotKey,
 } from './draft-node-card';
+import { readViewport, writeViewport } from './editor-view';
 
 /** How far the pointer may move on a dot, in pixels, and still make a click, not a drag. */
 const CLICK_DISTANCE = 4;
@@ -211,10 +213,16 @@ const DraftFlowCard = ({ id, data, selected }: NodeProps<DraftFlowNode>) => {
   // Only its size changes on the canvas; the node is written in the detail.
   const edit = editOf?.(id);
   const card = React.useRef<HTMLDivElement>(null);
+  /**
+   * A handle of the card is dragged now. Its height is not reported meanwhile: each one would lay
+   * the whole graph anew on every move of the pointer. It is reported once, when the handle is let
+   * go, and the graph is laid out then.
+   */
+  const [resizing, setResizing] = React.useState(false);
 
   React.useLayoutEffect(() => {
     const element = card.current;
-    if (element === null) {
+    if (element === null || resizing) {
       return undefined;
     }
 
@@ -228,7 +236,7 @@ const DraftFlowCard = ({ id, data, selected }: NodeProps<DraftFlowNode>) => {
     return () => {
       observer.disconnect();
     };
-  }, [id, onHeight]);
+  }, [id, onHeight, resizing]);
 
   // With Alt held, a press anywhere on the card is a press on its bottom right plus: the drag
   // draws a choice out of this node, dropped on a node it leads there, elsewhere to a new one.
@@ -312,6 +320,7 @@ const DraftFlowCard = ({ id, data, selected }: NodeProps<DraftFlowNode>) => {
         selected={selected}
         maxHeight={data.maxHeight}
         {...(edit === undefined ? {} : { edit })}
+        onResizing={setResizing}
         dot={dotOfCard}
       />
     </>
@@ -338,10 +347,10 @@ const RAISED_SOURCE_Z_INDEX = 1002;
 const RAISED_LABEL_Z_INDEX = 1003;
 
 /**
- * The selected edge: in the text's color like the line around a selected card, white on the dark
- * canvas; twice as thick, over the other edges.
+ * The selected edge and its label: yellow, as the line around a selected card
+ * (`--graph-selected`); twice as thick, over the other edges.
  */
-const SELECTED_COLOR = 'var(--foreground)';
+const SELECTED_COLOR = 'var(--graph-selected)';
 const SELECTED_STROKE = 'calc(2 * var(--xy-edge-stroke-width, 1))';
 const SELECTED_EDGE_Z_INDEX = 1000;
 
@@ -379,6 +388,13 @@ export interface DraftCanvasProps {
   readonly onChange?: (draft: Draft, field?: string) => void;
   /** Opens a node in the detail. */
   readonly onOpen?: (id: string) => void;
+  /** A node clicked alone on the graph, without Shift; also when it is selected already. */
+  readonly onPick?: (id: string) => void;
+  /**
+   * The node selected alone, by a click, a key or a card drawn out; none when nothing or more is
+   * selected. Told only when it changes, a rename included.
+   */
+  readonly onSelectNode?: (id: string | undefined) => void;
   /** How many times the gaps between the cards grow; 1 by default. */
   readonly spacing?: number;
   /** The arrows as smooth curves along their routes, not with right angles. */
@@ -387,6 +403,11 @@ export interface DraftCanvasProps {
   readonly played?: PlayedWay | undefined;
   /** How much of the canvas on the right something floating covers, in pixels; 0 by default. */
   readonly rightInset?: number;
+  /**
+   * The name the view of the graph is kept under in this browser, the draft's file; without one
+   * the view is not kept, and the draft is fitted in whole.
+   */
+  readonly viewKey?: string;
   readonly ref?: React.Ref<DraftCanvasHandle>;
   readonly className?: string;
 }
@@ -401,8 +422,8 @@ export interface PlayedWay {
 /** How opaque the cards and edges are that a play did not go through. */
 const UNPLAYED_OPACITY = 0.25;
 
-/** The color of the edges a play went along. */
-const PLAYED_COLOR = 'var(--color-sky-500)';
+/** The color of the edges a play went along: the text's, white on the dark theme. */
+const PLAYED_COLOR = 'var(--foreground)';
 
 /** What the page around can ask of the canvas. */
 export interface DraftCanvasHandle {
@@ -418,10 +439,13 @@ const Canvas = ({
   draft,
   onChange,
   onOpen,
+  onPick,
+  onSelectNode,
   spacing = 1,
   smoothEdges = false,
   played,
   rightInset = 0,
+  viewKey,
   ref,
   className,
 }: DraftCanvasProps) => {
@@ -491,6 +515,17 @@ const Canvas = ({
     setSelection(key === undefined ? NO_SELECTION : { nodes: [key], edges: [] });
   };
 
+  /** The id of the node selected alone. */
+  const selectedId = selected === undefined ? undefined : draft.nodes[indexOf(selected)]?.id;
+  /** The page's handler as it is now, so a new one each render tells nothing anew. */
+  const onSelectNodeNow = React.useRef(onSelectNode);
+  React.useLayoutEffect(() => {
+    onSelectNodeNow.current = onSelectNode;
+  });
+  React.useEffect(() => {
+    onSelectNodeNow.current?.(selectedId);
+  }, [selectedId]);
+
   /** The card being brought to the middle, till when, and how close. */
   const centering = React.useRef<{
     readonly key: string;
@@ -501,12 +536,17 @@ const Canvas = ({
   const pending = React.useRef<string>(undefined);
 
   /**
-   * Whether every layout is fitted in whole: from the start, and again after `fitNext`, till the
-   * author takes the view over, by a click, a drag or the wheel, or a card is brought to the
-   * middle. The cards are measured after the first layout and the graph laid out again, larger,
+   * Where the author left the graph, kept in this browser: it is shown again instead of the
+   * whole graph fitted in, till another draft is opened or imported.
+   */
+  const [kept] = React.useState(() => (viewKey === undefined ? undefined : readViewport(viewKey)));
+  /**
+   * Whether every layout is fitted in whole: from the start when no view is kept, and again after
+   * `fitNext`, till the author takes the view over, by a click, a drag or the wheel, or a card is
+   * brought to the middle. The cards are measured after the first layout and the graph laid out again, larger,
    * so fitting only the first would leave the graph cut off.
    */
-  const fitting = React.useRef(true);
+  const fitting = React.useRef(kept === undefined);
   const stopFitting = () => {
     fitting.current = false;
   };
@@ -643,17 +683,19 @@ const Canvas = ({
 
     // Flipped by the cleanup so a layout finishing after the draft changed is not applied.
     let current = true;
-    void layoutDraft(latest.current.keyed, { heights: latest.current.heights, spacing }).then(
-      ({ layout, out }) => {
-        if (current) {
-          setLaidOut({ key: structure, layout, out });
-        }
-      },
-    );
+    void layoutDraft(latest.current.keyed, {
+      heights: latest.current.heights,
+      spacing,
+      smooth: smoothEdges,
+    }).then(({ layout, out }) => {
+      if (current) {
+        setLaidOut({ key: structure, layout, out });
+      }
+    });
     return () => {
       current = false;
     };
-  }, [structure, measured, spacing]);
+  }, [structure, measured, spacing, smoothEdges]);
 
   /** The card at a point of the canvas, if any: where a dragged edge points or is dropped. */
   const keyAt = React.useCallback(
@@ -937,8 +979,7 @@ const Canvas = ({
           own === undefined
             ? { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 }
             : { x: own.x + own.width / 2, y: own.y + own.height / 2 };
-        // A smooth edge passes through its label's middle, so its labels stay there.
-        const anchor = smoothEdges && own !== undefined ? near : closestOnRoute(points, near);
+        const anchor = closestOnRoute(smoothEdges ? smoothLine(points) : points, near);
         // The text's own height, without the room the layout keeps for it to grow.
         const textHeight = (label: Box) => label.height / LABEL_GROW;
         const height = labels.reduce(
@@ -960,30 +1001,32 @@ const Canvas = ({
       }
     }
 
-    /**
-     * The labels on their lines, apart from the cards and each other; a smooth edge passes through
-     * its label where ELK placed it, so its labels stay there.
-     */
-    const onLines = smoothEdges
-      ? new Map<string, Box>()
-      : labelsOnLines(
-          keyed.nodes.flatMap((node) =>
-            node.choices.flatMap((choice, index) => {
-              const id = edgeId(node.id, index);
-              const laid = route(id);
-              return laid?.label === undefined || choice.to === NOWHERE
-                ? []
-                : [{ id, points: laid.points, label: laid.label }];
-            }),
-          ),
-          keyed.nodes.flatMap((node) => {
-            const at = laidOut?.layout.nodes.get(node.id);
-            const height = heights.get(node.id);
-            return at === undefined || height === undefined
-              ? []
-              : [{ ...at, width: widthOf(node), height }];
-          }),
-        );
+    /** The labels on their lines, apart from the cards and each other. */
+    const onLines = labelsOnLines(
+      keyed.nodes.flatMap((node) =>
+        node.choices.flatMap((choice, index) => {
+          const id = edgeId(node.id, index);
+          const laid = route(id);
+          return laid?.label === undefined || choice.to === NOWHERE
+            ? []
+            : [
+                {
+                  id,
+                  // A smooth edge's label goes onto its curve, which does not follow the route.
+                  points: smoothEdges ? smoothLine(laid.points) : laid.points,
+                  label: laid.label,
+                },
+              ];
+        }),
+      ),
+      keyed.nodes.flatMap((node) => {
+        const at = laidOut?.layout.nodes.get(node.id);
+        const height = heights.get(node.id);
+        return at === undefined || height === undefined
+          ? []
+          : [{ ...at, width: widthOf(node), height }];
+      }),
+    );
 
     /**
      * Close up every label shows; from afar those of the edge or card under the pointer, of the
@@ -1002,7 +1045,12 @@ const Canvas = ({
       source,
       target,
       markerEnd: ARROW_HEAD,
-      data: { points: route(id)?.points ?? [], dimmed: false, smooth: smoothEdges },
+      data: {
+        points: route(id)?.points ?? [],
+        dimmed: false,
+        smooth: smoothEdges,
+        upright: true,
+      },
     });
     /**
      * The edges are faded but those selected or under the pointer, merged into it, or into or out
@@ -1016,7 +1064,7 @@ const Canvas = ({
       activeCard(edge.target) ||
       (hovered?.kind === 'edge' && (parallel.get(edge.id) ?? [edge.id]).includes(hovered.id));
 
-    /** The selected edges in the text's color, and every edge into a selected card over its line. */
+    /** The selected edges in yellow, and every edge into a selected card over its line. */
     const marked = (edge: RouteEdge): RouteEdge => {
       const data = edge.data ?? { points: [], dimmed: false };
       const into = selection.nodes.includes(edge.target);
@@ -1069,6 +1117,7 @@ const Canvas = ({
               ...(label === undefined ? {} : { label }),
               dimmed: false,
               smooth: smoothEdges,
+              upright: true,
               ...(far && drawnOf(group) !== id ? { lineHidden: true } : {}),
               ...(labeled ? {} : { labelHidden: true }),
               ...(stack === undefined ? {} : { labelShift: stack.shift }),
@@ -1317,6 +1366,11 @@ const Canvas = ({
                 selectOne(node.id);
                 center(node.id);
               }
+
+              const picked = draft.nodes[indexOf(node.id)]?.id;
+              if (picked !== undefined) {
+                onPick?.(picked);
+              }
             }}
             onNodeDoubleClick={(event, node) => {
               // Not on a dot or a plus, which have their own clicks, nor in the room around.
@@ -1376,6 +1430,13 @@ const Canvas = ({
             colorMode={resolved}
             // Far enough out for the whole of a wide graph, as many ends side by side, in a small window.
             minZoom={MIN_ZOOM}
+            {...(kept === undefined ? {} : { defaultViewport: kept })}
+            // Each move kept, by the author or the editor, so a reload comes back to it.
+            onMoveEnd={(_event, viewport) => {
+              if (viewKey !== undefined) {
+                writeViewport(viewKey, viewport);
+              }
+            }}
             nodesDraggable={false}
             nodesConnectable={onChange !== undefined}
             zoomOnDoubleClick={false}

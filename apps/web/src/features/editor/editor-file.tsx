@@ -40,6 +40,7 @@ import {
   type FileStamp,
   type OpenedDraft,
 } from './draft-file';
+import { forgetViewport } from './editor-view';
 
 /** How long the editor waits after a change before saving, in ms. */
 const SAVE_DELAY = 500;
@@ -624,11 +625,17 @@ export const useFileChoice = () => {
   }, []);
 
   const attempt = React.useCallback(
-    async (run: () => Promise<OpenedDraft | undefined>) => {
+    async (run: () => Promise<OpenedDraft | undefined>, fresh = false) => {
       // What went wrong before is no longer the news.
       setError(undefined);
       try {
-        use(await run());
+        const chosen = await run();
+        // Another draft lies elsewhere: it is fitted in whole, not shown where the last one was.
+        if (fresh && chosen !== undefined) {
+          forgetViewport();
+        }
+
+        use(chosen);
       } catch (failure) {
         setError(failureText(failure));
       }
@@ -683,8 +690,8 @@ export const useFileChoice = () => {
     error,
     last,
     checking,
-    create: () => attempt(createDraftFile),
-    open: () => attempt(openDraftFile),
+    create: () => attempt(createDraftFile, true),
+    open: () => attempt(openDraftFile, true),
     saveAs: (draft: Draft, current: FileSystemFileHandle) =>
       attempt(() => saveDraftAs(draft, current)),
     goOn: (handle: FileSystemFileHandle) =>

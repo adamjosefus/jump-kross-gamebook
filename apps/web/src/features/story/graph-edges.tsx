@@ -116,9 +116,16 @@ export type RouteEdge = Edge<
     readonly labelZIndex?: number;
     /**
      * Drawn as a Bézier curve from the start to the end, not along the route with right angles;
-     * the curve passes through the middle of the label, where ELK placed it.
+     * the curve leaves and comes in the way the route does and passes through the middle of the
+     * label, where ELK placed it.
      */
     readonly smooth?: boolean;
+    /**
+     * With `smooth`, the curve is one piece, straight down out of the start and straight down into
+     * the end, as from a choice's dot into a card's top, and the label is not passed through: the
+     * caller places it on the curve, see `smoothLine`.
+     */
+    readonly upright?: boolean;
     /** Only the label is drawn: the line is merged into a parallel edge between the same nodes. */
     readonly lineHidden?: boolean;
     /**
@@ -208,6 +215,7 @@ const bezierPiece = (
  * before, up out of a card's top and into the other's bottom. The bends between are not followed;
  * with `through`, the middle of the label ELK placed, the curve passes there, so the label sits on
  * it in the room ELK kept for it, apart from the labels of other choices between the same cards.
+ * The story graph's smooth edges; the editor's are upright, see `smoothPath`.
  */
 export const bezierPath = (points: readonly XYPosition[], through?: XYPosition) => {
   const start = points[0];
@@ -231,6 +239,69 @@ export const bezierPath = (points: readonly XYPosition[], through?: XYPosition) 
     bezierPiece(start, through, leaving, onward, BEZIER_MIN_PULL / 2),
     bezierPiece(through, end, onward, coming, BEZIER_MIN_PULL / 2),
   ].join(' ');
+};
+
+/**
+ * How long a smooth edge's handles are, as a share of how far down, or up, it runs: long enough
+ * that it leaves its card and comes into the next one upright, and bends in one sweep between.
+ */
+const HANDLE_SHARE = 0.7;
+
+/** How long a smooth edge's handles are at least, in pixels, so a short one still bends softly. */
+const MIN_HANDLE = 40;
+
+/**
+ * A smooth edge as one Bézier curve from the route's start to its end, its two handles straight
+ * down out of the start and straight up from the end: it leaves a card's bottom and comes into
+ * the next one's top upright. The bends of the route between are not followed.
+ */
+const curveOf = (points: readonly XYPosition[]) => {
+  const start = points[0];
+  const end = points.at(-1);
+  if (start === undefined || end === undefined) {
+    return undefined;
+  }
+
+  const pull = Math.max(Math.abs(end.y - start.y) * HANDLE_SHARE, MIN_HANDLE);
+  return {
+    start,
+    first: { x: start.x, y: start.y + pull },
+    second: { x: end.x, y: end.y - pull },
+    end,
+  };
+};
+
+/** The smooth edge's path; see `curveOf`. */
+export const smoothPath = (points: readonly XYPosition[]) => {
+  const curve = curveOf(points);
+  if (curve === undefined) {
+    return '';
+  }
+
+  const { start, first, second, end } = curve;
+  return `M ${start.x} ${start.y} C ${first.x} ${first.y} ${second.x} ${second.y} ${end.x} ${end.y}`;
+};
+
+/** How many points of the curve `smoothLine` takes. */
+const CURVE_SAMPLES = 48;
+
+/** The curve of `smoothPath` as a line through many of its points, to put labels on it. */
+export const smoothLine = (points: readonly XYPosition[]): readonly XYPosition[] => {
+  const curve = curveOf(points);
+  if (curve === undefined) {
+    return [];
+  }
+
+  const { start, first, second, end } = curve;
+  return Array.from({ length: CURVE_SAMPLES + 1 }, (_slot, step) => {
+    const at = step / CURVE_SAMPLES;
+    const rest = 1 - at;
+    const weights = [rest ** 3, 3 * rest ** 2 * at, 3 * rest * at ** 2, at ** 3] as const;
+    return {
+      x: weights[0] * start.x + weights[1] * first.x + weights[2] * second.x + weights[3] * end.x,
+      y: weights[0] * start.y + weights[1] * first.y + weights[2] * second.y + weights[3] * end.y,
+    };
+  });
 };
 
 /**
@@ -310,9 +381,9 @@ const SLIDE_STEP = 6;
 
 /**
  * The labels' boxes with their middles on their lines, not beside them: at the point of the
- * route closest to where ELK placed the label, or as near it along the same piece of the line as
+ * route closest to where ELK placed the label, or as near it along the line, past its bends too, as
  * there is room, apart from the `obstacles` (the cards), the labels placed before and the places
- * ELK kept for the labels after. With no room on the piece the label stays where ELK placed it,
+ * ELK kept for the labels after. With no room on the line the label stays where ELK placed it,
  * which ELK kept free. The labels are
  * drawn `grow` times as large as laid out, and kept apart as such.
  */
@@ -339,7 +410,16 @@ export const labelsOnLines = (
     edges.map(({ id, points, label }, order) => {
       const middle = { x: label.x + label.width / 2, y: label.y + label.height / 2 };
       const near = closestOnRoute(points, middle);
-      // The piece of the line the closest point lies on, to slide along.
+      // How far along the whole line each point lies, to slide along it past its bends, as along
+      // the many short pieces a smooth edge's curve is taken as.
+      const reach = points.reduce<readonly number[]>((sums, point, index) => {
+        const before = points[index - 1];
+        return index === 0 || before === undefined
+          ? [0]
+          : [...sums, sums.at(-1)! + Math.hypot(point.x - before.x, point.y - before.y)];
+      }, []);
+      const length = reach.at(-1) ?? 0;
+      // The piece of the line the closest point lies on, and how far along the line that is.
       const piece = points.slice(1).findIndex((end, index) => {
         const start = points[index]!;
         return (
@@ -349,16 +429,24 @@ export const labelsOnLines = (
           near.y <= Math.max(start.y, end.y)
         );
       });
-      const start = points[piece] ?? near;
-      const end = points[piece + 1] ?? near;
-      const length = Math.hypot(end.x - start.x, end.y - start.y);
-      const along = length === 0 ? 0 : Math.hypot(near.x - start.x, near.y - start.y);
+      const pieceStart = points[piece];
+      const along =
+        pieceStart === undefined
+          ? 0
+          : (reach[piece] ?? 0) + Math.hypot(near.x - pieceStart.x, near.y - pieceStart.y);
       const boxAt = (distance: number): Box => {
-        const at = length === 0 ? 0 : distance / length;
+        const index = Math.max(
+          0,
+          reach.findIndex((sum, point) => point > 0 && sum >= distance) - 1,
+        );
+        const from = points[index] ?? near;
+        const to = points[index + 1] ?? from;
+        const span = (reach[index + 1] ?? 0) - (reach[index] ?? 0);
+        const at = span === 0 ? 0 : (distance - (reach[index] ?? 0)) / span;
         return {
           ...label,
-          x: start.x + at * (end.x - start.x) - label.width / 2,
-          y: start.y + at * (end.y - start.y) - label.height / 2,
+          x: from.x + at * (to.x - from.x) - label.width / 2,
+          y: from.y + at * (to.y - from.y) - label.height / 2,
         };
       };
 
@@ -399,14 +487,16 @@ export const RouteEdgeView = ({ data, markerEnd, style }: EdgeProps<RouteEdge>) 
 
   const smooth = data.smooth === true;
   const label = data.label;
-  const path = smooth
-    ? bezierPath(
-        data.points,
-        label === undefined
-          ? undefined
-          : { x: label.x + label.width / 2, y: label.y + label.height / 2 },
-      )
-    : roundedPath(data.points);
+  const path = !smooth
+    ? roundedPath(data.points)
+    : data.upright === true
+      ? smoothPath(data.points)
+      : bezierPath(
+          data.points,
+          label === undefined
+            ? undefined
+            : { x: label.x + label.width / 2, y: label.y + label.height / 2 },
+        );
   const line = data.focusLine ?? SCREEN_FOCUS_LINE;
   const drawn = data.lineHidden !== true;
   const gap = drawn && data.focusTarget === true ? focusLineGap(data.points, line) : undefined;

@@ -1,4 +1,9 @@
-import { initialEdgeId, layoutBoxes, spacedGaps } from '@/features/story/graph-layout';
+import {
+  initialEdgeId,
+  layoutBoxes,
+  spacedGaps,
+  type BoxLayout,
+} from '@/features/story/graph-layout';
 
 import { endsOf, startsOf, type Draft } from './draft';
 import { dotPlaces, widthOf, type DotKey } from './draft-node-card';
@@ -122,6 +127,11 @@ export interface LayoutRequest {
   readonly heights: ReadonlyMap<string, number>;
   /** How many times the gaps grow. */
   readonly spacing: number;
+  /**
+   * The edges are drawn as one curve each, straight from their dot to the card they lead to, not
+   * along their routes: see `inStartOrder`.
+   */
+  readonly smooth?: boolean;
 }
 
 /**
@@ -207,11 +217,54 @@ const layoutPass = (
   });
 
 /**
+ * The routes with the edges into each card entering it in the order of where they start, from
+ * the left, at the same points as before. An edge drawn as one curve straight from its start to
+ * its end follows no route, so the order the routes came in by does not keep the curves apart:
+ * one from far left entering right of others crosses them right above the card.
+ */
+const inStartOrder = (
+  edges: BoxLayout['edges'],
+  into: ReadonlyMap<string, readonly string[]>,
+): BoxLayout['edges'] => {
+  const moved = new Map(edges);
+  for (const ids of into.values()) {
+    const routes = ids.flatMap((id) => {
+      const route = edges.get(id);
+      return route === undefined || route.points.length < 2 ? [] : [{ id, route }];
+    });
+    const ends = routes
+      .map(({ route }) => route.points.at(-1)!)
+      .toSorted((left, right) => left.x - right.x);
+    const byStart = routes.toSorted(
+      (left, right) => left.route.points[0]!.x - right.route.points[0]!.x,
+    );
+    for (const [order, { id, route }] of byStart.entries()) {
+      const end = ends[order]!;
+      const [start, ...rest] = route.points;
+      const before = rest.at(-2);
+      // A point before the end stays straight above it, as the curve comes in upright.
+      moved.set(id, {
+        ...route,
+        points: [
+          start!,
+          ...rest.slice(0, -2),
+          ...(before === undefined ? [] : [{ x: end.x, y: before.y }]),
+          end,
+        ],
+      });
+    }
+  }
+
+  return moved;
+};
+
+/**
  * Laid out twice: the second time the edges enter each card in the order their routes came in
  * the first time, from the left, and leave it in the order their nodes lay the first time, from
  * the left, so they are short and do not cross right above or below the card. The order of the
  * choices is the story's, not the drawing's: the dots go where the edges cross the least. The
  * order of the dots comes back with the layout, by flow id, for the cards to draw them there.
+ * Smooth edges then enter in the order of where they start; see `inStartOrder`.
  */
 export const layoutDraft = async (draft: Draft, request: LayoutRequest) => {
   const into = incomingEdges(draft);
@@ -254,5 +307,10 @@ export const layoutDraft = async (draft: Draft, request: LayoutRequest) => {
       return [node.id, targets.toSorted((left, right) => across(left) - across(right))] as const;
     }),
   );
-  return { layout: await layoutPass(draft, request, sorted, out), out };
+  const layout = await layoutPass(draft, request, sorted, out);
+  return {
+    layout:
+      request.smooth === true ? { ...layout, edges: inStartOrder(layout.edges, sorted) } : layout,
+    out,
+  };
 };
