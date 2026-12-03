@@ -447,9 +447,15 @@ const Editor = ({
     };
   }, []);
 
+  /** The node the play stood on at the last step; nothing before a play starts. */
+  const playedBefore = React.useRef<string>(undefined);
+  // A play that starts brings its node close enough to read; each step on keeps the zoom the author
+  // chose, so a choice taken only moves the view.
   React.useEffect(() => {
+    const walking = playedBefore.current !== undefined;
+    playedBefore.current = playing;
     if (playing !== undefined) {
-      canvas.current?.reveal(playing);
+      canvas.current?.reveal(playing, { keepZoom: walking });
     }
   }, [playing]);
 

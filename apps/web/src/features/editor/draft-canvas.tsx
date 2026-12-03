@@ -427,8 +427,11 @@ const PLAYED_COLOR = 'var(--foreground)';
 
 /** What the page around can ask of the canvas. */
 export interface DraftCanvasHandle {
-  /** Selects the node `id` and brings it to the middle, close enough to read. */
-  readonly reveal: (id: string) => void;
+  /**
+   * Selects the node `id` and brings it to the middle, close enough to read; with `keepZoom`, at
+   * the zoom the view has, as a reading walks on from node to node.
+   */
+  readonly reveal: (id: string, options?: { readonly keepZoom?: boolean }) => void;
   /** Fits the whole draft in once it is laid out next, as after the draft was replaced. */
   readonly fitNext: () => void;
   /** The id of the node selected when it is the only thing selected. */
@@ -758,6 +761,9 @@ const Canvas = ({
         {
           zoom: scale,
           duration: MOVE_DURATION,
+          // Straight to the card: the default flight zooms out on the way and back in, so the
+          // cards flash their far summary for a moment.
+          interpolate: 'linear',
         },
       );
     },
@@ -822,7 +828,7 @@ const Canvas = ({
   React.useImperativeHandle(
     ref,
     () => ({
-      reveal: (id) => {
+      reveal: (id, options) => {
         const index = draft.nodes.findIndex((node) => {
           return node.id === id;
         });
@@ -839,7 +845,10 @@ const Canvas = ({
           return;
         }
 
-        center(key, Math.max(flow.getZoom(), FAR_ZOOM));
+        center(
+          key,
+          options?.keepZoom === true ? flow.getZoom() : Math.max(flow.getZoom(), FAR_ZOOM),
+        );
       },
       fitNext: () => {
         fitting.current = true;
