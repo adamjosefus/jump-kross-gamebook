@@ -11,20 +11,29 @@ import {
 } from '@/features/editor/segment-doc';
 
 describe('divider lines', () => {
-  it('write the theme after ===, none for the default one', () => {
-    expect(dividerLine(undefined)).toBe('===');
-    expect(dividerLine('default')).toBe('===');
-    expect(dividerLine('red')).toBe('=== red');
+  it('write the theme after ---, none for the default one', () => {
+    expect(dividerLine(undefined)).toBe('---');
+    expect(dividerLine('default')).toBe('---');
+    expect(dividerLine('red')).toBe('--- red');
+  });
+
+  it('read the dashes a keyboard made an em dash of, and the older ===', () => {
+    expect(isDivider('—-')).toBe(true);
+    expect(isDivider('-—')).toBe(true);
+    expect(isDivider('===')).toBe(true);
+    expect(dividerTheme('—- green')).toBe('green');
+    expect(isDivider('—')).toBe(false);
+    expect(isDivider('----')).toBe(false);
   });
 
   it('read the theme back, an unknown one as the default', () => {
-    expect(isDivider('===')).toBe(true);
-    expect(isDivider('===  red ')).toBe(true);
-    expect(isDivider('=== red green')).toBe(false);
+    expect(isDivider('---')).toBe(true);
+    expect(isDivider('---  red ')).toBe(true);
+    expect(isDivider('--- red green')).toBe(false);
     expect(isDivider('====')).toBe(false);
-    expect(dividerTheme('=== red')).toBe('red');
-    expect(dividerTheme('=== default')).toBeUndefined();
-    expect(dividerTheme('=== purple')).toBeUndefined();
+    expect(dividerTheme('--- red')).toBe('red');
+    expect(dividerTheme('--- default')).toBeUndefined();
+    expect(dividerTheme('--- purple')).toBeUndefined();
   });
 });
 
@@ -44,13 +53,13 @@ describe('segmentsToDoc and docToSegments', () => {
   it('write a divider, then the text of every segment, without the notes', () => {
     expect(segmentsToDoc(segments)).toBe(
       [
-        '===',
+        '---',
         'Voní to tu chlebem.',
         '',
         'Pekařka se usměje.',
-        '=== red',
+        '--- red',
         '**„Ven!“**',
-        '=== letter',
+        '--- letter',
         '',
       ].join('\n'),
     );
@@ -88,21 +97,23 @@ describe('segmentsToDoc and docToSegments', () => {
   });
   it('escape a line of the text that reads like a divider, and read it back as it was', () => {
     const tricky: readonly DraftSegment[] = [
-      { text: 'Nadpis\n===\nText', note: 'n1' },
-      { theme: 'red', text: '=== red\n\\===\n\\\\=== x\n=== red green', note: 'n2' },
+      { text: 'Nadpis\n===\nText\n---', note: 'n1' },
+      { theme: 'red', text: '=== red\n\\===\n\\\\=== x\n=== red green\n—-', note: 'n2' },
     ];
     const doc = segmentsToDoc(tricky);
     expect(doc).toBe(
       [
-        '===',
+        '---',
         'Nadpis',
         '\\===',
         'Text',
-        '=== red',
+        '\\---',
+        '--- red',
         '\\=== red',
         '\\\\===',
         '\\\\\\=== x',
         '=== red green',
+        '\\—-',
       ].join('\n'),
     );
     expect(docToSegments(doc, notesOf(tricky))).toEqual(tricky);
