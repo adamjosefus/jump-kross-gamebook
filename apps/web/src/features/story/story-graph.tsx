@@ -428,7 +428,21 @@ const nodeTypes = {
 export interface GraphInset {
   readonly left: number;
   readonly right: number;
+  /** Of the bars over the top, which the whole graph is fitted below; none by default. */
+  readonly top?: number;
 }
+
+/** Room around the whole graph when the view fits it, in screen pixels, past the panels. */
+const FIT_MARGIN = 24;
+
+/** The view's padding when it fits the whole graph: the margin, past the panels on its sides. */
+const fitPadding = (inset: GraphInset) =>
+  ({
+    top: `${(inset.top ?? 0) + FIT_MARGIN}px`,
+    right: `${inset.right + FIT_MARGIN}px`,
+    bottom: `${FIT_MARGIN}px`,
+    left: `${inset.left + FIT_MARGIN}px`,
+  }) as const;
 
 const NO_INSET: GraphInset = { left: 0, right: 0 };
 
@@ -758,12 +772,13 @@ export const StoryGraph = ({
           colorMode={resolved}
           // A focused node sets the view itself.
           fitView={focus === undefined}
+          fitViewOptions={{ padding: fitPadding(inset) }}
           minZoom={0.1}
           nodesConnectable={false}
           proOptions={{ hideAttribution: true }}
         >
           <Background />
-          <Controls showInteractive={false} />
+          <Controls showInteractive={false} fitViewOptions={{ padding: fitPadding(inset) }} />
           {/* The edges' labels shrink with the canvas more slowly than the cards, so they stay
             legible from afar; but at most half again as large as the room laid out for them, not
             larger as the editor's: the labels here are many and close, and would cover each

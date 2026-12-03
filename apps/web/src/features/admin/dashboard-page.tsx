@@ -83,6 +83,9 @@ const readPanel = (stored: unknown): PanelState =>
     ? { open: stored.open === true, pinned: stored.pinned === true }
     : CLOSED;
 
+/** How high the bars over the top of the graph reach, in screen pixels, with their margin. */
+const TOP_BARS = 72;
+
 /** Without anything remembered, the graph is alone on the page. */
 const NO_PANELS: PanelStates = { teams: CLOSED, log: CLOSED };
 
@@ -303,6 +306,8 @@ export const DashboardPage = () => {
           view={view}
           teams={teams}
           visits={overview.data.visits}
+          // The whole graph opens below the bars of the top: the tabs and what the graph is.
+          inset={{ left: 0, right: 0, top: TOP_BARS }}
           onPaneClick={() =>
             setPanels({
               teams: { ...panels.teams, open: panels.teams.open && panels.teams.pinned },
