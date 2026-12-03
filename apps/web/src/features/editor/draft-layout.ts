@@ -1,8 +1,8 @@
 import {
   initialEdgeId,
+  inStartOrder,
   layoutBoxes,
   spacedGaps,
-  type BoxLayout,
 } from '@/features/story/graph-layout';
 
 import { endsOf, startsOf, type Draft } from './draft';
@@ -215,48 +215,6 @@ const layoutPass = (
     finalPorts: new Map(endsOf(draft).map((node) => [node.id, portId(node.id, 'new')])),
     // Every end has its own ring: a story can end in several places, and they need not meet.
   });
-
-/**
- * The routes with the edges into each card entering it in the order of where they start, from
- * the left, at the same points as before. An edge drawn as one curve straight from its start to
- * its end follows no route, so the order the routes came in by does not keep the curves apart:
- * one from far left entering right of others crosses them right above the card.
- */
-const inStartOrder = (
-  edges: BoxLayout['edges'],
-  into: ReadonlyMap<string, readonly string[]>,
-): BoxLayout['edges'] => {
-  const moved = new Map(edges);
-  for (const ids of into.values()) {
-    const routes = ids.flatMap((id) => {
-      const route = edges.get(id);
-      return route === undefined || route.points.length < 2 ? [] : [{ id, route }];
-    });
-    const ends = routes
-      .map(({ route }) => route.points.at(-1)!)
-      .toSorted((left, right) => left.x - right.x);
-    const byStart = routes.toSorted(
-      (left, right) => left.route.points[0]!.x - right.route.points[0]!.x,
-    );
-    for (const [order, { id, route }] of byStart.entries()) {
-      const end = ends[order]!;
-      const [start, ...rest] = route.points;
-      const before = rest.at(-2);
-      // A point before the end stays straight above it, as the curve comes in upright.
-      moved.set(id, {
-        ...route,
-        points: [
-          start!,
-          ...rest.slice(0, -2),
-          ...(before === undefined ? [] : [{ x: end.x, y: before.y }]),
-          end,
-        ],
-      });
-    }
-  }
-
-  return moved;
-};
 
 /**
  * Laid out twice: the second time the edges enter each card in the order their routes came in

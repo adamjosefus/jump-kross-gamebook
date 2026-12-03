@@ -40,13 +40,16 @@ export interface BoxLayout {
   readonly groups: ReadonlyMap<string, Box>;
 }
 
-/** A fixed point on a node's border where its edges start or end, e.g. at a choice's button. */
+/**
+ * A point on a node's border where its edges start or end, e.g. at a choice's button. Without `x`
+ * and `y`, ELK places it on its side itself, in the order that crosses the edges the least.
+ */
 export interface LayoutPort {
   /** Unique among all ports of the layout. */
   readonly id: string;
-  /** From the node's top left corner. */
-  readonly x: number;
-  readonly y: number;
+  /** From the node's top left corner; a node's ports have places all or none. */
+  readonly x?: number;
+  readonly y?: number;
   readonly side: 'NORTH' | 'EAST' | 'SOUTH' | 'WEST';
 }
 
@@ -255,12 +258,17 @@ export const layoutBoxes = async ({
       id,
       width,
       height,
-      layoutOptions: { 'elk.portConstraints': 'FIXED_POS', ...layer(id) },
+      layoutOptions: {
+        'elk.portConstraints': ports.every((port) => port.x !== undefined)
+          ? 'FIXED_POS'
+          : 'FIXED_SIDE',
+        ...layer(id),
+      },
       ports: ports.map((port) => {
         return {
           id: port.id,
-          x: port.x,
-          y: port.y,
+          ...(port.x === undefined ? {} : { x: port.x }),
+          ...(port.y === undefined ? {} : { y: port.y }),
           width: 0,
           height: 0,
           layoutOptions: { 'elk.port.side': port.side },
@@ -372,4 +380,46 @@ export const layoutBoxes = async ({
       [result, ...all].flatMap((node) => node.edges ?? []).map((edge) => [edge.id, routeOf(edge)]),
     ),
   };
+};
+
+/**
+ * The routes with the edges into each card entering it in the order of where they start, from
+ * the left, at the same points as before. An edge drawn as one curve straight from its start to
+ * its end follows no route, so the order the routes came in by does not keep the curves apart:
+ * one from far left entering right of others crosses them right above the card.
+ */
+export const inStartOrder = (
+  edges: BoxLayout['edges'],
+  into: ReadonlyMap<string, readonly string[]>,
+): BoxLayout['edges'] => {
+  const moved = new Map(edges);
+  for (const ids of into.values()) {
+    const routes = ids.flatMap((id) => {
+      const route = edges.get(id);
+      return route === undefined || route.points.length < 2 ? [] : [{ id, route }];
+    });
+    const ends = routes
+      .map(({ route }) => route.points.at(-1)!)
+      .toSorted((left, right) => left.x - right.x);
+    const byStart = routes.toSorted(
+      (left, right) => left.route.points[0]!.x - right.route.points[0]!.x,
+    );
+    for (const [order, { id, route }] of byStart.entries()) {
+      const end = ends[order]!;
+      const [start, ...rest] = route.points;
+      const before = rest.at(-2);
+      // A point before the end stays straight above it, as the curve comes in upright.
+      moved.set(id, {
+        ...route,
+        points: [
+          start!,
+          ...rest.slice(0, -2),
+          ...(before === undefined ? [] : [{ x: end.x, y: before.y }]),
+          end,
+        ],
+      });
+    }
+  }
+
+  return moved;
 };

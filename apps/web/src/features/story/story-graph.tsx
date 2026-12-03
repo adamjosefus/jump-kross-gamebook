@@ -32,9 +32,11 @@ import {
   ARROW_HEAD,
   FinalDot,
   InitialDot,
+  labelsOnLines,
   RouteEdgeView,
   ScreenLines,
   SELECTED_OUTLINE,
+  smoothLine,
   type FinalFlowNode,
   type InitialFlowNode,
   type RouteEdge,
@@ -44,6 +46,7 @@ import {
   finalRingId,
   INITIAL_ID,
   initialEdgeId,
+  inStartOrder,
   layoutBoxes,
   spacedGaps,
   type BoxLayout,
@@ -103,33 +106,80 @@ const startsOf = (graph: GameGraph) =>
   graph.order.filter((id) => graph.nodes[id]!.type === 'start');
 const endsOf = (graph: GameGraph) => graph.order.filter((id) => graph.nodes[id]!.type === 'end');
 
+/** Ports of a smooth graph's edges: each leaves its card's bottom and enters the next one's top. */
+const exitPort = (edge: string) => `${edge}:out`;
+const entryPort = (edge: string) => `${edge}:in`;
+
 /**
  * Layered top-down layout; depends only on the nodes and edges, not on the previews. With
  * `grouped`, the nodes of each chapter are laid out inside a box of their own; `spacing` times
- * the gaps between the nodes.
+ * the gaps between the nodes. With `smooth`, every edge leaves its card's bottom and enters the
+ * next one's top, an edge back up to an earlier card too, and the edges into a card enter it in
+ * the order of where they start, as in the editor: they are drawn as one upright curve each.
  */
-const layout = (graph: GameGraph, grouped: boolean, spacing: number): Promise<BoxLayout> => {
+const layout = async (
+  graph: GameGraph,
+  grouped: boolean,
+  spacing: number,
+  smooth: boolean,
+): Promise<BoxLayout> => {
   const hasIntro = Object.hasOwn(graph.nodes, graph.introNode);
-  return layoutBoxes({
-    nodes: graph.order.map((id) => ({ id, width: NODE_WIDTH, height: NODE_HEIGHT })),
-    edges: [
-      ...graph.order.flatMap((id) =>
-        graph.nodes[id]!.choices.map((choice, index) => ({
-          id: edgeId(id, index),
-          source: id,
-          target: choice.target,
-          label: choice.label,
-        })),
-      ),
-      ...(hasIntro
-        ? startsOf(graph).map((id) => ({
-            id: loginEdgeId(id),
-            source: graph.introNode,
-            target: id,
-            label: LOGIN_LABEL,
-          }))
-        : []),
-    ],
+  const edges = [
+    ...graph.order.flatMap((id) =>
+      graph.nodes[id]!.choices.map((choice, index) => ({
+        id: edgeId(id, index),
+        source: id,
+        target: choice.target,
+        label: choice.label,
+      })),
+    ),
+    ...(hasIntro
+      ? startsOf(graph).map((id) => ({
+          id: loginEdgeId(id),
+          source: graph.introNode,
+          target: id,
+          label: LOGIN_LABEL,
+        }))
+      : []),
+  ].filter((edge) => Object.hasOwn(graph.nodes, edge.target));
+  const ends = endsOf(graph);
+  /** The edges into each node, the start dot's included. */
+  const into = new Map(
+    graph.order.map((id) => [
+      id,
+      [
+        ...(hasIntro && id === graph.introNode ? [initialEdgeId(id)] : []),
+        ...edges.filter((edge) => edge.target === id).map((edge) => edge.id),
+      ],
+    ]),
+  );
+  const result = await layoutBoxes({
+    nodes: graph.order.map((id) => ({
+      id,
+      width: NODE_WIDTH,
+      height: NODE_HEIGHT,
+      ...(smooth
+        ? {
+            ports: [
+              ...(into.get(id) ?? []).map((edge) => ({
+                id: entryPort(edge),
+                side: 'NORTH' as const,
+              })),
+              ...[
+                ...edges.filter((edge) => edge.source === id).map((edge) => edge.id),
+                ...(ends.includes(id) ? [finalEdgeId(id)] : []),
+              ].map((edge) => ({ id: exitPort(edge), side: 'SOUTH' as const })),
+            ],
+          }
+        : {}),
+    })),
+    edges: smooth
+      ? edges.map((edge) => ({
+          ...edge,
+          sourcePort: exitPort(edge.id),
+          targetPort: entryPort(edge.id),
+        }))
+      : edges,
     ...(grouped
       ? {
           groups: graph.chapters.map((chapter) => ({
@@ -140,9 +190,18 @@ const layout = (graph: GameGraph, grouped: boolean, spacing: number): Promise<Bo
       : {}),
     initial: hasIntro ? [graph.introNode] : [],
     // Every end has its own ring, as in the editor: a story can end in several places.
-    final: endsOf(graph),
+    final: ends,
+    ...(smooth
+      ? {
+          initialPorts: new Map(
+            hasIntro ? [[graph.introNode, entryPort(initialEdgeId(graph.introNode))]] : [],
+          ),
+          finalPorts: new Map(ends.map((id) => [id, exitPort(finalEdgeId(id))])),
+        }
+      : {}),
     options: spacedGaps(spacing),
   });
+  return smooth ? { ...result, edges: inStartOrder(result.edges, into) } : result;
 };
 
 const edgeTypes = { route: RouteEdgeView } as const;
@@ -443,14 +502,14 @@ export const StoryGraph = ({
   const smooth = edgeStyle === 'smooth';
 
   const structure = React.useMemo(
-    () => `${grouped ? 'grouped:' : ''}${spacing}:${structureOf(graph)}`,
-    [graph, grouped, spacing],
+    () => `${grouped ? 'grouped:' : ''}${smooth ? 'smooth:' : ''}${spacing}:${structureOf(graph)}`,
+    [graph, grouped, spacing, smooth],
   );
   React.useEffect(() => {
     // Flipped by the cleanup so a layout finishing after the graph changed is not applied.
     let current = true;
     const cached = layouts.get(structure);
-    const pending = cached ?? layout(graph, grouped, SPACING_FACTOR[spacing]);
+    const pending = cached ?? layout(graph, grouped, SPACING_FACTOR[spacing], smooth);
     if (cached === undefined) {
       layouts.set(structure, pending);
     }
@@ -463,7 +522,7 @@ export const StoryGraph = ({
     return () => {
       current = false;
     };
-  }, [graph, structure, grouped, spacing]);
+  }, [graph, structure, grouped, spacing, smooth]);
 
   // ReactFlow's `nodes` and `edges` props take mutable arrays; the memos are never changed here.
   const nodes = React.useMemo<
@@ -537,116 +596,149 @@ export const StoryGraph = ({
 
   // An edge to a node that does not exist (reported by `graphProblems`) is left out, like in
   // `layout`; React Flow would log an error on every render otherwise.
-  const edges = React.useMemo<RouteEdge[]>(
-    () =>
-      [
-        ...graph.order.flatMap((id) =>
-          graph.nodes[id]!.choices.flatMap((choice, index): readonly RouteEdge[] => {
-            if (!Object.hasOwn(graph.nodes, choice.target)) {
-              return [];
-            }
+  const edges = React.useMemo<RouteEdge[]>(() => {
+    const laid: readonly RouteEdge[] = [
+      ...graph.order.flatMap((id) =>
+        graph.nodes[id]!.choices.flatMap((choice, index): readonly RouteEdge[] => {
+          if (!Object.hasOwn(graph.nodes, choice.target)) {
+            return [];
+          }
 
-            const route = laidOut?.layout.edges.get(edgeId(id, index));
-            return [
-              {
-                id: edgeId(id, index),
-                type: 'route',
-                source: id,
-                target: choice.target,
-                markerEnd: ARROW_HEAD,
-                data: {
-                  points: route?.points ?? [],
-                  text: choice.label,
-                  qr: choice.code !== undefined,
-                  ...(route?.label === undefined ? {} : { label: route.label }),
-                  // Paths the start never takes are dimmed.
-                  dimmed: choice.available === false || !graph.nodes[id]!.reached,
-                },
-                // Dashed in screen pixels, as the line is one screen pixel wide at any zoom.
-                ...(choice.conditional
-                  ? {
-                      style: {
-                        strokeDasharray:
-                          'calc(6px * var(--zoom-out, 1)) calc(4px * var(--zoom-out, 1))',
-                      },
-                    }
-                  : {}),
+          const route = laidOut?.layout.edges.get(edgeId(id, index));
+          return [
+            {
+              id: edgeId(id, index),
+              type: 'route',
+              source: id,
+              target: choice.target,
+              markerEnd: ARROW_HEAD,
+              data: {
+                points: route?.points ?? [],
+                text: choice.label,
+                qr: choice.code !== undefined,
+                ...(route?.label === undefined ? {} : { label: route.label }),
+                // Paths the start never takes are dimmed.
+                dimmed: choice.available === false || !graph.nodes[id]!.reached,
               },
-            ];
-          }),
-        ),
-        ...(Object.hasOwn(graph.nodes, graph.introNode)
-          ? [
-              {
-                id: initialEdgeId(graph.introNode),
-                type: 'route',
-                source: INITIAL_ID,
-                target: graph.introNode,
-                markerEnd: ARROW_HEAD,
-                data: {
-                  points: laidOut?.layout.edges.get(initialEdgeId(graph.introNode))?.points ?? [],
-                  dimmed: false,
-                },
-              } satisfies RouteEdge,
-            ]
-          : []),
-        ...startsOf(graph).map((id): RouteEdge => {
-          const route = laidOut?.layout.edges.get(loginEdgeId(id));
-          return {
-            id: loginEdgeId(id),
-            type: 'route',
-            source: graph.introNode,
-            target: id,
-            markerEnd: ARROW_HEAD,
-            data: {
-              points: route?.points ?? [],
-              text: LOGIN_LABEL,
-              qr: true,
-              ...(route?.label === undefined ? {} : { label: route.label }),
-              dimmed: !graph.nodes[id]!.reached,
+              // Dashed in screen pixels, as the line is one screen pixel wide at any zoom.
+              ...(choice.conditional
+                ? {
+                    style: {
+                      strokeDasharray:
+                        'calc(6px * var(--zoom-out, 1)) calc(4px * var(--zoom-out, 1))',
+                    },
+                  }
+                : {}),
             },
-          };
+          ];
         }),
-        ...endsOf(graph).map((id): RouteEdge => ({
-          id: finalEdgeId(id),
+      ),
+      ...(Object.hasOwn(graph.nodes, graph.introNode)
+        ? [
+            {
+              id: initialEdgeId(graph.introNode),
+              type: 'route',
+              source: INITIAL_ID,
+              target: graph.introNode,
+              markerEnd: ARROW_HEAD,
+              data: {
+                points: laidOut?.layout.edges.get(initialEdgeId(graph.introNode))?.points ?? [],
+                dimmed: false,
+              },
+            } satisfies RouteEdge,
+          ]
+        : []),
+      ...startsOf(graph).map((id): RouteEdge => {
+        const route = laidOut?.layout.edges.get(loginEdgeId(id));
+        return {
+          id: loginEdgeId(id),
           type: 'route',
-          source: id,
-          target: finalRingId(id),
+          source: graph.introNode,
+          target: id,
           markerEnd: ARROW_HEAD,
           data: {
-            points: laidOut?.layout.edges.get(finalEdgeId(id))?.points ?? [],
+            points: route?.points ?? [],
+            text: LOGIN_LABEL,
+            qr: true,
+            ...(route?.label === undefined ? {} : { label: route.label }),
             dimmed: !graph.nodes[id]!.reached,
           },
-        })),
-      ]
-        .map((edge: RouteEdge): RouteEdge =>
-          edge.data === undefined ? edge : { ...edge, data: { ...edge.data, smooth } },
+        };
+      }),
+      ...endsOf(graph).map((id): RouteEdge => ({
+        id: finalEdgeId(id),
+        type: 'route',
+        source: id,
+        target: finalRingId(id),
+        markerEnd: ARROW_HEAD,
+        data: {
+          points: laidOut?.layout.edges.get(finalEdgeId(id))?.points ?? [],
+          dimmed: !graph.nodes[id]!.reached,
+        },
+      })),
+    ];
+    /**
+     * A smooth edge's label moved from its route onto its curve, which does not follow the route,
+     * apart from the cards and each other, as in the editor.
+     */
+    const onCurves = smooth
+      ? labelsOnLines(
+          laid.flatMap((edge) =>
+            edge.data?.label === undefined
+              ? []
+              : [{ id: edge.id, points: smoothLine(edge.data.points), label: edge.data.label }],
+          ),
+          graph.order.flatMap((id) => {
+            const at = laidOut?.layout.nodes.get(id);
+            return at === undefined ? [] : [{ ...at, width: NODE_WIDTH, height: NODE_HEIGHT }];
+          }),
         )
-        .map((edge: RouteEdge) =>
-          edge.data?.qr === true
-            ? {
-                ...edge,
-                markerEnd: { ...ARROW_HEAD, color: SCAN_EDGE_COLOR[resolved] },
-                style: { ...edge.style, stroke: SCAN_EDGE_COLOR[resolved] },
-                data: { ...edge.data, color: SCAN_EDGE_COLOR[resolved] },
-              }
-            : edge,
-        )
-        .map((edge: RouteEdge) =>
-          edge.target === focus && edge.data !== undefined
-            ? {
-                ...edge,
-                zIndex: FOCUSED_EDGE_Z_INDEX,
-                data: {
-                  ...edge.data,
-                  focusTarget: true,
-                  labelZIndex: FOCUSED_EDGE_Z_INDEX + 1,
-                },
-              }
-            : edge,
-        ),
-    [graph, laidOut, resolved, focus, smooth],
-  );
+      : undefined;
+    return laid
+      .map((edge: RouteEdge): RouteEdge => {
+        if (edge.data === undefined) {
+          return edge;
+        }
+
+        if (onCurves === undefined) {
+          return { ...edge, data: { ...edge.data, smooth } };
+        }
+
+        const label = onCurves.get(edge.id);
+        return {
+          ...edge,
+          data: {
+            ...edge.data,
+            smooth,
+            upright: true,
+            ...(label === undefined ? {} : { label }),
+          },
+        };
+      })
+      .map((edge: RouteEdge) =>
+        edge.data?.qr === true
+          ? {
+              ...edge,
+              markerEnd: { ...ARROW_HEAD, color: SCAN_EDGE_COLOR[resolved] },
+              style: { ...edge.style, stroke: SCAN_EDGE_COLOR[resolved] },
+              data: { ...edge.data, color: SCAN_EDGE_COLOR[resolved] },
+            }
+          : edge,
+      )
+      .map((edge: RouteEdge) =>
+        edge.target === focus && edge.data !== undefined
+          ? {
+              ...edge,
+              zIndex: FOCUSED_EDGE_Z_INDEX,
+              data: {
+                ...edge.data,
+                focusTarget: true,
+                labelZIndex: FOCUSED_EDGE_Z_INDEX + 1,
+              },
+            }
+          : edge,
+      );
+  }, [graph, laidOut, resolved, focus, smooth]);
 
   return (
     <div className={cn('story-graph relative size-full', className)}>
