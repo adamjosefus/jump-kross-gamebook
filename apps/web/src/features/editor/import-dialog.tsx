@@ -78,6 +78,8 @@ const DRAFT_ACCEPT = '.json,application/json';
 export const ImportMenu = ({ onImport }: { readonly onImport: (source: ImportSource) => void }) => {
   const mermaidPicker = React.useRef<HTMLInputElement>(null);
   const draftPicker = React.useRef<HTMLInputElement>(null);
+  /** Whether the menu closes by an item chosen, not by Esc or a click outside. */
+  const chose = React.useRef(false);
   const picked = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     // The same file picked again is read again.
@@ -103,13 +105,18 @@ export const ImportMenu = ({ onImport }: { readonly onImport: (source: ImportSou
         <DropdownMenuContent
           align='end'
           className='w-72'
-          // The focus is not given back to the icon, whose tooltip would show and stay.
+          // After an item chosen the focus is not given back to the icon, whose tooltip would
+          // show and stay; closed by Esc it is, so the keyboard keeps its place in the toolbar.
           onCloseAutoFocus={(event) => {
-            event.preventDefault();
+            if (chose.current) {
+              chose.current = false;
+              event.preventDefault();
+            }
           }}
         >
           <DropdownMenuItem
             onSelect={() => {
+              chose.current = true;
               mermaidPicker.current?.click();
             }}
           >
@@ -121,6 +128,7 @@ export const ImportMenu = ({ onImport }: { readonly onImport: (source: ImportSou
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
+              chose.current = true;
               onImport({ kind: 'text' });
             }}
           >
@@ -133,6 +141,7 @@ export const ImportMenu = ({ onImport }: { readonly onImport: (source: ImportSou
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onSelect={() => {
+              chose.current = true;
               draftPicker.current?.click();
             }}
           >

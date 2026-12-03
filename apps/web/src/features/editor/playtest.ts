@@ -75,6 +75,22 @@ export const choose = (play: Play, walk: PlayWalk, index: number): Play => {
   };
 };
 
+/**
+ * The choice of the node `walk` reached that the key with `code` takes: the keys 1–9 by where
+ * they are, not by what they write, as a Czech keyboard writes letters with them. None for
+ * another key, a choice the node has not, or one leading to no node of the draft.
+ */
+export const choiceOfKey = (draft: Draft, walk: PlayWalk, code: string): number | undefined => {
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code)?.[1];
+  if (digit === undefined) {
+    return undefined;
+  }
+
+  const index = Number(digit) - 1;
+  const to = walk.nodes.at(-1)?.choices[index]?.to;
+  return draft.nodes.some((node) => node.id === to) ? index : undefined;
+};
+
 /** The play back at the `step`-th node of `walk`, the start being 0. */
 export const backTo = (play: Play, walk: PlayWalk, step: number): Play => ({
   ...play,

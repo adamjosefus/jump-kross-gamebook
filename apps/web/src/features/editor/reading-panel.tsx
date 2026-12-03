@@ -32,7 +32,7 @@ import {
   type Play,
   type PlayWalk,
 } from './playtest';
-import { readStateOf, type ReadingMode, type ReadState } from './reading';
+import { readCount, readStateOf, type ReadingMode, type ReadState } from './reading';
 
 /** The color of a node's id tag, by its place in the draft, as on the canvas. */
 const colorOf = (draft: Draft, id: string) => {
@@ -382,9 +382,13 @@ const IdCopy = ({ draft, id }: { readonly draft: Draft; readonly id: string }) =
           onClick={(event) => {
             // Not a click on the node, which would take the reading back to it.
             event.stopPropagation();
-            void navigator.clipboard.writeText(id).then(() => {
-              setCopied(true);
-            });
+            // A clipboard the browser keeps closed copies nothing, and nothing is shown.
+            void navigator.clipboard.writeText(id).then(
+              () => {
+                setCopied(true);
+              },
+              () => undefined,
+            );
           }}
         >
           {copied ? <IconCheck className='size-3.5' stroke={3} /> : 'ID'}
@@ -567,7 +571,7 @@ export interface ReadingPanelProps {
 /**
  * A reading of the draft beside the canvas, to read one line of the story through: the way from
  * its start as one piece of prose, the nodes parted by lines across the panel, each with its small
- * header, its segments parted by short dashed rules and the choice taken under it; the choices of
+ * header, its segments parted by three small dots and the choice taken under it; the choices of
  * the node reached right under its text. It shows the summaries only, or the content with the summary standing in for a node
  * not written yet. Nodes are marked read by hand, and the marks are kept in the draft.
  */
@@ -593,6 +597,7 @@ export const ReadingPanel = ({
   /** The node the reading stands on, scrolled to at each step. */
   const reached = React.useRef<HTMLElement>(null);
   const steps = walk.nodes.length;
+  const reachedId = walk.nodes.at(-1)?.id;
   /** Whether the way was scrolled to once already. */
   const shown = React.useRef(false);
   // A step on scrolls to the end of the node reached, at once as the panel opens and smoothly
@@ -601,14 +606,15 @@ export const ReadingPanel = ({
   React.useEffect(() => {
     const element = scroller.current;
     const node = reached.current;
-    if (steps > 0 && element !== null && node !== null) {
+    if (steps > 0 && reachedId !== undefined && element !== null && node !== null) {
       element.scrollTo({
         top: node.offsetTop + node.offsetHeight + 24 - element.clientHeight,
         behavior: shown.current ? 'smooth' : 'auto',
       });
       shown.current = true;
     }
-  }, [steps]);
+    // The node reached too: a click on the graph may move the reading to a way as long.
+  }, [steps, reachedId]);
 
   const leftWalk = React.useMemo(
     () => (left === undefined ? undefined : walkPlay(draft, left)),
@@ -618,7 +624,7 @@ export const ReadingPanel = ({
   const along = left !== undefined && isAlong(play, left);
   const ahead = along && leftWalk !== undefined ? leftWalk.nodes.slice(steps) : [];
 
-  const read = draft.nodes.filter((node) => node.readAt !== undefined).length;
+  const read = readCount(draft);
   return (
     <aside
       ref={panel}
@@ -660,7 +666,7 @@ export const ReadingPanel = ({
         {read > 0 && (
           <RemoveButton
             title='Zrušit všechna přečtení'
-            question={`Zrušit přečtení ${nodesText(read)}?`}
+            question={`Zrušit značku přečtení u všech uzlů (${read})?`}
             detail='Značky zmizí ze všech uzlů konceptu. Vrátit to jde tlačítkem Zpět.'
             confirmText='Zrušit přečtení'
             className='flex h-7 items-center gap-1 px-2 text-xs'

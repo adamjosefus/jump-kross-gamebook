@@ -86,6 +86,7 @@ import { ImportDialog, ImportMenu, type ImportSource } from './import-dialog';
 import { NodeSearchDialog } from './node-search-dialog';
 import {
   backTo,
+  choiceOfKey,
   choose,
   placeKept,
   playTo,
@@ -105,6 +106,10 @@ const inText = (target: EventTarget | null) =>
 const READING_WIDTH_REM = 28;
 
 /** The size of a rem, in pixels. */
+/** How narrow the reading's panel is kept, in pixels, and how much of the canvas it takes at most. */
+const READING_MIN_PX = 360;
+const READING_MAX_SHARE = 0.8;
+
 const remPx = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 /** Downloads a text file. */
@@ -116,67 +121,80 @@ const download = (text: string, name: string, type: string) => {
  * The draft for use outside the editor: as Mermaid diagrams, of the summaries only or of the whole
  * text, or as its own file, the one the editor saves.
  */
-const ExportMenu = ({ draft, name }: { readonly draft: Draft; readonly name: string }) => (
-  <ToolbarMenu>
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <DropdownMenuTrigger asChild>
-          <Button variant='ghost' size='icon-sm' aria-label='Export'>
-            <IconDownload />
-          </Button>
-        </DropdownMenuTrigger>
-      </TooltipTrigger>
-      <TooltipContent sideOffset={6}>Export</TooltipContent>
-    </Tooltip>
-    <DropdownMenuContent
-      align='end'
-      className='w-72'
-      // The focus is not given back to the icon, whose tooltip would show and stay.
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-      }}
-    >
-      <DropdownMenuItem
-        onSelect={() => {
-          download(toMermaid(draft, 'summaries'), 'story-draft.mmd', 'text/vnd.mermaid');
+const ExportMenu = ({ draft, name }: { readonly draft: Draft; readonly name: string }) => {
+  /** Whether the menu closes by an item chosen, not by Esc or a click outside. */
+  const chose = React.useRef(false);
+  return (
+    <ToolbarMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant='ghost' size='icon-sm' aria-label='Export'>
+              <IconDownload />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent sideOffset={6}>Export</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        align='end'
+        className='w-72'
+        // After an item chosen the focus is not given back to the icon, whose tooltip would show
+        // and stay; closed by Esc it is, so the keyboard keeps its place in the toolbar.
+        onCloseAutoFocus={(event) => {
+          if (chose.current) {
+            chose.current = false;
+            event.preventDefault();
+          }
         }}
       >
-        <IconSchema />
-        <span className='flex flex-col'>
-          Mermaid: shrnutí
-          <span className='text-xs text-muted-foreground'>Uzly jen se shrnutím, volby s texty</span>
-        </span>
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        onSelect={() => {
-          download(toMermaid(draft, 'full'), 'story-draft-full.mmd', 'text/vnd.mermaid');
-        }}
-      >
-        <IconFileText />
-        <span className='flex flex-col'>
-          Mermaid: celý obsah
-          <span className='text-xs text-muted-foreground'>
-            Uzly se shrnutím, poznámkou a textem segmentů
+        <DropdownMenuItem
+          onSelect={() => {
+            chose.current = true;
+            download(toMermaid(draft, 'summaries'), 'story-draft.mmd', 'text/vnd.mermaid');
+          }}
+        >
+          <IconSchema />
+          <span className='flex flex-col'>
+            Mermaid: shrnutí
+            <span className='text-xs text-muted-foreground'>
+              Uzly jen se shrnutím, volby s texty
+            </span>
           </span>
-        </span>
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        onSelect={() => {
-          download(draftFileText(draft), name, 'application/json');
-        }}
-      >
-        <IconBraces />
-        <span className='flex flex-col'>
-          Koncept (JSON)
-          <span className='text-xs text-muted-foreground'>
-            Jako {name}, s časem změny každého uzlu
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => {
+            chose.current = true;
+            download(toMermaid(draft, 'full'), 'story-draft-full.mmd', 'text/vnd.mermaid');
+          }}
+        >
+          <IconFileText />
+          <span className='flex flex-col'>
+            Mermaid: celý obsah
+            <span className='text-xs text-muted-foreground'>
+              Uzly se shrnutím, poznámkou a textem segmentů
+            </span>
           </span>
-        </span>
-      </DropdownMenuItem>
-    </DropdownMenuContent>
-  </ToolbarMenu>
-);
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => {
+            chose.current = true;
+            download(draftFileText(draft), name, 'application/json');
+          }}
+        >
+          <IconBraces />
+          <span className='flex flex-col'>
+            Koncept (JSON)
+            <span className='text-xs text-muted-foreground'>
+              Jako {name}, s časem změny každého uzlu
+            </span>
+          </span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </ToolbarMenu>
+  );
+};
 
 /** „1 problém“, „3 problémy“, „5 problémů“. */
 const problemsText = (count: number) =>
@@ -251,6 +269,24 @@ const Editor = ({
   const [sideWidth, setSideWidth] = React.useState<number>();
   /** How wide the reading's panel was dragged, in pixels; none for its width at first. */
   const [readingWidth, setReadingWidth] = React.useState<number | undefined>(readReadingWidth);
+  /** The room of the canvas the panels float over, and how wide it is, in pixels. */
+  const stage = React.useRef<HTMLDivElement>(null);
+  const [room, setRoom] = React.useState<number>();
+  React.useEffect(() => {
+    const element = stage.current;
+    if (element === null) {
+      return undefined;
+    }
+
+    setRoom(element.clientWidth);
+    const observer = new ResizeObserver(() => {
+      setRoom(element.clientWidth);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   /** The node open in the detail. */
   const focused = trail?.ids[trail.at];
   /**
@@ -269,6 +305,11 @@ const Editor = ({
 
   /** Opens a node in the panel beside the graph, leaving the focus be; see `quietOpening`. */
   const showInPanel = (id: string) => {
+    // The node open already stays as it was opened: the graph selects it after each step too.
+    if (focused === id) {
+      return;
+    }
+
     setQuietOpening(true);
     setTrail((current) => (current === undefined ? startTrail(id) : goTo(current, id)));
   };
@@ -309,7 +350,7 @@ const Editor = ({
   /** The node the play stands on, which the canvas brings to the middle at every step. */
   const playing = walk?.nodes.at(-1)?.id;
   /**
-   * Whether the detail beside the graph and the play's panel are both open, joined into one panel
+   * Whether the detail beside the graph and the reading's panel are both open, joined into one panel
    * with a line between them.
    */
   const joined = play !== undefined && sideWidth !== undefined;
@@ -317,7 +358,11 @@ const Editor = ({
    * How far the reading panel's left edge is from its right one, in pixels, where the detail joins
    * it; 1 rem from the window's edge is added where it is used.
    */
-  const readingRight = readingWidth ?? READING_WIDTH_REM * remPx();
+  const readingRight = Math.min(
+    readingWidth ?? READING_WIDTH_REM * remPx(),
+    // A width dragged in a wider window leaves some of the graph in this one.
+    room === undefined ? Infinity : Math.max(READING_MIN_PX, room * READING_MAX_SHARE),
+  );
   /**
    * How much of the canvas on the right the floating panels cover, in pixels: the play's, and the
    * detail joined left of it, with a gap of 1 rem from the window's edge and from the graph.
@@ -448,7 +493,7 @@ const Editor = ({
 
       if (play !== undefined && walk !== undefined) {
         const reached = walk.nodes.at(-1);
-        const number = Number(event.key);
+        const chosen = choiceOfKey(draft, walk, event.code);
         // As `movePlay` does; it is made anew at each render, so not called from here.
         const move = (next: Play) => {
           setLeft(placeKept(play, next, left, 'read'));
@@ -461,9 +506,9 @@ const Editor = ({
           return;
         }
 
-        if (Number.isInteger(number) && number >= 1 && reached?.choices[number - 1] !== undefined) {
+        if (chosen !== undefined) {
           event.preventDefault();
-          move(choose(play, walk, number - 1));
+          move(choose(play, walk, chosen));
           return;
         }
 
@@ -551,9 +596,10 @@ const Editor = ({
         onOverwrite={saving.overwrite}
         onSaveAs={saveAs}
       />
-      <div className='relative min-h-0 flex-1'>
+      <div ref={stage} className='relative min-h-0 flex-1'>
         <DraftCanvas
           ref={canvas}
+          viewKey={file.handle.name}
           draft={draft}
           spacing={SPACING_FACTOR[spacing]}
           smoothEdges={edgeStyle === 'smooth'}
@@ -649,8 +695,8 @@ const Editor = ({
                 }
               >
                 <Button
-                  // Filled while a play is on, as a switch that is on; with the filled button's
-                  // hover, not the ghost's, which would dim it to grey.
+                  // Filled while a reading is on; a click then starts it anew, so it is no
+                  // switch. With the filled button's hover, not the ghost's, which would dim it.
                   variant={play === undefined ? 'ghost' : 'default'}
                   size='icon-sm'
                   disabled={start === undefined}
@@ -658,7 +704,6 @@ const Editor = ({
                     movePlay(start === undefined ? undefined : startPlay(draft, start), 'jump');
                   }}
                   aria-label='Číst'
-                  aria-pressed={play !== undefined}
                 >
                   <IconBook />
                 </Button>
@@ -739,7 +784,7 @@ const Editor = ({
             onClose={() => {
               movePlay(undefined, 'read');
             }}
-            width={readingWidth}
+            width={readingWidth === undefined && room === undefined ? undefined : readingRight}
             onWidth={(width, done) => {
               setReadingWidth(width);
               if (done) {
@@ -792,9 +837,9 @@ const Editor = ({
           }}
         />
         <FocusDetail
-          // Floats over the canvas under the tools, as the play's panel does; when both are open,
+          // Floats over the canvas under the tools, as the reading's panel does; when both are open,
           // joined to it on its right, without a gap, as one panel with a line between. A drag of
-          // its edge past its own bounds widens or narrows the play's panel too.
+          // its edge past its own bounds widens or narrows the reading's panel too.
           className={cn(
             'absolute top-[4.25rem] bottom-4 z-10',
             joined && 'rounded-r-none border-r-0',
@@ -820,7 +865,7 @@ const Editor = ({
             setQuietOpening(false);
             setTrail(next);
           }}
-          takeFocus={!quietOpening}
+          takeFocus={focusLayout !== 'side' || !quietOpening}
           onChange={change}
           layout={focusLayout}
           onLayout={(next) => {

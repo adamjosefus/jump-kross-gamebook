@@ -38,7 +38,9 @@ export const NodeSearchDialog = ({
   const [query, setQuery] = React.useState('');
   /** The result the arrows stand on, which Enter picks. */
   const [active, setActive] = React.useState(0);
-  const matches = React.useMemo(() => searchNodes(draft, query), [draft, query]);
+  // One more than shown, to tell whether some are left out.
+  const found = React.useMemo(() => searchNodes(draft, query, MAX_MATCHES + 1), [draft, query]);
+  const matches = React.useMemo(() => found.slice(0, MAX_MATCHES), [found]);
   const list = React.useRef<HTMLUListElement>(null);
   const shown = Math.min(active, Math.max(0, matches.length - 1));
   // Each search starts empty.
@@ -174,7 +176,7 @@ export const NodeSearchDialog = ({
             ))}
           </ul>
         )}
-        {matches.length === MAX_MATCHES && (
+        {found.length > MAX_MATCHES && (
           <p className='border-t px-3 py-1.5 text-xs text-muted-foreground'>
             Ukazuje se prvních {MAX_MATCHES} uzlů; zpřesněte hledání.
           </p>

@@ -403,6 +403,11 @@ export interface DraftCanvasProps {
   readonly played?: PlayedWay | undefined;
   /** How much of the canvas on the right something floating covers, in pixels; 0 by default. */
   readonly rightInset?: number;
+  /**
+   * The name the view of the graph is kept under in this browser, the draft's file; without one
+   * the view is not kept, and the draft is fitted in whole.
+   */
+  readonly viewKey?: string;
   readonly ref?: React.Ref<DraftCanvasHandle>;
   readonly className?: string;
 }
@@ -440,6 +445,7 @@ const Canvas = ({
   smoothEdges = false,
   played,
   rightInset = 0,
+  viewKey,
   ref,
   className,
 }: DraftCanvasProps) => {
@@ -533,7 +539,7 @@ const Canvas = ({
    * Where the author left the graph, kept in this browser: it is shown again instead of the
    * whole graph fitted in, till another draft is opened or imported.
    */
-  const [kept] = React.useState(readViewport);
+  const [kept] = React.useState(() => (viewKey === undefined ? undefined : readViewport(viewKey)));
   /**
    * Whether every layout is fitted in whole: from the start when no view is kept, and again after
    * `fitNext`, till the author takes the view over, by a click, a drag or the wheel, or a card is
@@ -1427,7 +1433,9 @@ const Canvas = ({
             {...(kept === undefined ? {} : { defaultViewport: kept })}
             // Each move kept, by the author or the editor, so a reload comes back to it.
             onMoveEnd={(_event, viewport) => {
-              writeViewport(viewport);
+              if (viewKey !== undefined) {
+                writeViewport(viewKey, viewport);
+              }
             }}
             nodesDraggable={false}
             nodesConnectable={onChange !== undefined}

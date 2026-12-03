@@ -85,5 +85,6 @@ describe('searching the nodes', () => {
       ),
     };
     expect(searchNodes(many, 'les')).toHaveLength(MAX_MATCHES);
+    expect(searchNodes(many, 'les', MAX_MATCHES + 1)).toHaveLength(MAX_MATCHES + 1);
   });
 });

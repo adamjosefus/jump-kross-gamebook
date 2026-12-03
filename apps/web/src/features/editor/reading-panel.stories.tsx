@@ -5,7 +5,16 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 
 import type { Draft } from './draft';
 import { DraftCanvas, type DraftCanvasHandle } from './draft-canvas';
-import { backTo, choose, placeKept, playTo, walkEdges, walkPlay, type Play } from './playtest';
+import {
+  backTo,
+  choiceOfKey,
+  choose,
+  placeKept,
+  playTo,
+  walkEdges,
+  walkPlay,
+  type Play,
+} from './playtest';
 import { clearRead, toggleRead, type ReadingMode } from './reading';
 import { ReadingPanel } from './reading-panel';
 import { SAMPLE_DRAFT } from './sample-draft';
@@ -81,14 +90,14 @@ const Reading = ({
         return;
       }
 
-      const number = Number(event.key);
+      const chosen = choiceOfKey(draft, walk, event.code);
       const step = (next: Play) => {
         setLeft(placeKept(play, next, left, 'read'));
         setPlay(next);
       };
 
-      if (Number.isInteger(number) && walk.nodes.at(-1)?.choices[number - 1] !== undefined) {
-        step(choose(play, walk, number - 1));
+      if (chosen !== undefined) {
+        step(choose(play, walk, chosen));
       } else if (event.key === 'Backspace' && walk.nodes.length > 1) {
         step(backTo(play, walk, walk.nodes.length - 2));
       } else if (event.key.toLowerCase() === 'r' && reached !== undefined) {
@@ -100,7 +109,7 @@ const Reading = ({
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [play, left, walk, reached]);
+  }, [draft, play, left, walk, reached]);
 
   return (
     <div className='relative size-full'>

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Draft, DraftNode } from '@/features/editor/draft';
 import {
   backTo,
+  choiceOfKey,
   choose,
   isAlong,
   placeKept,
@@ -57,6 +58,21 @@ describe('a play through the draft', () => {
     const play = { start: 'a', startIndex: 0, choices: [1, 0] };
     expect(walkPlay(draft, play).nodes.map((step) => step.id)).toEqual(['a', 'c']);
     expect(walkPlay(draft, play).choices).toEqual([1]);
+  });
+
+  it('takes a choice by where its key is, not by what the key writes', () => {
+    const walk = walkPlay(draft, startPlay(draft, 'a')!);
+    expect(choiceOfKey(draft, walk, 'Digit2')).toBe(1);
+    expect(choiceOfKey(draft, walk, 'Numpad1')).toBe(0);
+    expect(choiceOfKey(draft, walk, 'Digit3')).toBeUndefined();
+    expect(choiceOfKey(draft, walk, 'KeyR')).toBeUndefined();
+  });
+
+  it('takes no choice that leads to no node of the draft', () => {
+    const open: Draft = { ...draft, nodes: [node('a', ['b', 'nowhere']), node('b')] };
+    const walk = walkPlay(open, startPlay(open, 'a')!);
+    expect(choiceOfKey(open, walk, 'Digit1')).toBe(0);
+    expect(choiceOfKey(open, walk, 'Digit2')).toBeUndefined();
   });
 
   it('goes back to a node on the way', () => {

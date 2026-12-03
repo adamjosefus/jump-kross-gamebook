@@ -99,7 +99,11 @@ export type GraphViewport = {
 
 const VIEWPORT_KEY = 'gamebook:editor:viewport';
 
-export const readViewport = (): GraphViewport | undefined => {
+/**
+ * The view kept for the draft in the file named `name`; none when the view kept is of another
+ * file, as of a draft open in another tab.
+ */
+export const readViewport = (name: string): GraphViewport | undefined => {
   const kept = read(VIEWPORT_KEY);
   if (kept === null || kept === '') {
     return undefined;
@@ -111,22 +115,28 @@ export const readViewport = (): GraphViewport | undefined => {
       return undefined;
     }
 
-    const { x, y, zoom } = parsed as Partial<Record<'x' | 'y' | 'zoom', unknown>>;
-    return typeof x === 'number' &&
-      typeof y === 'number' &&
+    const {
+      name: of,
+      x: left,
+      y: top,
+      zoom,
+    } = parsed as Partial<Record<'name' | 'x' | 'y' | 'zoom', unknown>>;
+    return of === name &&
+      typeof left === 'number' &&
+      typeof top === 'number' &&
       typeof zoom === 'number' &&
-      Number.isFinite(x) &&
-      Number.isFinite(y) &&
+      Number.isFinite(left) &&
+      Number.isFinite(top) &&
       zoom > 0
-      ? { x, y, zoom }
+      ? { x: left, y: top, zoom }
       : undefined;
   } catch {
     return undefined;
   }
 };
 
-export const writeViewport = (viewport: GraphViewport) => {
-  write(VIEWPORT_KEY, JSON.stringify({ x: viewport.x, y: viewport.y, zoom: viewport.zoom }));
+export const writeViewport = (name: string, viewport: GraphViewport) => {
+  write(VIEWPORT_KEY, JSON.stringify({ name, x: viewport.x, y: viewport.y, zoom: viewport.zoom }));
 };
 
 /** Forgets the view, so the next draft shown is fitted in whole. */

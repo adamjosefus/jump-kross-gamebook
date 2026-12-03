@@ -498,6 +498,12 @@ const ResizeHandle = ({
           onResize(next);
         }
       }}
+      // A drag the browser took away, as a touch turned into a gesture, ends without a new size.
+      onPointerCancel={() => {
+        start.current = undefined;
+        live.current = undefined;
+        onLive(undefined);
+      }}
       onDoubleClick={(event) => {
         event.stopPropagation();
         const { width, height } = size ?? {};

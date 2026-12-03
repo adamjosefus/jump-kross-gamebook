@@ -82,9 +82,13 @@ const rankOf = (field: MatchField, whole: boolean, prefix: boolean): number => {
  * The nodes of `draft` with every word of `query` in their id, summary, text, choices or notes,
  * the most telling first: an id that is the query, then ids and summaries starting with it, then
  * the rest, and in the order of the draft among equals. Without diacritics and letter case, so
- * „pekarna“ finds „Pekárna“. At most `MAX_MATCHES`; none for an empty query.
+ * „pekarna“ finds „Pekárna“. At most `most`, `MAX_MATCHES` unless told; none for an empty query.
  */
-export const searchNodes = (draft: Draft, query: string): readonly NodeMatch[] => {
+export const searchNodes = (
+  draft: Draft,
+  query: string,
+  most: number = MAX_MATCHES,
+): readonly NodeMatch[] => {
   const words = wordsOf(query);
   if (words.length === 0) {
     return [];
@@ -128,6 +132,6 @@ export const searchNodes = (draft: Draft, query: string): readonly NodeMatch[] =
 
   return found
     .toSorted((first, second) => first.rank - second.rank || first.match.index - second.match.index)
-    .slice(0, MAX_MATCHES)
+    .slice(0, most)
     .map((result) => result.match);
 };

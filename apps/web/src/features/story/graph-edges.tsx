@@ -293,7 +293,7 @@ export const smoothLine = (points: readonly XYPosition[]): readonly XYPosition[]
   }
 
   const { start, first, second, end } = curve;
-  return Array.from({ length: CURVE_SAMPLES + 1 }, (_, step) => {
+  return Array.from({ length: CURVE_SAMPLES + 1 }, (_slot, step) => {
     const at = step / CURVE_SAMPLES;
     const rest = 1 - at;
     const weights = [rest ** 3, 3 * rest ** 2 * at, 3 * rest * at ** 2, at ** 3] as const;
@@ -381,9 +381,9 @@ const SLIDE_STEP = 6;
 
 /**
  * The labels' boxes with their middles on their lines, not beside them: at the point of the
- * route closest to where ELK placed the label, or as near it along the same piece of the line as
+ * route closest to where ELK placed the label, or as near it along the line, past its bends too, as
  * there is room, apart from the `obstacles` (the cards), the labels placed before and the places
- * ELK kept for the labels after. With no room on the piece the label stays where ELK placed it,
+ * ELK kept for the labels after. With no room on the line the label stays where ELK placed it,
  * which ELK kept free. The labels are
  * drawn `grow` times as large as laid out, and kept apart as such.
  */
@@ -435,7 +435,10 @@ export const labelsOnLines = (
           ? 0
           : (reach[piece] ?? 0) + Math.hypot(near.x - pieceStart.x, near.y - pieceStart.y);
       const boxAt = (distance: number): Box => {
-        const index = Math.max(0, reach.findIndex((sum, at) => at > 0 && sum >= distance) - 1);
+        const index = Math.max(
+          0,
+          reach.findIndex((sum, point) => point > 0 && sum >= distance) - 1,
+        );
         const from = points[index] ?? near;
         const to = points[index + 1] ?? from;
         const span = (reach[index + 1] ?? 0) - (reach[index] ?? 0);
