@@ -38,7 +38,7 @@ export interface FocusDetailProps {
   readonly className?: string;
   /**
    * How far the floating panel's right edge is from the graph's, as a CSS length, as when the
-   * play's panel is open beside it; its width is kept within the room left of that edge.
+   * reading's panel is open beside it; its width is kept within the room left of that edge.
    */
   readonly sideRight?: string;
   /**
@@ -66,6 +66,10 @@ const LAYOUTS: readonly {
 
 /** Where an Esc belongs to a field inside: giving up the id written, or closing the note. */
 const OWN_ESCAPE = 'input[aria-label="Id uzlu"], .cm-divider-note-popover';
+
+/** What is open over the page and takes an Esc for itself: a dialog, a menu or a popover. */
+const OPEN_OVER =
+  '[role="dialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]';
 
 /** The panel beside the graph at first, in rem: the column of text with its gutters. */
 const SIDE_WIDTH_REM = 28;
@@ -406,11 +410,18 @@ export const FocusDetail = ({
   };
 
   const latestKeyDown = React.useRef(onKeyDown);
+  const latestClose = React.useRef(() => {
+    onTrail(undefined);
+  });
   React.useEffect(() => {
     latestKeyDown.current = onKeyDown;
+    latestClose.current = () => {
+      onTrail(undefined);
+    };
   });
   // The panel beside the graph leaves the focus on the graph, so its ⌘[ and ⌘] are heard on the
   // whole page, but in a field outside it; the browser would go back in its history otherwise.
+  // Its Esc too, where nothing else took it: a dialog, a menu or the panel itself.
   React.useEffect(() => {
     if (!floating) {
       return undefined;
@@ -422,6 +433,19 @@ export const FocusDetail = ({
         target instanceof Element &&
         target.closest('input, textarea, [contenteditable]') !== null
       ) {
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        if (
+          !event.defaultPrevented &&
+          target instanceof Element &&
+          target.closest(OPEN_OVER) === null
+        ) {
+          event.preventDefault();
+          latestClose.current();
+        }
+
         return;
       }
 
@@ -496,7 +520,7 @@ export const FocusDetail = ({
           width: sideWidth ?? `${SIDE_WIDTH_REM}rem`,
           // Of the room left of the panel's right edge: the graph keeps the larger part at first,
           // and some of it however wide the panel was dragged, as the window may have narrowed
-          // since, or the play's panel opened beside it.
+          // since, or the reading's panel opened beside it.
           // Joined to the reading's panel and dragged, it keeps its width as that one widens,
           // only within the graph; a drag keeps both within their share.
           maxWidth:

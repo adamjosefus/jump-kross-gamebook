@@ -129,11 +129,16 @@ export const FocusView = ({
 
   const summaryFirst = opened.opening === opening ? opened.summaryFirst : emptySummary;
   // Each opening anew, even of one node with no summary after another.
+  const takesFocus = React.useRef(takeFocus);
   React.useEffect(() => {
-    if (opened.summaryFirst && takeFocus) {
+    takesFocus.current = takeFocus;
+  }, [takeFocus]);
+  React.useEffect(() => {
+    // As the node is opened only: a focus allowed later moves nothing.
+    if (opened.summaryFirst && takesFocus.current) {
       summaryField.current?.focus();
     }
-  }, [opened, takeFocus]);
+  }, [opened]);
   if (node === undefined) {
     return null;
   }
