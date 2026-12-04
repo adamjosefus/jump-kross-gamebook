@@ -6,7 +6,7 @@
   "nodes": [
     {
       "id": "matutinum_probouzim_se",
-      "summary": "Matutinum. Probouzím se. Lůžka kolem mě\njsou prázdná a studená, lampa dohořívá.\nZ kostela slyším zpěv žalmů.\nProč mě nikdo nevzbudil?",
+      "summary": "Matutinum. Probouzím se. Lůžka kolem mě\njsou prázdná a studená, lampa dohořívá.\n\nZ kostela slyším zpěv žalmů.\nProč mě nikdo nevzbudil?",
       "segments": [
         {
           "text": ""
@@ -18,11 +18,11 @@
           "to": "bezim_do_kostela_na"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T17:56:02.742Z"
     },
     {
       "id": "bezim_do_kostela_na",
-      "summary": "Běžím do kostela. Na ambitu mě chytne kamarád.\nKamarád: „Kde jsi byl? Tvůj mistr… je mrtvý.“\nJá: „Cože? To není možné.“",
+      "summary": "Běžím do kostela. Na ambitu mě chytne kamarád.\n\n- Kamarád: „Kde jsi byl?",
       "segments": [
         {
           "text": ""
@@ -30,15 +30,15 @@
       ],
       "choices": [
         {
-          "label": "",
-          "to": "stojim_v_bylinkove"
+          "label": "Zaspal jsem",
+          "to": "bezim_do_kostela_na_2"
         },
         {
-          "label": "",
-          "to": "bezim_do_kostela_na_2"
+          "label": "Co ti je dotoho",
+          "to": "nejsi_ani"
         }
       ],
-      "updatedAt": "2026-12-04T16:31:04.136Z"
+      "updatedAt": "2026-12-04T18:15:58.855Z"
     },
     {
       "id": "stojim_v_bylinkove",
@@ -1024,15 +1024,52 @@
     },
     {
       "id": "bezim_do_kostela_na_2",
-      "summary": "Běžím do kostela. V ambitech narážím na kamaráda.\nKamarád: „Kde jsi byl?",
+      "summary": "Promiň, zapsal jsem.\nNechápu to, vždycky mne přece zvony…\n\nJe všechno v pořádku?",
       "segments": [
         {
           "text": "",
           "note": "- Pojmenovat kamaráda.\n- oddělit započatý rozhovor `---`\n"
         }
       ],
-      "choices": [],
-      "updatedAt": "2026-12-04T16:36:03.143Z"
+      "choices": [
+        {
+          "label": "",
+          "to": "bezim_do_kostela_na_3"
+        }
+      ],
+      "updatedAt": "2026-12-04T18:14:36.851Z"
+    },
+    {
+      "id": "nejsi_ani",
+      "summary": "- Jsi snad můj představený? A nebo zpovědník? Tak si hleď svého a nestrkej svůj nos do cizích záležitostí.\n- Tvůj mistr je mrtvý.\n- … Co? …\n- Bůh s tebou\n\n",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "bezim_do_kostela_na_3"
+        }
+      ],
+      "updatedAt": "2026-12-04T18:41:23.587Z"
+    },
+    {
+      "id": "bezim_do_kostela_na_3",
+      "summary": "Běžím do kostela. Na ambitu mě chytne kamarád.\n\n- Kamarád: „Kde jsi byl? Tvůj mistr… je mrtvý.“\n- Já: „Cože? To není možné.“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "stojim_v_bylinkove"
+        }
+      ],
+      "updatedAt": "2026-12-04T18:05:18.941Z"
     }
   ]
 }
