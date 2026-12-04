@@ -12,7 +12,10 @@ import { Hint } from './tool-hint';
 export interface SectionTab {
   readonly to: NonNullable<LinkProps['to']>;
   readonly label: string;
-  /** Why the tab cannot be opened now; it is open when missing. */
+  /**
+   * Why the tab's page does nothing now; it is open when missing. The tab still leads to the page,
+   * which says so too: a phone shows no hint, and the page may be open already.
+   */
   readonly closed?: string;
 }
 
@@ -22,16 +25,25 @@ export const STORY_TABS = [
   { to: '/admin/story/test', label: 'Test' },
 ] as const satisfies readonly SectionTab[];
 
+/**
+ * How far the floating tabs of „Mapa“ reach into its page from the edge they float at, in screen
+ * pixels: the top on a computer, the bottom on a phone.
+ */
+export const STORY_TABS_REACH = 56;
+
 /** The subsections of „Hra“; the first one opens with the section. */
 export const GAME_TABS = [
   { to: '/admin/game', label: 'Přehled' },
   { to: '/admin/game/devices', label: 'Připojená zařízení' },
 ] as const satisfies readonly SectionTab[];
 
+/** How often „Mapa“ asks whether the game runs, which closes „Test“. */
+const POLL_MS = 5_000;
+
 /** Every subsection, for the page's title. */
 export const SECTION_TABS: readonly SectionTab[] = [...STORY_TABS, ...GAME_TABS];
 
-/** The tabs as buttons, the one open highlighted; a closed one says why on hover. */
+/** The tabs as buttons, the one open highlighted; a closed one is dimmed and says why on hover. */
 const Tabs = ({
   tabs,
   size,
@@ -39,26 +51,30 @@ const Tabs = ({
   readonly tabs: readonly SectionTab[];
   readonly size: 'xs' | 'sm';
 }) =>
-  tabs.map((tab, index) =>
-    tab.closed === undefined ? (
+  tabs.map((tab, index) => {
+    const link = (
       <Button key={tab.label} variant='ghost' size={size} className='shrink-0' asChild>
         <Link
           to={tab.to}
           // The first tab is the section's own address, which every other tab starts with.
           activeOptions={{ exact: index === 0, includeSearch: false }}
           activeProps={{ className: 'bg-accent text-foreground' }}
+          {...(tab.closed === undefined
+            ? {}
+            : { inactiveProps: { className: 'text-muted-foreground/60' } })}
         >
           {tab.label}
         </Link>
       </Button>
+    );
+    return tab.closed === undefined ? (
+      link
     ) : (
       <Hint key={tab.label} text={tab.closed}>
-        <Button variant='ghost' size={size} className='shrink-0' disabled>
-          {tab.label}
-        </Button>
+        {link}
       </Hint>
-    ),
-  );
+    );
+  });
 
 /**
  * The tabs of a section whose pages scroll, floating over them in the middle of the top, like the
@@ -95,7 +111,8 @@ const FloatingSectionLayout = ({ tabs }: { readonly tabs: readonly SectionTab[] 
 
 /** „Mapa“: the live graph, and the test run while the game does not run. */
 export const StorySection = () => {
-  const game = useOverview().data?.game;
+  // Asked again and again: the game may be started or paused from another device meanwhile.
+  const game = useOverview(POLL_MS).data?.game;
   const running = game !== undefined && phaseOf(game) === 'running';
   const tabs = React.useMemo(
     () =>

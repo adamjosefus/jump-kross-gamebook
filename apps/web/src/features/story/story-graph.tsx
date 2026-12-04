@@ -424,23 +424,25 @@ const nodeTypes = {
   chapter: ChapterFrame,
 } as const;
 
-/** Screen pixels covered by floating panels on the sides of the graph. */
+/** Screen pixels covered by floating panels and bars at the edges of the graph. */
 export interface GraphInset {
   readonly left: number;
   readonly right: number;
   /** Of the bars over the top, which the whole graph is fitted below; none by default. */
   readonly top?: number;
+  /** Of the bars over the bottom, which the whole graph is fitted above; none by default. */
+  readonly bottom?: number;
 }
 
 /** Room around the whole graph when the view fits it, in screen pixels, past the panels. */
 const FIT_MARGIN = 24;
 
-/** The view's padding when it fits the whole graph: the margin, past the panels on its sides. */
+/** The view's padding when it fits the whole graph: the margin, past the panels and the bars. */
 const fitPadding = (inset: GraphInset) =>
   ({
     top: `${(inset.top ?? 0) + FIT_MARGIN}px`,
     right: `${inset.right + FIT_MARGIN}px`,
-    bottom: `${FIT_MARGIN}px`,
+    bottom: `${(inset.bottom ?? 0) + FIT_MARGIN}px`,
     left: `${inset.left + FIT_MARGIN}px`,
   }) as const;
 
@@ -724,7 +726,6 @@ export const StoryGraph = ({
           data: {
             ...edge.data,
             smooth,
-            upright: true,
             ...(label === undefined ? {} : { label }),
           },
         };

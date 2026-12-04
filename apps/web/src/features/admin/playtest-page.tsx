@@ -48,6 +48,7 @@ import {
   visitAfter,
 } from './playtest-path';
 import { useOverview, useStoryGraph } from './queries';
+import { STORY_TABS_REACH } from './section-layout';
 import { Subpage, useNarrow, useSubpageBack } from './subpage';
 import { Hint } from './tool-hint';
 import { remPx, usePreviewScale } from './use-preview-scale';
@@ -333,8 +334,13 @@ const PlaytestRun = () => {
           {...(current === undefined
             ? {}
             : { focus: current.intro === true ? graph.data.introNode : current.node })}
-          // The preview is 22rem wide before scaling, the log 20rem, both 1rem from the edge.
-          inset={{ left: remPx(22) * scale + remPx(1), right: logOpen ? remPx(21) : 0 }}
+          // The preview is 22rem wide before scaling, the log 20rem, both 1rem from the edge; the
+          // section's tabs float over the top, on a phone over the bottom.
+          inset={{
+            left: remPx(22) * scale + remPx(1),
+            right: logOpen ? remPx(21) : 0,
+            ...(narrow ? { bottom: STORY_TABS_REACH } : { top: STORY_TABS_REACH }),
+          }}
         />
       )}
 
