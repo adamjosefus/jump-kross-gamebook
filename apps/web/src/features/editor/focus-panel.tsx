@@ -530,10 +530,24 @@ export const Field = ({
 };
 
 /**
+ * How the first segment's tools change with the pointer over their line, `group/first`, or the
+ * keyboard's focus in it: in at once and fast, out a moment after the pointer left, as on the
+ * editor's dividers (`segment-look.ts`).
+ */
+const FIRST_TOOLS_MOTION =
+  'transition-[opacity,translate] delay-[80ms] duration-200 ease-[ease] group-focus-within/first:delay-0 group-focus-within/first:duration-150 group-focus-within/first:ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/first:delay-0 group-hover/first:duration-150 group-hover/first:ease-[cubic-bezier(0.23,1,0.32,1)]';
+
+/** A tool unseen till wanted, a small step from its place; still there for the Tab key. */
+const FIRST_TOOLS_HIDDEN =
+  'translate-x-1 opacity-0 group-focus-within/first:translate-x-0 group-focus-within/first:opacity-100 group-hover/first:translate-x-0 group-hover/first:opacity-100 motion-reduce:translate-x-0';
+
+/**
  * The first segment's note and theme, on the line between the summary and the text, where the
  * editor would draw the segment's divider: a button with the note in a popover, then the theme's
  * picker. The default theme's picker and a missing note show only under the pointer or the
- * keyboard's focus, a tiny ring in their place otherwise, as on the editor's dividers.
+ * keyboard's focus, a tiny ring in their place otherwise, as on the editor's dividers. The pointer
+ * anywhere along the line brings them: the strip around the line is as wide as the text, and as
+ * high above the line as the room under the summary.
  */
 export const FirstSegmentTools = ({
   theme,
@@ -548,71 +562,84 @@ export const FirstSegmentTools = ({
 }) => {
   const plain = theme === undefined || theme === 'default';
   return (
-    <div className='group/first absolute right-14 bottom-0 z-10 flex translate-y-1/2 items-center justify-end gap-1 text-muted-foreground'>
-      {plain && note === undefined && (
-        <span className='pointer-events-none absolute right-0 size-[7px] rounded-full border border-muted-foreground bg-background transition-opacity group-focus-within/first:opacity-0 group-hover/first:opacity-0' />
-      )}
-      <Popover>
-        <PopoverTrigger asChild>
-          <button
-            type='button'
-            title={note ?? 'Přidat poznámku k segmentu'}
-            aria-label='Poznámka k prvnímu segmentu'
+    // The tools' middle on the line: the strip reaches half their height under it.
+    <div className='group/first absolute inset-x-14 -bottom-[11px] z-10 flex h-[27px] items-end justify-end text-muted-foreground'>
+      <div className='relative flex h-5.5 items-center gap-1'>
+        {plain && note === undefined && (
+          <span
             className={cn(
-              'flex size-5.5 items-center justify-center rounded-md bg-background shadow-[-6px_0_0_var(--background)] transition-opacity outline-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40',
-              note === undefined
-                ? 'opacity-0 group-focus-within/first:opacity-100 group-hover/first:opacity-100 data-[state=open]:opacity-100'
-                : 'text-foreground',
+              'pointer-events-none absolute right-0 size-[7px] rounded-full border border-muted-foreground bg-background group-focus-within/first:opacity-0 group-hover/first:opacity-0',
+              FIRST_TOOLS_MOTION,
             )}
-          >
-            <IconNote className='size-3.5' />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align='end' className='flex w-72 flex-col gap-1.5 p-3'>
-          <label className='flex flex-col gap-1.5 text-xs font-medium text-muted-foreground'>
-            Poznámka k segmentu
-            <textarea
-              // Written in as soon as it opens.
-              autoFocus
-              rows={3}
-              value={note ?? ''}
-              readOnly={onNote === undefined}
-              placeholder='Pro autora a převod, hráči ji neuvidí'
-              onChange={(event) => {
-                onNote?.(event.target.value);
-              }}
-              className='min-h-22 resize-y rounded-md border bg-transparent px-2 py-1.5 text-sm font-normal text-foreground outline-none focus:border-ring'
-            />
-          </label>
-        </PopoverContent>
-      </Popover>
-      <label
-        className={cn(
-          'relative items-center bg-background shadow-[-6px_0_0_var(--background)] focus-within:text-foreground hover:text-foreground',
-          plain ? 'hidden group-focus-within/first:flex group-hover/first:flex' : 'flex',
+          />
         )}
-      >
-        <span className='sr-only'>Téma prvního segmentu</span>
-        <select
-          value={theme ?? 'default'}
-          disabled={onTheme === undefined}
-          title='Téma segmentu'
-          onChange={(event) => {
-            const picked = THEMES.find((name) => {
-              return name === event.target.value;
-            });
-            onTheme?.(picked === 'default' ? undefined : picked);
-          }}
-          className='cursor-pointer appearance-none rounded-md border bg-background py-0 pr-6 pl-2 font-sans text-2xs leading-5 font-medium outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40'
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type='button'
+              title={note ?? 'Přidat poznámku k segmentu'}
+              aria-label='Poznámka k prvnímu segmentu'
+              className={cn(
+                'flex size-5.5 items-center justify-center rounded-md bg-background shadow-[-6px_0_0_var(--background)] outline-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40',
+                FIRST_TOOLS_MOTION,
+                note === undefined
+                  ? cn(
+                      FIRST_TOOLS_HIDDEN,
+                      'data-[state=open]:translate-x-0 data-[state=open]:opacity-100',
+                    )
+                  : 'text-foreground',
+              )}
+            >
+              <IconNote className='size-3.5' />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align='end' className='flex w-72 flex-col gap-1.5 p-3'>
+            <label className='flex flex-col gap-1.5 text-xs font-medium text-muted-foreground'>
+              Poznámka k segmentu
+              <textarea
+                // Written in as soon as it opens.
+                autoFocus
+                rows={3}
+                value={note ?? ''}
+                readOnly={onNote === undefined}
+                placeholder='Pro autora a převod, hráči ji neuvidí'
+                onChange={(event) => {
+                  onNote?.(event.target.value);
+                }}
+                className='min-h-22 resize-y rounded-md border bg-transparent px-2 py-1.5 text-sm font-normal text-foreground outline-none focus:border-ring'
+              />
+            </label>
+          </PopoverContent>
+        </Popover>
+        <label
+          className={cn(
+            'relative flex items-center bg-background shadow-[-6px_0_0_var(--background)] focus-within:text-foreground hover:text-foreground',
+            FIRST_TOOLS_MOTION,
+            plain && FIRST_TOOLS_HIDDEN,
+          )}
         >
-          {THEMES.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <IconChevronDown className='pointer-events-none absolute right-2 size-2.5' />
-      </label>
+          <span className='sr-only'>Téma prvního segmentu</span>
+          <select
+            value={theme ?? 'default'}
+            disabled={onTheme === undefined}
+            title='Téma segmentu'
+            onChange={(event) => {
+              const picked = THEMES.find((name) => {
+                return name === event.target.value;
+              });
+              onTheme?.(picked === 'default' ? undefined : picked);
+            }}
+            className='cursor-pointer appearance-none rounded-md border bg-background py-0 pr-6 pl-2 font-sans text-2xs leading-5 font-medium outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40'
+          >
+            {THEMES.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <IconChevronDown className='pointer-events-none absolute right-2 size-2.5' />
+        </label>
+      </div>
     </div>
   );
 };

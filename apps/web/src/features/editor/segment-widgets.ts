@@ -226,6 +226,9 @@ class PlaceholderWidget extends WidgetType {
   }
 }
 
+/** A divider under the cursor, its text shown: a line as high as the rule it stands for. */
+const EDITING = Decoration.line({ class: 'cm-divider-editing' });
+
 const PLACEHOLDER = Decoration.widget({ widget: new PlaceholderWidget(), side: 1 });
 
 /**
@@ -255,6 +258,8 @@ const decorate = (state: EditorState): DecorationSet => {
             ? new HiddenDividerWidget()
             : new DividerWidget(dividerTheme(line.text), noteAt(state, line.from));
         builder.add(line.from, line.to, Decoration.replace({ widget, block: true }));
+      } else {
+        builder.add(line.from, line.from, EDITING);
       }
 
       continue;
