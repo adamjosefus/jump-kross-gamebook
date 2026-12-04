@@ -15,5 +15,10 @@
     "functions": ["cn", "cva"]
   },
   "sortPackageJson": true,
-  "ignorePatterns": [".agents/skills/**", ".claude/skills/**", "packages/story/draft/**"]
+  "ignorePatterns": [
+    ".agents/skills/**",
+    ".claude/skills/**",
+    "packages/story/draft/**",
+    "jumpkross-koncept_*.json"
+  ]
 }
