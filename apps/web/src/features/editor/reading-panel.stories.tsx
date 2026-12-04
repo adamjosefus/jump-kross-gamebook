@@ -196,6 +196,27 @@ export const Summary: Story = {
   args: { draft: READ_DRAFT, play: FIVE_STEPS, mode: 'summary' },
 };
 
+/** A summary written on several lines, with an empty line and Markdown: shown as it was written. */
+export const SummaryLines: Story = {
+  name: 'Shrnutí na víc řádků',
+  args: {
+    draft: {
+      ...READ_DRAFT,
+      nodes: READ_DRAFT.nodes.map((node) =>
+        node.id === FIVE_STEPS.start
+          ? {
+              ...node,
+              summary:
+                'Matutinum. Probouzím se. Lůžka kolem mě\njsou **prázdná** a studená, lampa dohořívá.\n\nZ kostela slyším zpěv žalmů.\nProč mě *nikdo* nevzbudil?',
+            }
+          : node,
+      ),
+    },
+    play: { ...FIVE_STEPS, choices: [] },
+    mode: 'summary',
+  },
+};
+
 export const FromStart: Story = {
   name: 'Od začátku',
   args: { draft: SAMPLE_DRAFT, play: { ...FIVE_STEPS, choices: [] }, mode: 'content' },

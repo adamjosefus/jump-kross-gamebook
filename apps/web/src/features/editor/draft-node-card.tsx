@@ -16,6 +16,7 @@ import {
   type DraftProblem,
   type DraftSize,
 } from './draft';
+import { SummaryProse } from './prose';
 import { readStateOf } from './reading';
 import { SegmentEditor } from './segment-editor';
 
@@ -36,6 +37,14 @@ export const FAR_SUMMARY_FONT = `min(calc(${FAR_SUMMARY_SIZE}px * var(--zoom-out
 
 /** In place of a summary not written yet: a faint dash, not a word to read. */
 const NO_SUMMARY = '—';
+
+/**
+ * A card's summary with its Markdown shown, all at one size; an empty line of it stays a line high,
+ * so the card is as high as its text was written.
+ */
+const CardSummary = ({ summary }: { readonly summary: string }) => (
+  <SummaryProse summary={summary} even gap='mt-[1lh]' />
+);
 
 /** The summary as it covers the card from afar; the same in the room kept for it. */
 const FAR_SUMMARY =
@@ -629,14 +638,14 @@ export const DraftNodeCard = ({
       {/* The close look and the room of the summary from afar in one cell: a card that follows its
         text is as high as the higher of the two. */}
       <div className='grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]'>
-        <p
+        <div
           aria-hidden
           lang='cs'
           className={cn('invisible overflow-hidden [grid-area:1/1]', FAR_SUMMARY)}
           style={{ fontSize: FAR_SUMMARY_MAX }}
         >
-          {node.summary === '' ? NO_SUMMARY : node.summary}
-        </p>
+          {node.summary === '' ? NO_SUMMARY : <CardSummary summary={node.summary} />}
+        </div>
         <div
           className={cn(
             'flex min-h-0 flex-col transition-opacity duration-300 [grid-area:1/1]',
@@ -661,14 +670,14 @@ export const DraftNodeCard = ({
             <ReadSign node={node} className='ml-auto' />
           </div>
           <div className='flex flex-col gap-1 px-3 pt-1'>
-            <p
+            <div
               className={cn(
                 'text-sm leading-snug font-medium whitespace-pre-line',
                 node.summary === '' && 'text-foreground/20',
               )}
             >
-              {node.summary === '' ? NO_SUMMARY : node.summary}
-            </p>
+              {node.summary === '' ? NO_SUMMARY : <CardSummary summary={node.summary} />}
+            </div>
             {node.note !== undefined && (
               <p className='text-xs whitespace-pre-line text-muted-foreground italic'>
                 {node.note}
@@ -706,7 +715,7 @@ export const DraftNodeCard = ({
         {/* Larger on the screen than the zoom alone would make it: the canvas sets `--zoom-out`
           to one over the zoom, and the text grows with a part of it, up to the size the card
           keeps room for. */}
-        <p
+        <div
           // Czech, so a word too long for the card is split with a hyphen where Czech allows.
           lang='cs'
           className={FAR_SUMMARY}
@@ -722,9 +731,9 @@ export const DraftNodeCard = ({
           {node.summary === '' ? (
             <span className='text-foreground/20'>{NO_SUMMARY}</span>
           ) : (
-            node.summary
+            <CardSummary summary={node.summary} />
           )}
-        </p>
+        </div>
       </div>
       {edit !== undefined &&
         RESIZE_HANDLES.map(({ key, className: place, ...sides }) => (

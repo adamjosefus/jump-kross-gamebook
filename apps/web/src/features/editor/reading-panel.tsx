@@ -14,7 +14,6 @@ import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { paragraphsOf, type Paragraph, type Run } from '@/features/player/story-text/markdown';
 import { tagColor } from '@/features/story/tag-colors';
 import { cn } from '@/lib/utils';
 
@@ -32,6 +31,7 @@ import {
   type Play,
   type PlayWalk,
 } from './playtest';
+import { Prose, SummaryProse } from './prose';
 import { readCount, readStateOf, type ReadingMode, type ReadState } from './reading';
 
 /** The color of a node's id tag, by its place in the draft, as on the canvas. */
@@ -142,67 +142,16 @@ const NoteSign = ({ note }: { readonly note: string | undefined }) =>
     </Tooltip>
   );
 
-const RunText = ({ run }: { readonly run: Run }) => {
-  let content: React.ReactNode = run.text;
-  if (run.marks.includes('code')) {
-    content = <code className='rounded bg-muted px-1 font-mono text-[0.85em]'>{content}</code>;
-  }
-
-  if (run.marks.includes('em')) {
-    content = <em>{content}</em>;
-  }
-
-  if (run.marks.includes('strong')) {
-    content = <strong className='font-semibold'>{content}</strong>;
-  }
-
-  return content;
-};
-
-const PARAGRAPH_LOOK: Readonly<Record<Paragraph['kind'], string>> = {
-  h1: 'text-lg font-semibold',
-  h2: 'text-base font-semibold',
-  h3: 'font-semibold',
-  p: '',
-  quote: 'border-l-2 border-muted-foreground/30 pl-3 italic',
-};
-
-/**
- * A segment's Markdown as compact prose: headings, paragraphs, quotes and lists with their marks,
- * as the player shows them, only smaller. An empty segment shows an ellipsis, so it is not lost.
- */
-const SegmentProse = ({ text }: { readonly text: string }) => {
-  const paragraphs = React.useMemo(() => paragraphsOf(text), [text]);
-  if (paragraphs.length === 0) {
-    return <p className='text-muted-foreground'>…</p>;
-  }
-
-  return (
+/** A segment's Markdown as compact prose; an empty segment shows an ellipsis, so it is not lost. */
+const SegmentProse = ({ text }: { readonly text: string }) =>
+  text.trim() === '' ? (
+    <p className='text-muted-foreground'>…</p>
+  ) : (
     // Plain blocks, not flex, so the text flows around the node's floated header.
     <div>
-      {paragraphs.map((paragraph, place) => (
-        <p
-          // Paragraphs have no id; their order is all there is.
-          // oxlint-disable-next-line react/no-array-index-key
-          key={place}
-          className={cn(
-            PARAGRAPH_LOOK[paragraph.kind],
-            place > 0 && paragraph.continued !== true && 'mt-2',
-          )}
-          style={paragraph.depth > 0 ? { paddingLeft: `${paragraph.depth * 1.25}rem` } : undefined}
-        >
-          {paragraph.marker !== undefined && (
-            <span className='mr-1.5 text-muted-foreground'>{paragraph.marker}</span>
-          )}
-          {paragraph.runs.map((run, index) => (
-            // oxlint-disable-next-line react/no-array-index-key
-            <RunText key={index} run={run} />
-          ))}
-        </p>
-      ))}
+      <Prose text={text} />
     </div>
   );
-};
 
 /**
  * What the reading shows of a node: its summary, or its segments, parted by a small ornament in
@@ -213,26 +162,26 @@ const SegmentProse = ({ text }: { readonly text: string }) => {
 const NodeBody = ({ node, mode }: { readonly node: DraftNode; readonly mode: ReadingMode }) => {
   if (mode === 'summary') {
     return (
-      <p className='font-summary'>
+      <div className='font-summary'>
         {node.summary.trim() === '' ? (
-          <span className='text-muted-foreground'>Bez shrnutí</span>
+          <p className='text-muted-foreground'>Bez shrnutí</p>
         ) : (
-          node.summary
+          <SummaryProse summary={node.summary} />
         )}
-      </p>
+      </div>
     );
   }
 
   if (unwritten(node)) {
     return (
       // The yellow of a selected card's outline and the summary's own font tell it from text.
-      <p
+      <div
         className='font-summary text-yellow-500 dark:text-yellow-400'
         title='Jen shrnutí, uzel zatím nemá text'
       >
         <span className='sr-only'>Jen shrnutí: </span>
-        {node.summary.trim() === '' ? 'Bez shrnutí' : node.summary}
-      </p>
+        {node.summary.trim() === '' ? <p>Bez shrnutí</p> : <SummaryProse summary={node.summary} />}
+      </div>
     );
   }
 
