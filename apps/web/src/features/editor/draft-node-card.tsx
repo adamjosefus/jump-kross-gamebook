@@ -46,9 +46,15 @@ const CardSummary = ({ summary }: { readonly summary: string }) => (
   <SummaryProse summary={summary} even gap='mt-[1lh]' />
 );
 
-/** The summary as it covers the card from afar; the same in the room kept for it. */
+/**
+ * The summary as it covers the card from afar; the same in the room kept for it. Its lines break
+ * between words, never with a hyphen; only a word too long for the card is cut.
+ */
 const FAR_SUMMARY =
-  'p-5 leading-tight font-normal whitespace-pre-line wrap-break-word hyphens-auto';
+  'p-5 leading-tight font-normal whitespace-pre-line wrap-break-word hyphens-none';
+
+/** A sign in the summary's top right corner, the text flowing round it; as large as a line of it. */
+const FAR_SIGN = 'float-right ml-2 size-[1.2em]';
 
 /** How far a card can be resized, in pixels. */
 const SIZE_LIMITS = { width: [240, 800], height: [120, 2000] } as const;
@@ -636,14 +642,16 @@ export const DraftNodeCard = ({
         style={{ inset: `calc(-1 * min(24 * var(--line, 1px), 24px) - ${CARD_BORDER}px)` }}
       />
       {/* The close look and the room of the summary from afar in one cell: a card that follows its
-        text is as high as the higher of the two. */}
+        text is as high as the higher of the two. The room is of the summary at its largest, with
+        the signs its lines flow round, so it shows whole at any size it takes. */}
       <div className='grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]'>
         <div
           aria-hidden
-          lang='cs'
           className={cn('invisible overflow-hidden [grid-area:1/1]', FAR_SUMMARY)}
           style={{ fontSize: FAR_SUMMARY_MAX }}
         >
+          {problems.length > 0 && <span className={FAR_SIGN} />}
+          {readStateOf(node) !== 'unread' && <span className={FAR_SIGN} />}
           {node.summary === '' ? NO_SUMMARY : <CardSummary summary={node.summary} />}
         </div>
         <div
@@ -716,18 +724,13 @@ export const DraftNodeCard = ({
           to one over the zoom, and the text grows with a part of it, up to the size the card
           keeps room for. */}
         <div
-          // Czech, so a word too long for the card is split with a hyphen where Czech allows.
-          lang='cs'
           className={FAR_SUMMARY}
           style={{
             fontSize: FAR_SUMMARY_FONT,
           }}
         >
-          {problems.length > 0 && (
-            // In the top right corner, the text flowing round it; as large as a line of the text.
-            <ProblemSign problems={problems} className='float-right ml-2 size-[1.2em]' />
-          )}
-          <ReadSign node={node} className='float-right ml-2 size-[1.2em]' />
+          {problems.length > 0 && <ProblemSign problems={problems} className={FAR_SIGN} />}
+          <ReadSign node={node} className={FAR_SIGN} />
           {node.summary === '' ? (
             <span className='text-foreground/20'>{NO_SUMMARY}</span>
           ) : (
