@@ -13,10 +13,12 @@ const Editing = ({
   initial,
   onOpen,
   smoothEdges = false,
+  alignEnds = false,
 }: {
   readonly initial: Draft;
   readonly onOpen?: (id: string) => void;
   readonly smoothEdges?: boolean;
+  readonly alignEnds?: boolean;
 }) => {
   const [draft, setDraft] = React.useState(initial);
   return (
@@ -24,6 +26,7 @@ const Editing = ({
       draft={draft}
       onChange={setDraft}
       smoothEdges={smoothEdges}
+      alignEnds={alignEnds}
       {...(onOpen === undefined ? {} : { onOpen })}
     />
   );
@@ -210,4 +213,9 @@ const BRANCHING_DRAFT: Draft = { version: 1, starts: ['vyslech'], nodes: BRANCHI
 export const SmoothEdges: Story = {
   name: 'Plynulé šipky',
   args: { initial: BRANCHING_DRAFT, smoothEdges: true },
+};
+
+export const AlignedEnds: Story = {
+  name: 'Zarovnané konce',
+  args: { initial: BRANCHING_DRAFT, alignEnds: true },
 };

@@ -95,3 +95,27 @@ export const NoSummary: Story = {
   name: 'Bez shrnutí',
   args: { node: { ...bakery, summary: '' }, far: true },
 };
+
+const CHURCH: DraftNode = {
+  id: 'kostel',
+  summary:
+    'Běžím do kostela. Na ambitu mě chytne kamarád.\nKamarád: „Kde jsi byl? Tvůj mistr… je mrtvý.“\nJá: „Cože? To není možné.“',
+  segments: [{ text: '' }],
+  choices: [{ label: 'Jít dál', to: 'x' }],
+};
+
+/**
+ * From afar with the summary as large as it gets, which the canvas reaches when zoomed far out: the
+ * card keeps room for the whole summary beside its warning sign, and no word is hyphenated.
+ */
+export const FarLargest: Story = {
+  name: 'Zdálky, největší písmo',
+  args: { node: CHURCH, far: true, problems: ['loose'] },
+  decorators: [
+    (Story) => (
+      <div className='[--zoom-out-soft:2]'>
+        <Story />
+      </div>
+    ),
+  ],
+};

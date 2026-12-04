@@ -25,6 +25,30 @@ export const writeEdgeStyle = (style: EdgeStyle) => {
   write(EDGE_STYLE_KEY, style);
 };
 
+/** Where the end nodes lie: all on the lowest level, or each as early as its way allows. */
+export const END_PLACES = ['aligned', 'free'] as const;
+export type EndPlace = (typeof END_PLACES)[number];
+
+/** How the places of the ends are named in the toolbar. */
+export const END_PLACE_TEXT: Readonly<Record<EndPlace, string>> = {
+  aligned: 'Zarovnané',
+  free: 'Volné',
+};
+
+const END_PLACE_KEY = 'gamebook:editor:ends';
+
+/** A place of the ends read back from its text; the free one for anything else. */
+export const parseEndPlace = (text: string | null): EndPlace =>
+  END_PLACES.find((place) => {
+    return place === text;
+  }) ?? 'free';
+
+export const readEndPlace = () => parseEndPlace(read(END_PLACE_KEY));
+
+export const writeEndPlace = (place: EndPlace) => {
+  write(END_PLACE_KEY, place);
+};
+
 /**
  * Where the detail of a node opens: in a window over the graph, over the whole screen, or in a
  * panel floating beside it, which stays at hand.

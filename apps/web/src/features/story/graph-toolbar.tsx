@@ -1,14 +1,7 @@
-import { IconChevronDown } from '@tabler/icons-react';
 import * as React from 'react';
 
-import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenu } from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 /** Which of the toolbars' menus is open, by its id; one at a time. */
@@ -130,47 +123,52 @@ export const ToolbarSeparator = () => (
 );
 
 /**
- * One of a few ways, as one small button with the name and the way chosen, which opens the list
- * of the ways under it.
+ * One of a few ways, each an icon in the bar with the one chosen raised, so a click chooses. The
+ * setting and the way are named in a tooltip under the icon.
  */
-export const ToolbarPicker = <T extends string>({
+export const ToolbarSegments = <T extends string>({
   name,
   options,
   texts,
+  icons,
   value,
-  parse,
   onChange,
 }: {
   readonly name: string;
   readonly options: readonly T[];
   readonly texts: Readonly<Record<T, string>>;
+  readonly icons: Readonly<Record<T, React.ReactNode>>;
   readonly value: T;
-  /** The way a list item's value stands for. */
-  readonly parse: (value: string) => T;
   readonly onChange: (value: T) => void;
-}) => {
-  return (
-    <ToolbarMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant='ghost' size='sm' aria-label={`${name}: ${texts[value]}`}>
-          {name}: <span className='text-foreground'>{texts[value]}</span>
-          <IconChevronDown className='opacity-60' />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align='end'>
-        <DropdownMenuRadioGroup
-          value={value}
-          onValueChange={(next) => {
-            onChange(parse(next));
-          }}
-        >
-          {options.map((option) => (
-            <DropdownMenuRadioItem key={option} value={option}>
-              {texts[option]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </ToolbarMenu>
-  );
-};
+}) => (
+  <div role='radiogroup' aria-label={name} className='flex shrink-0 items-center gap-0.5'>
+    {options.map((option) => (
+      <Tooltip key={option}>
+        <TooltipTrigger asChild>
+          <button
+            type='button'
+            role='radio'
+            aria-checked={option === value}
+            aria-label={`${name}: ${texts[option]}`}
+            onClick={() => {
+              onChange(option);
+            }}
+            className={cn(
+              'flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4',
+              option === value
+                ? 'bg-muted text-foreground'
+                : 'text-muted-foreground/70 hover:bg-muted/60 hover:text-foreground',
+            )}
+          >
+            {icons[option]}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side='bottom' sideOffset={6}>
+          <span>
+            <span className='text-muted-foreground'>{name}:</span> {texts[option]}
+          </span>
+        </TooltipContent>
+      </Tooltip>
+    ))}
+  </div>
+);

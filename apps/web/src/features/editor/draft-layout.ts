@@ -13,8 +13,11 @@ import { dotPlaces, widthOf, type DotKey } from './draft-node-card';
  * position while it is renamed, and the points where the edges leave and enter them.
  */
 
-/** Below this zoom the cards show only their summaries. */
-export const FAR_ZOOM = 0.7;
+/**
+ * Below this zoom the cards show only their summaries: their content takes the cards over at their
+ * true size, where its small text is easy to read. A node picked is brought at least this close.
+ */
+export const FAR_ZOOM = 1;
 
 /** The flow id of the edge of the choice `index` of the card `source`. */
 export const edgeId = (source: string, index: number) => `${source}-${index}`;
@@ -132,6 +135,8 @@ export interface LayoutRequest {
    * along their routes: see `inStartOrder`.
    */
   readonly smooth?: boolean;
+  /** Every end on one level, the lowest; otherwise, and by default, each as early as its way allows. */
+  readonly alignEnds?: boolean;
 }
 
 /**
@@ -141,14 +146,14 @@ export interface LayoutRequest {
  */
 const layoutPass = (
   draft: Draft,
-  { heights, spacing }: LayoutRequest,
+  { heights, spacing, alignEnds = false }: LayoutRequest,
   into: ReadonlyMap<string, readonly string[]>,
   out: ReadonlyMap<string, readonly string[]>,
 ) =>
   layoutBoxes({
     direction: 'DOWN',
-    // Every end on one level, so the story's ends read side by side.
-    alignEnds: true,
+    // Every end on one level, so the story's ends read side by side, where the author asks for it.
+    alignEnds,
     // The labels are drawn larger than laid out; the room kept for them is that large too.
     labelGrow: LABEL_GROW,
     options: {

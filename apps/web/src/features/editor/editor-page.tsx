@@ -24,18 +24,17 @@ import { Kbd } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { saveBlob } from '@/features/admin/download';
 import { Hint } from '@/features/admin/tool-hint';
+import { EDGE_STYLE_ICON, EndsGlyph, SPACING_ICON } from '@/features/story/graph-glyphs';
 import {
   GraphToolbar,
   ToolbarMenu,
   ToolbarMenus,
-  ToolbarPicker,
+  ToolbarSegments,
   ToolbarSeparator,
 } from '@/features/story/graph-toolbar';
 import {
   EDGE_STYLE_TEXT,
   EDGE_STYLES,
-  parseEdgeStyle,
-  parseSpacing,
   SPACING_FACTOR,
   SPACING_TEXT,
   SPACINGS,
@@ -67,12 +66,17 @@ import {
   FileStart,
 } from './editor-file';
 import {
+  END_PLACE_TEXT,
+  END_PLACES,
   readEdgeStyle,
+  readEndPlace,
+  type EndPlace,
   readFocusLayout,
   readReadingMode,
   readReadingWidth,
   readSpacing,
   writeEdgeStyle,
+  writeEndPlace,
   writeFocusLayout,
   writeReadingMode,
   writeReadingWidth,
@@ -97,6 +101,12 @@ import {
 } from './playtest';
 import { clearRead, toggleRead, type ReadingMode } from './reading';
 import { ReadingPanel } from './reading-panel';
+
+/** How the places of the ends are drawn in the toolbar. */
+const END_PLACE_ICON: Readonly<Record<EndPlace, React.ReactNode>> = {
+  aligned: <EndsGlyph ys={[11, 11, 11]} />,
+  free: <EndsGlyph ys={[6, 11, 8.5]} />,
+};
 
 /** Whether a key press belongs to a text being written, which has its own undo. */
 const inText = (target: EventTarget | null) =>
@@ -412,6 +422,7 @@ const Editor = ({
   const [spacing, setSpacing] = React.useState<Spacing>(readSpacing);
   /** How the arrows are drawn; kept in this browser too. */
   const [edgeStyle, setEdgeStyle] = React.useState<EdgeStyle>(readEdgeStyle);
+  const [endPlace, setEndPlace] = React.useState(readEndPlace);
   const problems = React.useMemo(() => draftProblems(draft), [draft]);
   const change = (next: Draft, field?: string) => {
     dispatch({
@@ -609,6 +620,7 @@ const Editor = ({
           draft={draft}
           spacing={SPACING_FACTOR[spacing]}
           smoothEdges={edgeStyle === 'smooth'}
+          alignEnds={endPlace === 'aligned'}
           played={played}
           // The node the play stands on, or the one open in the floating detail, is brought to
           // the middle of the room the panels leave.
@@ -664,34 +676,51 @@ const Editor = ({
                   <IconSearch />
                 </Button>
               </Hint>
+              <ToolbarSeparator />
               <ProblemsIndicator
                 problems={problems}
                 onReveal={(id) => {
                   canvas.current?.reveal(id);
                 }}
               />
-              <ToolbarPicker
+              {/* The indicator shows only with a problem; without one its line would double. */}
+              {problems.length > 0 && <ToolbarSeparator />}
+              <ToolbarSegments
                 name='Rozestupy'
                 options={SPACINGS}
                 texts={SPACING_TEXT}
+                icons={SPACING_ICON}
                 value={spacing}
-                parse={parseSpacing}
                 onChange={(next) => {
                   setSpacing(next);
                   writeSpacing(next);
                 }}
               />
-              <ToolbarPicker
+              <ToolbarSeparator />
+              <ToolbarSegments
                 name='Šipky'
                 options={EDGE_STYLES}
                 texts={EDGE_STYLE_TEXT}
+                icons={EDGE_STYLE_ICON}
                 value={edgeStyle}
-                parse={parseEdgeStyle}
                 onChange={(next) => {
                   setEdgeStyle(next);
                   writeEdgeStyle(next);
                 }}
               />
+              <ToolbarSeparator />
+              <ToolbarSegments
+                name='Konce'
+                options={END_PLACES}
+                texts={END_PLACE_TEXT}
+                icons={END_PLACE_ICON}
+                value={endPlace}
+                onChange={(next) => {
+                  setEndPlace(next);
+                  writeEndPlace(next);
+                }}
+              />
+              <ToolbarSeparator />
               <Hint
                 text={
                   // One span, so the tooltip's flex row doesn't break the sentence around the key.
@@ -704,14 +733,13 @@ const Editor = ({
                   // Filled while a reading is on; a click then starts it anew, so it is no
                   // switch. With the filled button's hover, not the ghost's, which would dim it.
                   variant={play === undefined ? 'ghost' : 'default'}
-                  size='icon-sm'
+                  size='sm'
                   disabled={start === undefined}
                   onClick={() => {
                     movePlay(start === undefined ? undefined : startPlay(draft, start), 'jump');
                   }}
-                  aria-label='Číst'
                 >
-                  <IconBook />
+                  <IconBook /> Číst
                 </Button>
               </Hint>
               <ToolbarSeparator />

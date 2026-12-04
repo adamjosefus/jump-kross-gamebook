@@ -1,6 +1,20 @@
 import { EditorView } from '@codemirror/view';
 
 /**
+ * How a divider's tools come under the pointer or the keyboard's focus, and how they go: in at
+ * once and fast, out a moment after the pointer left, so a pointer passing over the line, or
+ * slipping off it for a moment, does not make them flicker. Only the opacity and a small shift
+ * change, so the line keeps its height and the text around it stays where it is.
+ */
+const TOOLS_IN_CURVE = '150ms cubic-bezier(0.23, 1, 0.32, 1)';
+const TOOLS_OUT_CURVE = '200ms ease 80ms';
+const TOOLS_IN = `opacity ${TOOLS_IN_CURVE}, translate ${TOOLS_IN_CURVE}`;
+const TOOLS_OUT = `opacity ${TOOLS_OUT_CURVE}, translate ${TOOLS_OUT_CURVE}`;
+
+/** The divider with the pointer over any of its line, or with the keyboard's focus in it. */
+const wanted = (rest: string) => `.cm-divider:hover ${rest}, .cm-divider:focus-within ${rest}`;
+
+/**
  * The look of the segment editor: its text, the dividers between the segments with their notes and
  * themes, the live preview of the markdown and the menu of the slash commands.
  */
@@ -47,9 +61,14 @@ export const LOOK = EditorView.theme({
     display: 'flex',
     alignItems: 'center',
     gap: '8px',
-    // As much above as below.
+    // As much above as below. All of it takes the pointer, not the rule alone.
     padding: '1.5em 0',
+    // How far the hidden tools sit from their place, to slide the last bit in.
+    '--cm-divider-shift': '4px',
   },
+  // A divider under the cursor shows its text to edit, in a line as high as the rule's, so the
+  // text around does not move when the cursor comes to it and leaves.
+  '.cm-line.cm-divider-editing': { padding: 'calc(0.7em + 0.5px) 0' },
   '.cm-divider-rule': {
     position: 'relative',
     flex: '1',
@@ -71,9 +90,12 @@ export const LOOK = EditorView.theme({
     border: '1px solid var(--muted-foreground)',
     backgroundColor: 'var(--background)',
     pointerEvents: 'none',
-    transition: 'opacity 150ms ease-out',
+    transition: `opacity ${TOOLS_OUT_CURVE}`,
   },
-  '.cm-divider-default:hover::after, .cm-divider-default:focus-within::after': { opacity: '0' },
+  '.cm-divider-default:hover::after, .cm-divider-default:focus-within::after': {
+    opacity: '0',
+    transition: `opacity ${TOOLS_IN_CURVE}`,
+  },
   // The note's button and the theme's picker over the end of the rule, out of the line's flow, so
   // the line is as high with them as without them, and the room above and below the rule stays
   // the same.
@@ -93,6 +115,7 @@ export const LOOK = EditorView.theme({
     color: 'var(--muted-foreground)',
     backgroundColor: 'var(--background)',
     boxShadow: '-6px 0 0 var(--background)',
+    transition: TOOLS_OUT,
   },
   '.cm-divider-note': {
     appearance: 'none',
@@ -109,8 +132,9 @@ export const LOOK = EditorView.theme({
     boxShadow: '-6px 0 0 var(--background)',
     cursor: 'pointer',
     opacity: '0',
+    translate: 'var(--cm-divider-shift) 0',
     outline: 'none',
-    transition: 'opacity 150ms ease-out',
+    transition: TOOLS_OUT,
   },
   '.cm-divider-note svg': { width: '14px', height: '14px' },
   '.cm-divider-note:hover': { backgroundColor: 'var(--muted)', color: 'var(--foreground)' },
@@ -120,10 +144,12 @@ export const LOOK = EditorView.theme({
   },
   // A segment with a note shows its button always, in the text's color; one without it only
   // under the pointer.
-  '.cm-divider-noted .cm-divider-note': { opacity: '1', color: 'var(--foreground)' },
-  '.cm-divider:hover .cm-divider-note, .cm-divider:focus-within .cm-divider-note': {
+  '.cm-divider-noted .cm-divider-note': {
     opacity: '1',
+    translate: 'none',
+    color: 'var(--foreground)',
   },
+  [wanted('.cm-divider-note')]: { opacity: '1', translate: 'none', transition: TOOLS_IN },
   // The segment's note, written in a popover under its button.
   '.cm-divider-note-popover': {
     position: 'fixed',
@@ -180,10 +206,17 @@ export const LOOK = EditorView.theme({
     mask: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E\") center / contain no-repeat",
   },
   '.cm-divider-picker:hover, .cm-divider-picker:focus-within': { color: 'var(--foreground)' },
-  // Out till the pointer comes, or the keyboard, the rule whole under it.
-  '.cm-divider-default .cm-divider-picker': { display: 'none' },
-  '.cm-divider-default:hover .cm-divider-picker, .cm-divider-default:focus-within .cm-divider-picker':
-    { display: 'flex' },
+  // Unseen till the pointer comes, or the keyboard, the rule whole under it; still there for the
+  // Tab key to reach, which brings it out.
+  '.cm-divider-default .cm-divider-picker': {
+    opacity: '0',
+    translate: 'var(--cm-divider-shift) 0',
+  },
+  [wanted('.cm-divider-picker')]: { opacity: '1', translate: 'none', transition: TOOLS_IN },
+  // Less motion wanted: the tools fade in their place.
+  '@media (prefers-reduced-motion: reduce)': {
+    '.cm-divider': { '--cm-divider-shift': '0px' },
+  },
   '.cm-divider-theme': {
     appearance: 'none',
     cursor: 'pointer',
