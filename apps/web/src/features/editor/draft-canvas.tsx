@@ -1058,7 +1058,6 @@ const Canvas = ({
         points: route(id)?.points ?? [],
         dimmed: false,
         smooth: smoothEdges,
-        upright: true,
       },
     });
     /**
@@ -1126,7 +1125,6 @@ const Canvas = ({
               ...(label === undefined ? {} : { label }),
               dimmed: false,
               smooth: smoothEdges,
-              upright: true,
               ...(far && drawnOf(group) !== id ? { lineHidden: true } : {}),
               ...(labeled ? {} : { labelHidden: true }),
               ...(stack === undefined ? {} : { labelShift: stack.shift }),

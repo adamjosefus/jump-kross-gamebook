@@ -4,20 +4,22 @@ Jak připravit a řídit hru v administraci. Administrace je na adrese `/admin` 
 
 ## Stránky administrace
 
-| Stránka      | K čemu slouží                                                                                 |
-| ------------ | --------------------------------------------------------------------------------------------- |
-| **Příběh**   | Graf celého příběhu: uzly, volby a skeny, kapitoly v rámečcích. Klik na uzel ukáže jeho text. |
-| **Editor**   | Psaní konceptu příběhu do souboru na disku (viz [Koncept příběhu](story-draft.md)).           |
-| **Test**     | Projití příběhu tak, jak ho vidí tým, bez ukládání a bez vlivu na hru.                        |
-| **Hra**      | Spuštění, pozastavení a smazání hry, seznam týmů a kódů v příběhu.                            |
-| **Živě**     | Graf s týmy na jejich uzlech, panel „Klany“, panel „Poslední akce“, zásahy do hry.            |
-| **Časy**     | Tabulka časů týmů po kapitolách a mezi nimi.                                                  |
-| **Zařízení** | Telefony přihlášené k týmům; který za tým hraje, uvolnění zámku, odhlášení a blokování.       |
-| **QR kódy**  | Kódy k tisku: vstupní kód každého týmu a herní kódy příběhu.                                  |
+Vlevo v liště jsou sekce pro řízení hry, vpravo nástroje na její přípravu. Sekce Mapa a Hra mají podsekce: přepínač mezi nimi je v plovoucím panelu nahoře uprostřed, u Mapy nad grafem (na telefonu dole), u Hry nad stránkou, která pod ním roluje. Na Živě je vlevo nahoře počet uzlů a chyby v grafu příběhu, pokud nějaké jsou.
+
+| Stránka                      | K čemu slouží                                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| **Mapa › Živě**              | Graf příběhu s týmy na jejich uzlech, panel „Klany“, panel „Poslední akce“, zásahy do hry.  |
+| **Mapa › Test**              | Projití příběhu tak, jak ho vidí tým, bez ukládání a bez vlivu na hru. Jen když hra neběží. |
+| **Hra › Přehled**            | Spuštění, pozastavení a smazání hry, časy týmů po kapitolách, seznam týmů a kódů v příběhu. |
+| **Hra › Připojená zařízení** | Telefony přihlášené k týmům; který za tým hraje, uvolnění zámku, odhlášení a blokování.     |
+| **Lokální editor** (vpravo)  | Psaní konceptu příběhu do souboru na disku (viz [Koncept příběhu](story-draft.md)).         |
+| **QR kódy** (vpravo)         | Kódy k tisku: vstupní kód každého týmu a herní kódy příběhu.                                |
+
+Test jde spustit, jen když hra neběží: před spuštěním, po smazání, nebo když je hra pozastavená. Za běhu je jeho záložka vypnutá.
 
 Na telefonu se plovoucí panely stránky Živě otevírají jako samostatné podstránky.
 
-Graf na stránkách Příběh, Test a Živě má vpravo nahoře lištu s přepínači **Rozestupy** (jak daleko od sebe jsou uzly) a **Šipky** (kolmo po trase, nebo plynulé křivky). Obě volby si pamatuje prohlížeč. Na telefonu stránka Test lištu nemá, celou šířku zabírá náhled telefonu.
+Graf na stránkách Živě a Test má vpravo nahoře lištu s přepínači **Rozestupy** (jak daleko od sebe jsou uzly) a **Šipky** (kolmo po trase, nebo plynulé křivky). Obě volby si pamatuje prohlížeč. Na telefonu stránka Test lištu nemá, celou šířku zabírá náhled telefonu.
 
 ## Před hrou
 
@@ -46,17 +48,17 @@ Po restartu i vynulování se telefony týmu odhlásí a čas se rozběhne, až 
 
 ### Zařízení
 
-Stránka Zařízení ukazuje telefony přihlášené k týmům (aktivní je ten, který se ozval v posledních dvou minutách). Zařízení jde **odhlásit**, **uvolnit mu zámek** (viz níže), nebo **zablokovat**; zablokované se nepřihlásí k žádnému týmu, dokud ho neodblokujete. Přihlášení samo vyprší po dvou dnech.
+Stránka Hra › Připojená zařízení ukazuje telefony přihlášené k týmům (aktivní je ten, který se ozval v posledních dvou minutách). Zařízení jde **odhlásit**, **uvolnit mu zámek** (viz níže), nebo **zablokovat**; zablokované se nepřihlásí k žádnému týmu, dokud ho neodblokujete. Přihlášení samo vyprší po dvou dnech.
 
 Za tým hraje vždy jen jeden telefon; má u sebe štítek **hraje**. Ostatní telefony týmu čekají a jednou za minutu se zeptají, jestli je zámek volný. Zámek se uvolní sám, když se hrající telefon 2 minuty neozve, nebo když se odhlásí či přepne na jiný tým. Když tým potřebuje hrát na jiném telefonu hned, **uvolněte zámek** tlačítkem se zámkem u hrajícího zařízení (na telefonu v menu se třemi tečkami). Uvolněný telefon si hru 2 minuty nevezme zpátky, ani když se znovu přihlásí, převezme ji jiný telefon týmu, ten, který se ozve jako první, asi do minuty a čtvrt. Má-li tým jen jeden telefon, zámek mu neuvolňujte: 2 minuty by čekal, dokud by znovu nenaskenoval kód týmu.
 
-Telefon, který se omylem přihlásil k cizímu týmu, který už hraje jinde, ukáže zamčenou obrazovku s tlačítkem **Přihlásit jiný tým**: stačí naskenovat kód svého týmu. Když to nejde, odhlaste ho na stránce Zařízení.
+Telefon, který se omylem přihlásil k cizímu týmu, který už hraje jinde, ukáže zamčenou obrazovku s tlačítkem **Přihlásit jiný tým**: stačí naskenovat kód svého týmu. Když to nejde, odhlaste ho na stránce Hra › Připojená zařízení.
 
 ## Čas a výsledky
 
 Čas týmu běží od jeho prvního přihlášení po spuštění hry do příchodu do cíle. Měří se po kapitolách příběhu a mezi nimi; kapitoly, které se nepočítají (třeba úvod), se z **výsledného času** odečtou. Podrobně v [Měření času hry](game-time.md).
 
-- **Stránka Časy** ukazuje pro každý tým výsledek, celkový čas a čas každé kapitoly a mezery. Nejrychlejší a nejpomalejší tým v cíli je zvýrazněný.
+- **Karta Časy** na stránce Hra › Přehled ukazuje pro každý tým výsledek, celkový čas a čas každé kapitoly a mezery. Nejrychlejší a nejpomalejší tým v cíli je zvýrazněný.
 - **Kopírovat výsledky** (panel „Klany“) zkopíruje výsledky jako CSV (pro Excel, oddělené středníkem) nebo JSON, s časy po kapitolách a hodnotami stavu.
 
 ## Po hře a nová hra

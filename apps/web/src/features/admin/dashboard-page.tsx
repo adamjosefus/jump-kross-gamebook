@@ -1,5 +1,5 @@
 import type { QrCode, TeamStatus } from '@gamebook/api';
-import type { Value } from '@gamebook/core';
+import { graphProblems, type Value } from '@gamebook/core';
 import {
   IconAlertTriangle,
   IconChevronsRight,
@@ -15,7 +15,7 @@ import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { GraphToolbar } from '@/features/story/graph-toolbar';
+import { FloatingBar, GraphToolbar } from '@/features/story/graph-toolbar';
 import { useGraphView } from '@/features/story/graph-view';
 import { GraphViewPickers, StoryGraph } from '@/features/story/story-graph';
 import { TeamAvatar } from '@/features/teams/team-avatar';
@@ -27,6 +27,7 @@ import { formatTime, timeAgo } from './format';
 import { MoveDialog } from './move-dialog';
 import { useOverview, useStoryGraph } from './queries';
 import type { Clock } from './results';
+import { STORY_TABS_REACH } from './section-layout';
 import { StaleNotice } from './stale-notice';
 import { Subpage, useNarrow, useSubpageBack } from './subpage';
 import { CopyResults, TeamSortControl, TeamTimes } from './team-list';
@@ -82,6 +83,39 @@ const readPanel = (stored: unknown): PanelState =>
   typeof stored === 'object' && stored !== null && 'open' in stored && 'pinned' in stored
     ? { open: stored.open === true, pinned: stored.pinned === true }
     : CLOSED;
+
+/**
+ * How high the bars over the top of the graph reach at least, in screen pixels, with their margin:
+ * one row of buttons.
+ */
+const TOP_BARS = 72;
+
+/** How far a bar over the top is from the page's edge, and the graph's cards from the bar. */
+const BAR_MARGIN = 16;
+
+/**
+ * A ref for an element and its height in screen pixels as it changes, such as a bar whose text
+ * wraps; 0 while the element is not there.
+ */
+const useHeight = () => {
+  const [height, setHeight] = React.useState(0);
+  const ref = React.useCallback((element: HTMLElement | null) => {
+    if (element === null) {
+      return undefined;
+    }
+
+    const observer = new ResizeObserver(() => {
+      setHeight(element.offsetHeight);
+    });
+    observer.observe(element);
+    setHeight(element.offsetHeight);
+    return () => {
+      observer.disconnect();
+      setHeight(0);
+    };
+  }, []);
+  return [ref, height] as const;
+};
 
 /** Without anything remembered, the graph is alone on the page. */
 const NO_PANELS: PanelStates = { teams: CLOSED, log: CLOSED };
@@ -157,21 +191,24 @@ const PANEL_TITLES = { teams: 'Klany', log: 'Poslední akce' } as const;
  */
 export const DashboardPage = () => {
   const overview = useOverview(POLL_MS);
-  const graph = useStoryGraph().data;
+  const story = useStoryGraph();
+  const graph = story.data;
+  const [aboutRef, aboutHeight] = useHeight();
   const [view, setView] = useGraphView();
+  const problems = React.useMemo(() => (graph === undefined ? [] : graphProblems(graph)), [graph]);
   const [moving, setMoving] = React.useState<TeamStatus>();
   const [panels, setPanels] = useStoredState(PANELS_KEY, PANELS_CODEC, NO_PANELS);
   const now = useNow();
   const [sort, setSort] = useStoredState(TEAM_SORT_KEY, TEAM_SORT_CODEC, DEFAULT_TEAM_SORT);
   const narrow = useNarrow();
-  const { panel: subpage } = useSearch({ from: '/admin/dashboard' });
+  const { panel: subpage } = useSearch({ from: '/admin/story/' });
   const navigate = useNavigate();
   const subpageBack = useSubpageBack(
-    () => void navigate({ to: '/admin/dashboard', search: {}, replace: true }),
+    () => void navigate({ to: '/admin/story', search: {}, replace: true }),
   );
   const openSubpage = (panel: Panel) => {
     subpageBack.opened();
-    void navigate({ to: '/admin/dashboard', search: { panel } });
+    void navigate({ to: '/admin/story', search: { panel } });
   };
 
   /** The floating panel's state and its change; on a phone it is only the button to the subpage. */
@@ -294,14 +331,24 @@ export const DashboardPage = () => {
           className='absolute inset-x-0 top-0 z-20 bg-destructive px-4 py-1.5 text-white'
         />
       )}
-      {graph === undefined ? (
-        <IconLoader2 className='m-8 size-6 animate-spin' />
+      {story.isError ? (
+        <p className='p-8 text-center text-destructive md:pt-20'>{errorMessage(story.error)}</p>
+      ) : graph === undefined ? (
+        <IconLoader2 className='m-8 size-6 animate-spin md:mt-20' />
       ) : (
         <StoryGraph
           graph={graph}
           view={view}
           teams={teams}
           visits={overview.data.visits}
+          // The whole graph opens clear of the bars: below those of the top, of which the one
+          // saying what the graph is grows with its text, and on a phone above the section's tabs.
+          inset={{
+            left: 0,
+            right: 0,
+            top: Math.max(TOP_BARS, aboutHeight + 2 * BAR_MARGIN),
+            bottom: narrow ? STORY_TABS_REACH : 0,
+          }}
           onPaneClick={() =>
             setPanels({
               teams: { ...panels.teams, open: panels.teams.open && panels.teams.pinned },
@@ -309,6 +356,27 @@ export const DashboardPage = () => {
             })
           }
         />
+      )}
+
+      {/* What the graph is and where it is written, top left, wrapped short of the section's tabs in
+        the middle of the top; the bars of the top take a phone's whole width, so it is left out
+        there. */}
+      {graph !== undefined && !narrow && (
+        <FloatingBar
+          ref={aboutRef}
+          corner='top-left'
+          className='max-w-[calc(50%-5.5rem)] flex-col items-start gap-1 px-3 py-1.5'
+        >
+          <span>
+            {graph.order.length} uzlů. Příběh se upravuje v{' '}
+            <code className='text-foreground'>packages/story/src/story.ts</code>.
+          </span>
+          {problems.map((problem) => (
+            <span key={problem} className='flex items-center gap-1.5 text-destructive'>
+              <IconAlertTriangle className='size-4 shrink-0' /> {problem}
+            </span>
+          ))}
+        </FloatingBar>
       )}
 
       {/* Only the panels catch the mouse, the graph goes on under the empty rest of the column. */}

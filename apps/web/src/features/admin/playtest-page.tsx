@@ -13,7 +13,7 @@ import {
   IconSnail,
 } from '@tabler/icons-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import * as React from 'react';
 import { toast } from 'sonner';
 
@@ -39,6 +39,7 @@ import { type StoredCodec, useStoredState } from '@/lib/stored-state';
 import { cn } from '@/lib/utils';
 
 import { CodeEntry } from './code-entry';
+import { phaseOf } from './game-control';
 import {
   type Move,
   type PlaytestVisit,
@@ -46,7 +47,8 @@ import {
   type ReplayStop,
   visitAfter,
 } from './playtest-path';
-import { useStoryGraph } from './queries';
+import { useOverview, useStoryGraph } from './queries';
+import { STORY_TABS_REACH } from './section-layout';
 import { Subpage, useNarrow, useSubpageBack } from './subpage';
 import { Hint } from './tool-hint';
 import { remPx, usePreviewScale } from './use-preview-scale';
@@ -99,10 +101,40 @@ const introVisit = (intro: PlayerIntro): PlaytestVisit => ({
  * Plays the story as a team would, without a team: nothing is stored, the page keeps the path and
  * sends the position with every move. It begins with the intro and the login scan; QR codes are
  * scanned like in the game, or typed in or skipped from the toolbar. The moves and the segment are
- * in the URL, so a reload replays the same path.
+ * in the URL, so a reload replays the same path. Only while the game does not run.
  */
 export const PlaytestPage = () => {
-  const search = useSearch({ from: '/admin/playtest' });
+  const overview = useOverview();
+  if (overview.data === undefined) {
+    return overview.isPending ? (
+      <IconLoader2 className='m-8 size-6 animate-spin md:mt-20' />
+    ) : (
+      <p className='p-8 text-destructive md:pt-20'>{errorMessage(overview.error)}</p>
+    );
+  }
+
+  // A test run while teams play would be easy to mistake for the game; paused, it is fine. On a
+  // computer the section's tabs float over the top, so these messages start below them.
+  if (phaseOf(overview.data.game) === 'running') {
+    return (
+      <div className='flex flex-col items-center gap-3 p-8 text-center md:pt-20'>
+        <p>Test jde spustit, jen když hra neběží.</p>
+        <p className='text-sm text-muted-foreground'>
+          Hru můžete pozastavit na stránce{' '}
+          <Link to='/admin/game' className='underline underline-offset-2'>
+            Hra
+          </Link>
+          .
+        </p>
+      </div>
+    );
+  }
+
+  return <PlaytestRun />;
+};
+
+const PlaytestRun = () => {
+  const search = useSearch({ from: '/admin/story/test' });
   const navigate = useNavigate();
   const [animated, setAnimated] = useStoredState(ANIMATIONS_KEY, ANIMATIONS_CODEC, true);
   const [logPanelOpen, setLogOpen] = useStoredState(LOG_KEY, LOG_CODEC, true);
@@ -247,7 +279,7 @@ export const PlaytestPage = () => {
   );
   const subpageBack = useSubpageBack(() => {
     const { panel: _closed, ...rest } = search;
-    void navigate({ to: '/admin/playtest', search: rest, replace: true });
+    void navigate({ to: '/admin/story/test', search: rest, replace: true });
   });
   const openLog = () => {
     if (!narrow) {
@@ -255,7 +287,7 @@ export const PlaytestPage = () => {
     }
 
     subpageBack.opened();
-    void navigate({ to: '/admin/playtest', search: { ...search, panel: 'log' } });
+    void navigate({ to: '/admin/story/test', search: { ...search, panel: 'log' } });
   };
 
   // The run's moves go to the URL in place of its entry, so a reload replays them. It is done
@@ -269,7 +301,7 @@ export const PlaytestPage = () => {
     }
 
     void navigate({
-      to: '/admin/playtest',
+      to: '/admin/story/test',
       search: {
         ...(pathParam === '' ? {} : { path: pathParam }),
         ...(urlPanel === undefined ? {} : { panel: urlPanel }),
@@ -302,8 +334,13 @@ export const PlaytestPage = () => {
           {...(current === undefined
             ? {}
             : { focus: current.intro === true ? graph.data.introNode : current.node })}
-          // The preview is 22rem wide before scaling, the log 20rem, both 1rem from the edge.
-          inset={{ left: remPx(22) * scale + remPx(1), right: logOpen ? remPx(21) : 0 }}
+          // The preview is 22rem wide before scaling, the log 20rem, both 1rem from the edge; the
+          // section's tabs float over the top, on a phone over the bottom.
+          inset={{
+            left: remPx(22) * scale + remPx(1),
+            right: logOpen ? remPx(21) : 0,
+            ...(narrow ? { bottom: STORY_TABS_REACH } : { top: STORY_TABS_REACH }),
+          }}
         />
       )}
 
@@ -335,7 +372,7 @@ export const PlaytestPage = () => {
                 initialIndex={(search.path ?? '') === pathParam ? (search.segment ?? 0) : 0}
                 onIndexChange={(segment) =>
                   void navigate({
-                    to: '/admin/playtest',
+                    to: '/admin/story/test',
                     search: {
                       ...(pathParam === '' ? {} : { path: pathParam }),
                       segment,
@@ -437,9 +474,22 @@ export const PlaytestPage = () => {
           <Separator orientation='vertical' className='mx-1 h-5 self-center!' />
           <Hint text={animated ? 'Animace je zapnutá' : 'Animace je vypnutá'}>
             <label className='flex h-7 cursor-pointer items-center gap-1.5 px-1.5'>
-              <IconRun className={cn('size-4', animated && 'text-muted-foreground/50')} />
-              <Switch aria-label='Animace' checked={animated} onCheckedChange={setAnimated} />
+              {/* On skips the animations, so the switch and the runner turn pink then. */}
               <IconSnail className={cn('size-4', !animated && 'text-muted-foreground/50')} />
+              <Switch
+                aria-label='Přeskočit animace'
+                checked={!animated}
+                onCheckedChange={(skip) => {
+                  setAnimated(!skip);
+                }}
+                className='data-[state=checked]:bg-pink-500 dark:data-[state=checked]:bg-pink-400'
+              />
+              <IconRun
+                className={cn(
+                  'size-4',
+                  animated ? 'text-muted-foreground/50' : 'text-pink-500 dark:text-pink-400',
+                )}
+              />
             </label>
           </Hint>
         </div>

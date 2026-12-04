@@ -107,4 +107,4 @@ Jak se text na telefonu zobrazuje, popisuje [Text příběhu na obrazovce hráč
 
 ## Po úpravě
 
-Ověřte příběh na stránce Test v administraci a v grafu na stránce Příběh. Změna se do hry dostane s novým nasazením aplikace. Vytištěné QR kódy zůstanou platné; když ale přečíslujete nebo přejmenujete kód, karty přetiskněte, ať nápis odpovídá.
+Ověřte příběh v administraci pod Mapa › Test, dokud hra neběží, a v grafu pod Mapa › Živě. Změna se do hry dostane s novým nasazením aplikace. Vytištěné QR kódy zůstanou platné; když ale přečíslujete nebo přejmenujete kód, karty přetiskněte, ať nápis odpovídá.

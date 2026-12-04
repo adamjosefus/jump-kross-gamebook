@@ -33,7 +33,7 @@ Kapitoly a mezery dohromady dávají přesně celkový čas. Když se tým do ka
 
 - **Telefon hráče:** v nepočítané kapitole svítí uprostřed horní lišty žlutá kapsle s knížkou. Říká hráčům, že čas stojí. Jinde se neukazuje nic.
 - **Živě, panel „Klany“:** u každého klanu štítek s kapitolou, ve které tým je (nebo „Mezi kapitolami“), a jak dlouho tam je; u nepočítané kapitoly s poznámkou „nepočítá se“. Pod ním celkový čas a výsledek. Dobu na štítku počítá server, takže nezáleží na hodinách počítače organizátora.
-- **Stránka Časy:** tabulka týmů s výsledkem, celkovým časem, sloupcem pro stopky sdílené víc kapitolami, celkovým časem mezi kapitolami a sloupcem pro každou kapitolu a každou mezeru v pořadí, jak jdou příběhem. Zeleně je nejrychlejší a červeně nejpomalejší tým v cíli (s tímtéž slovem pod časem); týmy na cestě se do toho nepočítají, protože jejich čas ještě není konečný.
+- **Karta Časy na stránce Hra › Přehled:** tabulka týmů s výsledkem, celkovým časem, sloupcem pro stopky sdílené víc kapitolami, celkovým časem mezi kapitolami a sloupcem pro každou kapitolu a každou mezeru v pořadí, jak jdou příběhem. Zeleně je nejrychlejší a červeně nejpomalejší tým v cíli (s tímtéž slovem pod časem); týmy na cestě se do toho nepočítají, protože jejich čas ještě není konečný.
 - **Graf příběhu:** kapitoly jsou v rámečcích s názvem kapitoly vlevo; nepočítaná kapitola má čárkovaný rámeček a u názvu „nepočítá se“.
 
 ## Kdy se čas vynuluje

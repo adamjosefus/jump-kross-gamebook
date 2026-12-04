@@ -18,6 +18,7 @@ import { errorMessage } from '@/lib/api';
 import { GameControl, teamHasProgress } from './game-control';
 import { useOverview, useStoryGraph } from './queries';
 import { ResetDialog } from './reset-dialog';
+import { TimesCard } from './times-card';
 
 /**
  * A compact table across the whole width of its card: the rows run edge to edge and the outer
@@ -27,8 +28,9 @@ const CARD_TABLE =
   '[&_td]:py-1 [&_th]:h-8 [&_tr>*:first-child]:pl-(--card-spacing) [&_tr>*:last-child]:pr-(--card-spacing)';
 
 /**
- * The game's phase, its teams and QR codes, the latter two from the story. The admin starts, pauses
- * and resumes the game, puts one team back on the start, or wipes every team's progress.
+ * The game's phase, the teams' times, its teams and QR codes, the latter two from the story. The
+ * admin starts, pauses and resumes the game, puts one team back on the start, or wipes every
+ * team's progress.
  */
 export const GamePage = () => {
   const overview = useOverview();
@@ -55,6 +57,7 @@ export const GamePage = () => {
   return (
     <div className='mx-auto grid max-w-5xl gap-4 p-4 md:gap-6 md:p-6 lg:grid-cols-2'>
       <GameControl game={game} teams={teams} onResetAll={() => openReset(null)} />
+      <TimesCard className='min-w-0 lg:col-span-2' />
 
       <Card>
         <CardHeader>
