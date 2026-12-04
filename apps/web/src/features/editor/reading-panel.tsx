@@ -472,9 +472,10 @@ const BackToPlace = ({
   }
 
   return (
+    // Clear of the line closing the node above, so it reads as a line of its own.
     <button
       type='button'
-      className='mx-3.5 -mt-2 mb-3 flex items-center gap-2 self-start rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground'
+      className='mx-3.5 my-3 flex items-center gap-2 self-start rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground'
       onClick={onGo}
     >
       <IconArrowForwardUp className='size-3.5 shrink-0' />
