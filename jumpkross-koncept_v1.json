@@ -1034,30 +1034,14 @@
       "choices": [
         {
           "label": "",
-          "to": "bezim_do_kostela_na_3"
+          "to": "stojim_v_bylinkove"
         }
       ],
-      "updatedAt": "2026-12-04T21:53:56.317Z"
+      "updatedAt": "2026-12-04T22:08:40.832Z"
     },
     {
       "id": "nejsi_ani",
-      "summary": "- Novic: Nejsi ani můj představený, ani můj\nzpovědník. Tak si hleď svýho a nestrkej nos do čeho ti nic není.\n- Kamarád: Anselmo z Toleda je mrtví.\n- Novic: … Co? …\n- Kamarád: Bůh s tebou\n\n",
-      "segments": [
-        {
-          "text": ""
-        }
-      ],
-      "choices": [
-        {
-          "label": "",
-          "to": "bezim_do_kostela_na_3"
-        }
-      ],
-      "updatedAt": "2026-12-04T22:06:10.855Z"
-    },
-    {
-      "id": "bezim_do_kostela_na_3",
-      "summary": "Běžím do kostela. Na ambitu mě chytne kamarád.\n\n- Kamarád: „Kde jsi byl? Tvůj mistr… je mrtvý.“\n- Já: „Cože? To není možné.“",
+      "summary": "- Novic: Nejsi ani můj představený, ani můj\nzpovědník. Tak si hleď svýho a nestrkej nos do čeho ti nic není.\n- Kamarád: Anselmo z Toleda je mrtví… Bůh s tebou bratře\n- Novic: Můj mistr je … Mistře!\n\n",
       "segments": [
         {
           "text": ""
@@ -1069,7 +1053,7 @@
           "to": "stojim_v_bylinkove"
         }
       ],
-      "updatedAt": "2026-12-04T18:05:18.941Z"
+      "updatedAt": "2026-12-04T22:08:40.832Z"
     }
   ]
 }
