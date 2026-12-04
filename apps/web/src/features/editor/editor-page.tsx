@@ -664,12 +664,15 @@ const Editor = ({
                   <IconSearch />
                 </Button>
               </Hint>
+              <ToolbarSeparator />
               <ProblemsIndicator
                 problems={problems}
                 onReveal={(id) => {
                   canvas.current?.reveal(id);
                 }}
               />
+              {/* The indicator shows only with a problem; without one its line would double. */}
+              {problems.length > 0 && <ToolbarSeparator />}
               <ToolbarPicker
                 name='Rozestupy'
                 options={SPACINGS}
@@ -692,6 +695,7 @@ const Editor = ({
                   writeEdgeStyle(next);
                 }}
               />
+              <ToolbarSeparator />
               <Hint
                 text={
                   // One span, so the tooltip's flex row doesn't break the sentence around the key.
@@ -704,14 +708,13 @@ const Editor = ({
                   // Filled while a reading is on; a click then starts it anew, so it is no
                   // switch. With the filled button's hover, not the ghost's, which would dim it.
                   variant={play === undefined ? 'ghost' : 'default'}
-                  size='icon-sm'
+                  size='sm'
                   disabled={start === undefined}
                   onClick={() => {
                     movePlay(start === undefined ? undefined : startPlay(draft, start), 'jump');
                   }}
-                  aria-label='Číst'
                 >
-                  <IconBook />
+                  <IconBook /> Číst
                 </Button>
               </Hint>
               <ToolbarSeparator />
