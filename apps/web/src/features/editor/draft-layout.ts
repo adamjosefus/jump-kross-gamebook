@@ -13,8 +13,11 @@ import { dotPlaces, widthOf, type DotKey } from './draft-node-card';
  * position while it is renamed, and the points where the edges leave and enter them.
  */
 
-/** Below this zoom the cards show only their summaries. */
-export const FAR_ZOOM = 0.7;
+/**
+ * Below this zoom the cards show only their summaries: their content takes the cards over at their
+ * true size, where its small text is easy to read. A node picked is brought at least this close.
+ */
+export const FAR_ZOOM = 1;
 
 /** The flow id of the edge of the choice `index` of the card `source`. */
 export const edgeId = (source: string, index: number) => `${source}-${index}`;
