@@ -19,7 +19,7 @@ Test jde spustit, jen když hra neběží: před spuštěním, po smazání, neb
 
 Na telefonu se plovoucí panely stránky Živě otevírají jako samostatné podstránky.
 
-Graf na stránkách Živě a Test má vpravo nahoře lištu s přepínači **Rozestupy** (jak daleko od sebe jsou uzly) a **Šipky** (kolmo po trase, nebo plynulé křivky). Obě volby si pamatuje prohlížeč. Na telefonu stránka Test lištu nemá, celou šířku zabírá náhled telefonu.
+Graf na stránkách Živě a Test má vpravo nahoře lištu se dvěma skupinami ikon: **Rozestupy** (jak daleko od sebe jsou uzly) a **Šipky** (kolmo po trase, nebo plynulé křivky). Vybraná hodnota je podsvícená, název se ukáže po najetí myší. Obě volby si pamatuje prohlížeč. Na telefonu stránka Test lištu nemá, celou šířku zabírá náhled telefonu.
 
 ## Před hrou
 

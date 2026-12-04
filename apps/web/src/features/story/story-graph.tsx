@@ -41,6 +41,7 @@ import {
   type InitialFlowNode,
   type RouteEdge,
 } from './graph-edges';
+import { EDGE_STYLE_ICON, SPACING_ICON } from './graph-glyphs';
 import {
   finalEdgeId,
   finalRingId,
@@ -51,13 +52,11 @@ import {
   spacedGaps,
   type BoxLayout,
 } from './graph-layout';
-import { ToolbarPicker } from './graph-toolbar';
+import { ToolbarSegments, ToolbarSeparator } from './graph-toolbar';
 import {
   DEFAULT_GRAPH_VIEW,
   EDGE_STYLE_TEXT,
   EDGE_STYLES,
-  parseEdgeStyle,
-  parseSpacing,
   SPACING_FACTOR,
   SPACING_TEXT,
   SPACINGS,
@@ -802,22 +801,23 @@ export const GraphViewPickers = ({
   readonly onChange: (view: GraphView) => void;
 }) => (
   <>
-    <ToolbarPicker
+    <ToolbarSegments
       name='Rozestupy'
       options={SPACINGS}
       texts={SPACING_TEXT}
+      icons={SPACING_ICON}
       value={view.spacing}
-      parse={parseSpacing}
       onChange={(spacing) => {
         onChange({ ...view, spacing });
       }}
     />
-    <ToolbarPicker
+    <ToolbarSeparator />
+    <ToolbarSegments
       name='Šipky'
       options={EDGE_STYLES}
       texts={EDGE_STYLE_TEXT}
+      icons={EDGE_STYLE_ICON}
       value={view.edgeStyle}
-      parse={parseEdgeStyle}
       onChange={(edgeStyle) => {
         onChange({ ...view, edgeStyle });
       }}

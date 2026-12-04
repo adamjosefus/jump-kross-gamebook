@@ -399,6 +399,8 @@ export interface DraftCanvasProps {
   readonly spacing?: number;
   /** The arrows as smooth curves along their routes, not with right angles. */
   readonly smoothEdges?: boolean;
+  /** Every end node on one level, the lowest; off by default. */
+  readonly alignEnds?: boolean;
   /** The way of a play through the draft: its nodes and choices stand out, the rest fades. */
   readonly played?: PlayedWay | undefined;
   /** How much of the canvas on the right something floating covers, in pixels; 0 by default. */
@@ -446,6 +448,7 @@ const Canvas = ({
   onSelectNode,
   spacing = 1,
   smoothEdges = false,
+  alignEnds = false,
   played,
   rightInset = 0,
   viewKey,
@@ -690,6 +693,7 @@ const Canvas = ({
       heights: latest.current.heights,
       spacing,
       smooth: smoothEdges,
+      alignEnds,
     }).then(({ layout, out }) => {
       if (current) {
         setLaidOut({ key: structure, layout, out });
@@ -698,7 +702,7 @@ const Canvas = ({
     return () => {
       current = false;
     };
-  }, [structure, measured, spacing, smoothEdges]);
+  }, [structure, measured, spacing, smoothEdges, alignEnds]);
 
   /** The card at a point of the canvas, if any: where a dragged edge points or is dropped. */
   const keyAt = React.useCallback(
