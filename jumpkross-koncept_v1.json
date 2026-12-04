@@ -6,7 +6,7 @@
   "nodes": [
     {
       "id": "matutinum_probouzim_se",
-      "summary": "Matutinum. Probouzím se. Lůžka kolem mě\njsou prázdná a studená, lampa dohořívá.\n\nZ kostela slyším zpěv žalmů.\nProč mě nikdo nevzbudil?",
+      "summary": "Matutinum. Probouzím se. Lůžka kolem mě\njsou prázdná a studená, lampa dohořívá.\nZ kostela slyším zpěv žalmů.\nProč mě nikdo nevzbudil?",
       "segments": [
         {
           "text": ""
@@ -15,14 +15,14 @@
       "choices": [
         {
           "label": "",
-          "to": "bezim_do_kostela_na"
+          "to": "bezim_do_kostela_v"
         }
       ],
-      "updatedAt": "2026-12-04T17:56:02.742Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
-      "id": "bezim_do_kostela_na",
-      "summary": "Běžím do kostela. V ambitech mě chytne kamarád.\n\n- Kamarád: „Tady jsi!",
+      "id": "bezim_do_kostela_v",
+      "summary": "Běžím do kostela. V ambitech mě chytne kamarád.\nKamarád: „Tady jsi!“",
       "segments": [
         {
           "text": ""
@@ -30,19 +30,87 @@
       ],
       "choices": [
         {
-          "label": "Zaspal jsem",
-          "to": "bezim_do_kostela_na_2"
+          "label": "zaspal jsem",
+          "to": "ja_promin_zaspal_jsem"
         },
         {
-          "label": "Co ti je dotoho",
-          "to": "nejsi_ani"
+          "label": "co ti je do toho",
+          "to": "ja_nejsi_ani_muj"
         }
       ],
-      "updatedAt": "2026-12-04T21:59:09.921Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
+    },
+    {
+      "id": "ja_promin_zaspal_jsem",
+      "summary": "Já: „Promiň, zaspal jsem. Nechápu to,\nvždycky mne přece zvony… Je všechno v pořádku?“\nKamarád: „Je mi to moc líto, ale je mrtvý.\nNašli ho tam. Tvůj mistr.“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "mrtvy_vecer_jsem_mu"
+        }
+      ],
+      "updatedAt": "2026-12-04T22:42:46.446Z"
+    },
+    {
+      "id": "ja_nejsi_ani_muj",
+      "summary": "Já: „Nejsi ani můj představený, ani můj zpovědník.\nTak si hleď svýho a nestrkej nos,\ndo čeho ti nic není.“\nKamarád: „Anselmo z Toleda je mrtvý… Bůh s tebou, bratře.“\nJá: „Můj mistr je… Mistře!“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "mrtvy_vecer_jsem_mu"
+        }
+      ],
+      "updatedAt": "2026-12-04T22:42:46.446Z"
+    },
+    {
+      "id": "mrtvy_vecer_jsem_mu",
+      "summary": "Mrtvý? Večer jsem mu ještě nesl lék. A kdybych nezaspal… Nevěřím tomu. Musím ho vidět.\nBěžím za světlem luceren, tam, k bylinkové zahradě.",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "stojim_v_bylinkove"
+        }
+      ],
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "stojim_v_bylinkove",
-      "summary": "Stojím v bylinkové zahradě nad jeho tělem.\nVe sněhu jen jeho stopy, v ruce prázdná lahvička.\nJeho deník receptů tu není.",
+      "summary": "Stojím v bylinkové zahradě. Circator drží bratry na okraji.\nK tělu vede jediná řada stop. Jeho.\nLeží ve sněhu. Žádná rána, žádná krev, jako by usnul.\nOči má otevřené, skelné. Dívají se do nebe, ale už nic nevidí.\nDeník, který nosí vždycky za pasem, u něj není.",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "zatlačím mu oči a pomodlím se",
+          "to": "klecim_ve_snehu_a"
+        },
+        {
+          "label": "nedotknu se ho",
+          "to": "neprislusi_mi_to_jsem"
+        }
+      ],
+      "updatedAt": "2026-12-04T22:42:46.446Z"
+    },
+    {
+      "id": "klecim_ve_snehu_a",
+      "summary": "Klečím ve sněhu a zatlačím mu oči. Je studený.\nŠeptám Requiem aeternam.\nV dlani svírá prázdnou lahvičku. Voní hořce, po bylinách.",
       "segments": [
         {
           "text": ""
@@ -54,7 +122,23 @@
           "to": "kapitula_opat_bratr"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
+    },
+    {
+      "id": "neprislusi_mi_to_jsem",
+      "summary": "Nepřísluší mi to, jsem jen novic. Ruce se mi třesou.\nJeště včera večer… Ne. Nedotknu se ho.\nUstoupím mezi bratry. Celerář si odvádí stranou subceleráře a něco mu šeptá.\nJen když jsem kamaráda vyslechl: sakristián stojí stranou, bledý, nedívá se na tělo.\nJen když jsem kamaráda odbyl: kamarád odchází od zahrady ke stodole.",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "kapitula_opat_bratr"
+        }
+      ],
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "kapitula_opat_bratr",
@@ -70,7 +154,7 @@
           "to": "opat_bratr_novicmistr_je"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "opat_bratr_novicmistr_je",
@@ -86,7 +170,7 @@
           "to": "frantiskan_kde_jsi_byl_v"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "frantiskan_kde_jsi_byl_v",
@@ -102,7 +186,7 @@
           "to": "sexta_refektar_kamarad"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "sexta_refektar_kamarad",
@@ -126,7 +210,7 @@
           "to": "sakristian_ovsemze_te"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "celerar_mistr_nemam_cas",
@@ -146,7 +230,7 @@
           "to": "celerar_dobra_ale_budes"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "celerar_tak_jdi_do",
@@ -166,7 +250,7 @@
           "to": "subcelerar_ve_sklepe"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "celerar_dobra_ale_budes",
@@ -182,7 +266,7 @@
           "to": "mezi_mistrovymi_papiry"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "mezi_mistrovymi_papiry",
@@ -198,7 +282,7 @@
           "to": "u_brany_sedlak_vyhnali"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "subcelerar_ve_sklepe",
@@ -214,7 +298,7 @@
           "to": "mistr_byl_ten_stary"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "u_brany_sedlak_vyhnali",
@@ -230,7 +314,7 @@
           "to": "mam_tu_listinu_ukazat"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "mam_tu_listinu_ukazat",
@@ -250,7 +334,7 @@
           "to": "celerar_hodny_chlapec_je"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "frantiskan_tohle_je",
@@ -266,7 +350,7 @@
           "to": "nespory_vim_kde_je"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "celerar_hodny_chlapec_je",
@@ -282,7 +366,7 @@
           "to": "nespory_vim_kde_je"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "frantiskan_nejsem_z",
@@ -302,7 +386,7 @@
           "to": "pisu_pro_frantiskana_bez"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "opat_dobra_ale_u_nespor",
@@ -318,7 +402,7 @@
           "to": "v_infirmariu_najdu"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "pisu_pro_frantiskana_bez",
@@ -334,7 +418,7 @@
           "to": "v_infirmariu_najdu"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "v_infirmariu_najdu",
@@ -350,7 +434,7 @@
           "to": "ve_stodole_se_krci_muz_v"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "ve_stodole_se_krci_muz_v",
@@ -366,7 +450,7 @@
           "to": "vydam_ho_nebo_mu_pomuzu"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "vydam_ho_nebo_mu_pomuzu",
@@ -386,7 +470,7 @@
           "to": "fraticello_mizi_v_lese"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "frantiskan_ubohy_clovek",
@@ -402,7 +486,7 @@
           "to": "nespory_vim_kde_je"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "fraticello_mizi_v_lese",
@@ -418,7 +502,7 @@
           "to": "nespory_vim_kde_je"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "sakristian_ovsemze_te",
@@ -438,7 +522,7 @@
           "to": "sakristian_zrudne"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "cele_dopoledne_mu",
@@ -454,7 +538,7 @@
           "to": "sakristian_nevzbudil"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "sakristian_zrudne",
@@ -470,7 +554,7 @@
           "to": "sakristian_nevzbudil"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "sakristian_nevzbudil",
@@ -486,7 +570,7 @@
           "to": "subcelerar_ve_sklepe"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "mistr_byl_ten_stary",
@@ -506,7 +590,7 @@
           "to": "frantiskan_tvuj_mistr"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "spolknu_to_ale_pali_to",
@@ -522,7 +606,7 @@
           "to": "nespory_vim_kde_je"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "frantiskan_tvuj_mistr",
@@ -538,7 +622,7 @@
           "to": "nespory_vim_kde_je"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "nespory_vim_kde_je",
@@ -558,7 +642,7 @@
           "to": "vecer_prijizdi_delegace"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "vecer_prijizdi_delegace",
@@ -574,7 +658,7 @@
           "to": "inkvizitor_kde_jsi_byl"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "inkvizitor_kde_jsi_byl",
@@ -602,7 +686,7 @@
           "to": "konec_upalili_ji_jako"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "inkvizitor_si_to",
@@ -618,7 +702,7 @@
           "to": "completorium_lezim_v"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "inkvizitor_lzes_spatne",
@@ -634,7 +718,7 @@
           "to": "completorium_lezim_v"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "inkvizitor_i_mlceni_je",
@@ -650,7 +734,7 @@
           "to": "completorium_lezim_v"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "konec_upalili_ji_jako",
@@ -661,7 +745,7 @@
         }
       ],
       "choices": [],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "completorium_lezim_v",
@@ -689,7 +773,7 @@
           "to": "zpovednice_rikam_to"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "prima_inkvizitor_si_me",
@@ -713,7 +797,7 @@
           "to": "inkvizitor_tak_tedy_ty"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "noc_u_zadni_brany_ona",
@@ -733,7 +817,7 @@
           "to": "svetlo_lucerny_co_tu"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "ctu_jeho_posledni_zapis",
@@ -753,7 +837,7 @@
           "to": "ted_uz_vim_ze_jsem_to"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "zpovednice_rikam_to",
@@ -773,7 +857,7 @@
           "to": "prima_inkvizitor_si_me"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "ted_uz_vim_ze_jsem_to",
@@ -793,7 +877,7 @@
           "to": "konec_priznavam_se_nesu"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "ja_utec_hned_a_uz_se",
@@ -809,7 +893,7 @@
           "to": "prima_inkvizitor_si_me"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "svetlo_lucerny_co_tu",
@@ -837,7 +921,7 @@
           "to": "druha_vrazda_jen_na"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "inkvizitor_tak_tedy_ty",
@@ -853,7 +937,7 @@
           "to": "obvinuji_me_z_vrazdy_co"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "obvinuji_me_z_vrazdy_co",
@@ -885,7 +969,7 @@
           "to": "konec_proslo_mi_to_ted"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "druha_vrazda_jen_na",
@@ -905,7 +989,7 @@
           "to": "konec_usvedcili_me_a"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "konec_proslo_mi_to",
@@ -916,7 +1000,7 @@
         }
       ],
       "choices": [],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "konec_usvedcili_me_a",
@@ -927,7 +1011,7 @@
         }
       ],
       "choices": [],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "konec_skladam_sliby",
@@ -938,7 +1022,7 @@
         }
       ],
       "choices": [],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "kamarada_odvadeji",
@@ -954,7 +1038,7 @@
           "to": "konec_skladam_sliby_2"
         }
       ],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "konec_priznavam_se_nesu",
@@ -965,7 +1049,7 @@
         }
       ],
       "choices": [],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "konec_skladam_sliby_2",
@@ -976,7 +1060,7 @@
         }
       ],
       "choices": [],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "konec_ocistili_me_ted",
@@ -987,7 +1071,7 @@
         }
       ],
       "choices": [],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "konec_hranice_jsem",
@@ -998,7 +1082,7 @@
         }
       ],
       "choices": [],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "konec_utikam_s",
@@ -1009,7 +1093,7 @@
         }
       ],
       "choices": [],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
       "id": "konec_proslo_mi_to_ted",
@@ -1020,40 +1104,7 @@
         }
       ],
       "choices": [],
-      "updatedAt": "2026-12-04T16:27:14.722Z"
-    },
-    {
-      "id": "bezim_do_kostela_na_2",
-      "summary": "Promiň, zapsal jsem.\nNechápu to, vždycky mne přece zvony…\n\nJe všechno v pořádku?\n\nJe mi to moc líto, ale je mrtví. Našli ho tam. Tvůj mistr.",
-      "segments": [
-        {
-          "text": "",
-          "note": "- Pojmenovat kamaráda.\n- oddělit započatý rozhovor `---`\n"
-        }
-      ],
-      "choices": [
-        {
-          "label": "",
-          "to": "stojim_v_bylinkove"
-        }
-      ],
-      "updatedAt": "2026-12-04T22:08:40.832Z"
-    },
-    {
-      "id": "nejsi_ani",
-      "summary": "- Novic: Nejsi ani můj představený, ani můj\nzpovědník. Tak si hleď svýho a nestrkej nos do čeho ti nic není.\n- Kamarád: Anselmo z Toleda je mrtví… Bůh s tebou bratře\n- Novic: Můj mistr je … Mistře!\n\n",
-      "segments": [
-        {
-          "text": ""
-        }
-      ],
-      "choices": [
-        {
-          "label": "",
-          "to": "stojim_v_bylinkove"
-        }
-      ],
-      "updatedAt": "2026-12-04T22:08:40.832Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z"
     }
   ]
 }
