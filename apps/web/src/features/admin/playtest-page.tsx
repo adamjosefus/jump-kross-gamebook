@@ -467,9 +467,22 @@ const PlaytestRun = () => {
           <Separator orientation='vertical' className='mx-1 h-5 self-center!' />
           <Hint text={animated ? 'Animace je zapnutá' : 'Animace je vypnutá'}>
             <label className='flex h-7 cursor-pointer items-center gap-1.5 px-1.5'>
-              <IconRun className={cn('size-4', animated && 'text-muted-foreground/50')} />
-              <Switch aria-label='Animace' checked={animated} onCheckedChange={setAnimated} />
+              {/* On skips the animations, so the switch and the runner turn pink then. */}
               <IconSnail className={cn('size-4', !animated && 'text-muted-foreground/50')} />
+              <Switch
+                aria-label='Přeskočit animace'
+                checked={!animated}
+                onCheckedChange={(skip) => {
+                  setAnimated(!skip);
+                }}
+                className='data-[state=checked]:bg-pink-500 dark:data-[state=checked]:bg-pink-400'
+              />
+              <IconRun
+                className={cn(
+                  'size-4',
+                  animated ? 'text-muted-foreground/50' : 'text-pink-500 dark:text-pink-400',
+                )}
+              />
             </label>
           </Hint>
         </div>
