@@ -54,7 +54,7 @@ import {
   type NodeProblems,
 } from './draft';
 import { DraftCanvas, type DraftCanvasHandle, type PlayedWay } from './draft-canvas';
-import { draftFileText, fitAllSizes, stampChanges } from './draft-edit';
+import { draftFileText, fitAllSizes, importOver, stampChanges } from './draft-edit';
 import type { OpenedDraft } from './draft-file';
 import { historyReducer, startHistory } from './draft-history';
 import {
@@ -848,17 +848,12 @@ const Editor = ({
           nodes={draft.nodes.length}
           onReplace={(imported) => {
             // One step of the history, written into this file as any change; undo takes it back.
-            // The times of change a draft brings stay; only nodes without one get the time now.
-            const now = new Date().toISOString();
+            // A node the import brings as it already is stays untouched, its time of change too;
+            // of the others, the times a draft brings stay, and nodes without one get the time now.
             setTrail(undefined);
             dispatch({
               type: 'change',
-              draft: {
-                ...imported,
-                nodes: imported.nodes.map((node) =>
-                  node.updatedAt === undefined ? { ...node, updatedAt: now } : node,
-                ),
-              },
+              draft: importOver(draft, imported, new Date().toISOString()),
               at: Date.now(),
             });
             // The imported draft may lie anywhere: it is fitted in, not left where the view was.

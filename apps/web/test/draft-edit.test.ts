@@ -7,6 +7,7 @@ import {
   draftFileText,
   EMPTY_DRAFT,
   fitAllSizes,
+  importOver,
   linkChoice,
   linkInto,
   moveChoice,
@@ -142,6 +143,42 @@ describe('editing a draft', () => {
 
   it('removes a choice', () => {
     expect(choicesOf(removeChoice(draft, 'a', 1), 'a')).toEqual(['Do B>b', 'Zase B>b']);
+  });
+});
+
+describe('importOver', () => {
+  const before = '2026-11-20T08:00:00.000Z';
+  const at = '2026-11-27T18:04:05.000Z';
+
+  it('leaves a node the import brings unchanged as it was, and stamps the others', () => {
+    const kept: Draft = {
+      ...draft,
+      nodes: draft.nodes.map((node) => ({
+        ...node,
+        updatedAt: before,
+        readAt: before,
+        size: { width: 500 },
+      })),
+    };
+    // As a diagram brings it: no times, no sizes; `b` rewritten, `new` added.
+    const imported = linkChoice(
+      updateNode(draft, 'b', (node) => ({ ...node, summary: 'Bé' })),
+      'c',
+      'new',
+    ).draft;
+    const result = importOver(kept, imported, at);
+    expect(result.nodes[0]).toBe(kept.nodes[0]);
+    expect(result.nodes.map((node) => node.updatedAt)).toEqual([before, at, at, at]);
+    expect(result.nodes[1]?.readAt).toBeUndefined();
+  });
+
+  it('keeps the time a changed node brings', () => {
+    const imported = updateNode(draft, 'b', (node) => ({
+      ...node,
+      summary: 'Bé',
+      updatedAt: before,
+    }));
+    expect(importOver(draft, imported, at).nodes[1]?.updatedAt).toBe(before);
   });
 });
 
