@@ -86,7 +86,7 @@
           "to": "stojim_v_bylinkove"
         }
       ],
-      "updatedAt": "2026-12-05T06:54:58.956Z"
+      "updatedAt": "2026-12-06T20:31:07.216Z"
     },
     {
       "id": "stojim_v_bylinkove",
@@ -103,10 +103,10 @@
         },
         {
           "label": "nedotknu se ho",
-          "to": "neprislusi_mi_to_jsem"
+          "to": "nedotknu_se_ho"
         }
       ],
-      "updatedAt": "2026-12-05T06:57:31.687Z"
+      "updatedAt": "2026-12-06T20:31:07.216Z"
     },
     {
       "id": "klecim_ve_snehu_a",
@@ -119,14 +119,14 @@
       "choices": [
         {
           "label": "",
-          "to": "kapitula_opat_bratr"
+          "to": "zbytek_noci_sedim_v"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-06T20:34:01.099Z"
     },
     {
-      "id": "neprislusi_mi_to_jsem",
-      "summary": "Nedotknu se ho … nepřísluší mi to. Jsem jen novic. a ruce se mi třesou.\n\nJeště včera večer… Ne.\nUstoupím mezi bratry. Celerář si odvádí stranou subceleráře a něco mu šeptá.\nJen když jsem kamaráda vyslechl: sakristián stojí stranou, bledý, nedívá se na tělo.\nJen když jsem kamaráda odbyl: kamarád odchází od zahrady ke stodole.",
+      "id": "nedotknu_se_ho",
+      "summary": "Nedotknu se ho … nepřísluší mi to. Jsem jen novic. A ruce se mi třesou.\nJeště včera večer… Ne.\nUstoupím mezi bratry. Celerář si odvádí stranou subceleráře a něco mu šeptá.\nJen když jsem kamaráda vyslechl: sakristián stojí stranou, bledý, nedívá se na tělo.\nJen když jsem kamaráda odbyl: kamarád odchází od zahrady ke stodole.",
       "segments": [
         {
           "text": ""
@@ -135,14 +135,14 @@
       "choices": [
         {
           "label": "",
-          "to": "kapitula_opat_bratr"
+          "to": "zbytek_noci_sedim_v"
         }
       ],
-      "updatedAt": "2026-12-05T06:58:33.670Z"
+      "updatedAt": "2026-12-06T20:34:01.099Z"
     },
     {
-      "id": "kapitula_opat_bratr",
-      "summary": "Kapitula. Opat: „Bratr františkán, náš host,\nvyšetří, co se stalo.“",
+      "id": "zbytek_noci_sedim_v",
+      "summary": "Zbytek noci sedím v kostele nad žaltářem. Písmena se mi rozmazávají.\nBratři odnesli tělo do kaple.\nLaudes zpíváme tišeji než jindy.\nPo Primě jdeme jako každé ráno do kapitulní síně.\nČte se kapitola z Řehole, ale nikdo neposlouchá.\nOpat: „Bratr františkán, náš host,\nvyšetří, co se stalo.“",
       "segments": [
         {
           "text": ""
@@ -154,7 +154,7 @@
           "to": "opat_bratr_novicmistr_je"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-06T20:34:01.099Z"
     },
     {
       "id": "opat_bratr_novicmistr_je",
