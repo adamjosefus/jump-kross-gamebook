@@ -74,7 +74,7 @@
     },
     {
       "id": "mrtvy_vecer_jsem_mu",
-      "summary": "Mrtvý? Večer jsem mu ještě nesl lék. A kdybych nezaspal… Nevěřím tomu. Musím ho vidět.\nBěžím za světlem luceren, tam, k bylinkové zahradě.",
+      "summary": "Mrtvý? Večer jsem mu ještě nesl lék. A kdybych nezaspal… Nevěřím tomu. Musím ho vidět.\nBěžím za světlem luceren, tam, k zahradě.",
       "segments": [
         {
           "text": ""
@@ -86,7 +86,7 @@
           "to": "stojim_v_bylinkove"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-05T06:54:58.956Z"
     },
     {
       "id": "stojim_v_bylinkove",
@@ -98,7 +98,7 @@
       ],
       "choices": [
         {
-          "label": "zatlačím mu oči a pomodlím se",
+          "label": "zatlačím mu oči",
           "to": "klecim_ve_snehu_a"
         },
         {
@@ -106,7 +106,7 @@
           "to": "neprislusi_mi_to_jsem"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-05T06:57:31.687Z"
     },
     {
       "id": "klecim_ve_snehu_a",
@@ -126,7 +126,7 @@
     },
     {
       "id": "neprislusi_mi_to_jsem",
-      "summary": "Nepřísluší mi to, jsem jen novic. Ruce se mi třesou.\nJeště včera večer… Ne. Nedotknu se ho.\nUstoupím mezi bratry. Celerář si odvádí stranou subceleráře a něco mu šeptá.\nJen když jsem kamaráda vyslechl: sakristián stojí stranou, bledý, nedívá se na tělo.\nJen když jsem kamaráda odbyl: kamarád odchází od zahrady ke stodole.",
+      "summary": "Nedotknu se ho … nepřísluší mi to. Jsem jen novic. a ruce se mi třesou.\n\nJeště včera večer… Ne.\nUstoupím mezi bratry. Celerář si odvádí stranou subceleráře a něco mu šeptá.\nJen když jsem kamaráda vyslechl: sakristián stojí stranou, bledý, nedívá se na tělo.\nJen když jsem kamaráda odbyl: kamarád odchází od zahrady ke stodole.",
       "segments": [
         {
           "text": ""
@@ -138,7 +138,7 @@
           "to": "kapitula_opat_bratr"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-05T06:58:33.670Z"
     },
     {
       "id": "kapitula_opat_bratr",
