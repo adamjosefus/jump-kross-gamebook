@@ -86,7 +86,8 @@
           "to": "stojim_v_bylinkove"
         }
       ],
-      "updatedAt": "2026-12-06T20:31:07.216Z"
+      "updatedAt": "2026-12-06T20:31:07.216Z",
+      "readAt": "2026-12-06T21:29:23.050Z"
     },
     {
       "id": "stojim_v_bylinkove",
@@ -106,7 +107,8 @@
           "to": "nedotknu_se_ho"
         }
       ],
-      "updatedAt": "2026-12-06T20:31:07.216Z"
+      "updatedAt": "2026-12-06T20:31:07.216Z",
+      "readAt": "2026-12-06T21:29:19.216Z"
     },
     {
       "id": "klecim_ve_snehu_a",
@@ -122,7 +124,8 @@
           "to": "zbytek_noci_sedim_v"
         }
       ],
-      "updatedAt": "2026-12-06T20:34:01.099Z"
+      "updatedAt": "2026-12-06T20:34:01.099Z",
+      "readAt": "2026-12-06T21:29:12.966Z"
     },
     {
       "id": "nedotknu_se_ho",
@@ -138,7 +141,8 @@
           "to": "zbytek_noci_sedim_v"
         }
       ],
-      "updatedAt": "2026-12-06T20:34:01.099Z"
+      "updatedAt": "2026-12-06T20:34:01.099Z",
+      "readAt": "2026-12-06T21:29:14.566Z"
     },
     {
       "id": "zbytek_noci_sedim_v",
@@ -154,7 +158,8 @@
           "to": "opat_bratr_novicmistr"
         }
       ],
-      "updatedAt": "2026-12-06T21:26:04.566Z"
+      "updatedAt": "2026-12-06T21:26:04.566Z",
+      "readAt": "2026-12-06T21:29:08.616Z"
     },
     {
       "id": "opat_bratr_novicmistr",
@@ -170,7 +175,8 @@
           "to": "frantiskan_kde_jsi_byl_v"
         }
       ],
-      "updatedAt": "2026-12-06T21:26:04.566Z"
+      "updatedAt": "2026-12-06T21:26:04.566Z",
+      "readAt": "2026-12-06T21:28:58.300Z"
     },
     {
       "id": "frantiskan_kde_jsi_byl_v",
