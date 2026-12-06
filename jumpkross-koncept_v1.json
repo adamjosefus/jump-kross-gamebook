@@ -151,14 +151,14 @@
       "choices": [
         {
           "label": "",
-          "to": "opat_bratr_novicmistr_je"
+          "to": "opat_bratr_novicmistr"
         }
       ],
-      "updatedAt": "2026-12-06T20:34:01.099Z"
+      "updatedAt": "2026-12-06T21:26:04.566Z"
     },
     {
-      "id": "opat_bratr_novicmistr_je",
-      "summary": "Opat: „Bratr novicmistr je starý, sám tě nepovede.\nDo nešpor si najdi bratra, který tě přijme.\nJinak půjdeš domů.“",
+      "id": "opat_bratr_novicmistr",
+      "summary": "Opat: „Bratr novicmistr nás loni opustil v požehnaném věku,\nBůh dej věčné odpočinutí jeho duši.\nAle tebe už vedl rovnou otec Anselmo, viď? Sám si tě vybral…\nNemám čas ti hledat nového mistra.\nDnes večer přijíždí delegace a teď do toho Anselmovo náhlé úmrtí…\nDo nešpor si najdi bratra, který tě přijme.\nJinak se vrátíš domů. Je mi líto, chlapče. Bůh s tebou.“",
       "segments": [
         {
           "text": ""
@@ -170,7 +170,7 @@
           "to": "frantiskan_kde_jsi_byl_v"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-06T21:26:04.566Z"
     },
     {
       "id": "frantiskan_kde_jsi_byl_v",
