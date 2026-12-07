@@ -18,7 +18,8 @@
           "to": "bezim_do_kostela_v"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z",
+      "readAt": "2026-12-06T21:32:47.983Z"
     },
     {
       "id": "bezim_do_kostela_v",
@@ -38,7 +39,8 @@
           "to": "ja_nejsi_ani_muj"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z",
+      "readAt": "2026-12-06T21:32:51.716Z"
     },
     {
       "id": "ja_promin_zaspal_jsem",
@@ -54,7 +56,8 @@
           "to": "mrtvy_vecer_jsem_mu"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z",
+      "readAt": "2026-12-06T21:32:57.349Z"
     },
     {
       "id": "ja_nejsi_ani_muj",
@@ -70,7 +73,8 @@
           "to": "mrtvy_vecer_jsem_mu"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-04T22:42:46.446Z",
+      "readAt": "2026-12-06T21:32:55.049Z"
     },
     {
       "id": "mrtvy_vecer_jsem_mu",
