@@ -176,27 +176,11 @@
       "choices": [
         {
           "label": "",
-          "to": "frantiskan_kde_jsi_byl_v"
-        }
-      ],
-      "updatedAt": "2026-12-06T21:26:04.566Z",
-      "readAt": "2026-12-06T21:28:58.300Z"
-    },
-    {
-      "id": "frantiskan_kde_jsi_byl_v",
-      "summary": "Františkán: „Kde jsi byl v noci, synu?“\nJá: „Spal jsem. Zaspal jsem matutinum.“\nFrantiškán: „Zaspal. Zajímavé.“",
-      "segments": [
-        {
-          "text": ""
-        }
-      ],
-      "choices": [
-        {
-          "label": "",
           "to": "sexta_refektar_kamarad"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-07T19:53:04.267Z",
+      "readAt": "2026-12-07T19:53:54.267Z"
     },
     {
       "id": "sexta_refektar_kamarad",
@@ -213,14 +197,14 @@
         },
         {
           "label": "požádám františkána",
-          "to": "frantiskan_nejsem_z"
+          "to": "frantiskan_si_me_dlouho"
         },
         {
           "label": "požádám sakristiána",
           "to": "sakristian_ovsemze_te"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-07T19:53:04.267Z"
     },
     {
       "id": "celerar_mistr_nemam_cas",
@@ -289,10 +273,10 @@
       "choices": [
         {
           "label": "",
-          "to": "u_brany_sedlak_vyhnali"
+          "to": "za_mnou_zavrzaji_dvere"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-07T19:53:04.267Z"
     },
     {
       "id": "subcelerar_ve_sklepe",
@@ -309,6 +293,58 @@
         }
       ],
       "updatedAt": "2026-12-04T22:42:46.446Z"
+    },
+    {
+      "id": "za_mnou_zavrzaji_dvere",
+      "summary": "Za mnou zavrzají dveře.\nFrantiškán: „Mistrovy papíry? A kde jsi byl v noci, synu?“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "řeknu, že jsem zaspal",
+          "to": "ja_spal_jsem_zaspal_jsem"
+        },
+        {
+          "label": "řeknu, že jsem byl v kostele",
+          "to": "ja_v_kostele_s_ostatnimi"
+        }
+      ],
+      "updatedAt": "2026-12-07T19:53:04.267Z"
+    },
+    {
+      "id": "ja_spal_jsem_zaspal_jsem",
+      "summary": "Já: „Spal jsem. Zaspal jsem matutinum.“\nFrantiškán: „Zaspal. Zajímavé.“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "u_brany_sedlak_vyhnali"
+        }
+      ],
+      "updatedAt": "2026-12-07T19:53:04.267Z"
+    },
+    {
+      "id": "ja_v_kostele_s_ostatnimi",
+      "summary": "Já: „V kostele, s ostatními.“\nFrantiškán kývne: „Dobrá.“\nUvěřil mi?",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "u_brany_sedlak_vyhnali"
+        }
+      ],
+      "updatedAt": "2026-12-07T19:53:04.267Z"
     },
     {
       "id": "u_brany_sedlak_vyhnali",
@@ -377,6 +413,58 @@
         }
       ],
       "updatedAt": "2026-12-04T22:42:46.446Z"
+    },
+    {
+      "id": "frantiskan_si_me_dlouho",
+      "summary": "Františkán si mě dlouho prohlíží.\nFrantiškán: „Než ti odpovím… kde jsi byl v noci, synu?“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "řeknu, že jsem zaspal",
+          "to": "ja_spal_jsem_zaspal_jsem_2"
+        },
+        {
+          "label": "řeknu, že jsem byl v kostele",
+          "to": "ja_v_kostele_s_ostatnimi_2"
+        }
+      ],
+      "updatedAt": "2026-12-07T19:53:04.267Z"
+    },
+    {
+      "id": "ja_spal_jsem_zaspal_jsem_2",
+      "summary": "Já: „Spal jsem. Zaspal jsem matutinum.“\nFrantiškán: „Zaspal. Zajímavé.“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "frantiskan_nejsem_z"
+        }
+      ],
+      "updatedAt": "2026-12-07T19:53:04.267Z"
+    },
+    {
+      "id": "ja_v_kostele_s_ostatnimi_2",
+      "summary": "Já: „V kostele, s ostatními.“\nFrantiškán kývne: „Dobrá.“\nUvěřil mi?",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "frantiskan_nejsem_z"
+        }
+      ],
+      "updatedAt": "2026-12-07T19:53:04.267Z"
     },
     {
       "id": "frantiskan_nejsem_z",
@@ -577,10 +665,62 @@
       "choices": [
         {
           "label": "",
+          "to": "dovnitr_vejde_frantiskan"
+        }
+      ],
+      "updatedAt": "2026-12-07T19:53:04.267Z"
+    },
+    {
+      "id": "dovnitr_vejde_frantiskan",
+      "summary": "Dovnitř vejde františkán.\nFrantiškán: „Bratře sakristiáne, ty jsi měl budit.\nA ty, synu, kde jsi byl v noci?“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "řeknu, že jsem zaspal",
+          "to": "ja_spal_jsem_zaspal_jsem_3"
+        },
+        {
+          "label": "řeknu, že jsem byl v kostele",
+          "to": "ja_v_kostele_s_ostatnimi_3"
+        }
+      ],
+      "updatedAt": "2026-12-07T19:53:04.267Z"
+    },
+    {
+      "id": "ja_spal_jsem_zaspal_jsem_3",
+      "summary": "Já: „Spal jsem. Zaspal jsem matutinum.“\nFrantiškán: „Zaspal. Zajímavé.“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
           "to": "subcelerar_ve_sklepe"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-07T19:53:04.267Z"
+    },
+    {
+      "id": "ja_v_kostele_s_ostatnimi_3",
+      "summary": "Já: „V kostele, s ostatními.“\nFrantiškán kývne: „Dobrá.“\nUvěřil mi?",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "subcelerar_ve_sklepe"
+        }
+      ],
+      "updatedAt": "2026-12-07T19:53:04.267Z"
     },
     {
       "id": "mistr_byl_ten_stary",
