@@ -129,6 +129,41 @@ describe('layoutDraft', () => {
     expect(out.get('n2')).toEqual([]);
   });
 
+  it('lays the cards of one level in a row, however high each is', async () => {
+    const branching = keyedDraft({
+      version: 1,
+      starts: ['a'],
+      nodes: [
+        {
+          id: 'a',
+          summary: '',
+          segments: [],
+          choices: [
+            { label: '', to: 'b' },
+            { label: '', to: 'c' },
+            { label: '', to: 'd' },
+          ],
+        },
+        { id: 'b', summary: '', segments: [], choices: [{ label: '', to: 'e' }] },
+        { id: 'c', summary: '', segments: [], choices: [{ label: '', to: 'e' }] },
+        { id: 'd', summary: '', segments: [], choices: [] },
+        { id: 'e', summary: '', segments: [], choices: [] },
+      ],
+    });
+    const heights = new Map([
+      ['n0', 80],
+      ['n1', 200],
+      ['n2', 120],
+      ['n3', 60],
+      ['n4', 80],
+    ]);
+    const { layout } = await layoutDraft(branching, { heights, spacing: 1 });
+    const top = (key: string) => layout.nodes.get(key)!.y;
+    expect(top('n2')).toBe(top('n1'));
+    expect(top('n3')).toBe(top('n1'));
+    expect(top('n1')).toBeGreaterThan(top('n0'));
+  });
+
   it('for smooth edges, has the edges enter each card in the order of where they start', async () => {
     // A graph where the routes come into some cards in another order than their starts lie in.
     const links: Readonly<Record<string, readonly string[]>> = {
