@@ -232,3 +232,32 @@ export const WentBack: Story = {
     mode: 'summary',
   },
 };
+
+/** Choices of any length: each button is as wide as its text, and a long one goes on to more lines. */
+export const LongChoices: Story = {
+  name: 'Dlouhé volby',
+  args: {
+    draft: {
+      ...SAMPLE_DRAFT,
+      nodes: SAMPLE_DRAFT.nodes.map((node) =>
+        node.id === FIVE_STEPS.start
+          ? {
+              ...node,
+              choices: [
+                { ...node.choices[0]!, label: 'zatlačím mu oči a pomodlím se za něj' },
+                { ...node.choices[0]!, label: 'nedotknu se ho' },
+                {
+                  ...node.choices[0]!,
+                  label:
+                    'kleknu si do sněhu vedle něj a dlouho se dívám, jestli se přece jen nepohne',
+                },
+                { ...node.choices[0]!, label: '' },
+              ],
+            }
+          : node,
+      ),
+    },
+    play: { ...FIVE_STEPS, choices: [] },
+    mode: 'content',
+  },
+};

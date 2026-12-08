@@ -99,6 +99,11 @@ export interface LayoutInput {
    */
   readonly alignEnds?: boolean;
   /**
+   * The nodes of one level start on one line, whatever their sizes: side by side in a row when the
+   * graph runs down. Off by default, when each lies in its level by its edges in and out.
+   */
+  readonly alignLevels?: boolean;
+  /**
    * How many times as large the labels are drawn as `labelSize` says, so the layout keeps room
    * for them at that size; 1 by default.
    */
@@ -166,6 +171,9 @@ export const labelSize = (text: string, icon = true) => {
     height: LABEL_LINE_HEIGHT * lines.length,
   };
 };
+
+/** The side of a level its nodes start at, by the graph's direction. */
+const LEVEL_START = { DOWN: 'TOP', RIGHT: 'LEFT' } as const;
 
 /**
  * How nodes and edges are spaced and routed. ELK does not pass these down, so a group gets them
@@ -240,6 +248,7 @@ export const layoutBoxes = async ({
   finalPorts = new Map(),
   direction = 'DOWN',
   alignEnds = false,
+  alignLevels = false,
   labelGrow = 1,
   options: extra = {},
 }: LayoutInput): Promise<BoxLayout> => {
@@ -247,8 +256,13 @@ export const layoutBoxes = async ({
   const grouped = new Set(groups.flatMap((group) => group.members));
   const options = { ...LAYOUT_OPTIONS, 'elk.direction': direction, ...extra };
   const lastLayer = new Set(alignEnds ? final : []);
-  const layer = (id: string) =>
-    lastLayer.has(id) ? { 'elk.layered.layering.layerConstraint': 'LAST' } : {};
+  const layer = (id: string) => {
+    return {
+      ...(lastLayer.has(id) ? { 'elk.layered.layering.layerConstraint': 'LAST' } : {}),
+      ...(alignLevels ? { 'elk.alignment': LEVEL_START[direction] } : {}),
+    };
+  };
+
   const box = ({ id, width, height, ports }: LayoutNode): ElkNode => {
     if (ports === undefined) {
       return { id, width, height, layoutOptions: layer(id) };

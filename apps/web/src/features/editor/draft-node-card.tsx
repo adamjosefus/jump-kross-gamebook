@@ -20,8 +20,11 @@ import { SummaryProse } from './prose';
 import { readStateOf } from './reading';
 import { SegmentEditor } from './segment-editor';
 
-/** The card's width; its height follows the text, up to `maxHeight`. */
-export const CARD_WIDTH = 320;
+/**
+ * The card's width; its height follows the text, up to `maxHeight`, and the summary from afar,
+ * which no height of the text cuts.
+ */
+export const CARD_WIDTH = 400;
 
 /**
  * The largest the summary grows from afar, in the canvas's pixels; a card that follows its text is
@@ -299,16 +302,12 @@ export const RemoveButton = ({
 };
 
 /**
- * Whether the node is marked read in the reading: a green tick, or an orange dot when it changed
- * since; nothing for a node not read.
+ * Whether the node is marked read in the reading, as the reading's own mark shows it: a tick in a
+ * circle of the text's color, or an orange dot when the node changed since; nothing for a node not
+ * read. It sits on the card's top right corner, as large on the screen at any zoom of the canvas,
+ * which sets `--zoom-out`, so it takes no room from the text and shows close up and from afar.
  */
-const ReadSign = ({
-  node,
-  className,
-}: {
-  readonly node: DraftNode;
-  readonly className?: string;
-}) => {
+const ReadSign = ({ node }: { readonly node: DraftNode }) => {
   const state = readStateOf(node);
   if (state === 'unread') {
     return null;
@@ -319,19 +318,19 @@ const ReadSign = ({
     <span
       role='img'
       aria-label={text}
-      title={text}
       className={cn(
-        'flex size-4 shrink-0 items-center justify-center rounded-full',
+        // Over the resize handles, but no target itself: the corner still resizes the card.
+        'pointer-events-none absolute top-0 right-0 z-20 flex size-5 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border',
         state === 'read'
-          ? 'bg-emerald-600 text-white dark:bg-emerald-500'
-          : 'border border-orange-500',
-        className,
+          ? 'border-foreground bg-foreground text-background'
+          : 'border-orange-500 bg-card',
       )}
+      style={{ scale: 'var(--zoom-out, 1)' }}
     >
       {state === 'read' ? (
-        <IconCheck className='size-[70%]' stroke={3} />
+        <IconCheck className='size-3' stroke={3} />
       ) : (
-        <span className='size-[45%] rounded-full bg-orange-500' />
+        <span className='size-2 rounded-full bg-orange-500' />
       )}
     </span>
   );
@@ -545,7 +544,7 @@ export interface DraftNodeCardProps {
   readonly start?: boolean;
   /** What is wrong with the node, shown by a warning sign; nothing for a node in order. */
   readonly problems?: readonly DraftProblem[];
-  /** The text scrolls inside the card above this height. */
+  /** The text scrolls inside the card above this height; the summary from afar may be higher. */
   readonly maxHeight?: number;
   /** What writing into the card changes; without it the card is only read. */
   readonly edit?: CardEdit;
@@ -623,12 +622,8 @@ export const DraftNodeCard = ({
       )}
       style={{
         width,
-        // A height set by hand holds; else the card follows its text up to `maxHeight`.
-        ...(size?.height === undefined
-          ? maxHeight === undefined
-            ? {}
-            : { maxHeight }
-          : { height: size.height }),
+        // A height set by hand holds; else the card follows its text and its summary from afar.
+        ...(size?.height === undefined ? {} : { height: size.height }),
       }}
     >
       {/* Room around the card, from the outside of its border, that counts as over it, so its
@@ -643,7 +638,9 @@ export const DraftNodeCard = ({
       />
       {/* The close look and the room of the summary from afar in one cell: a card that follows its
         text is as high as the higher of the two. The room is of the summary at its largest, with
-        the signs its lines flow round, so it shows whole at any size it takes. */}
+        the sign its lines flow round, so it shows whole at any size it takes. Only the close look
+        is held to `maxHeight`: a long summary makes the card as high as it needs, or it would be
+        cut from afar, where the card is read the most. */}
       <div className='grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]'>
         <div
           aria-hidden
@@ -651,14 +648,17 @@ export const DraftNodeCard = ({
           style={{ fontSize: FAR_SUMMARY_MAX }}
         >
           {problems.length > 0 && <span className={FAR_SIGN} />}
-          {readStateOf(node) !== 'unread' && <span className={FAR_SIGN} />}
           {node.summary === '' ? NO_SUMMARY : <CardSummary summary={node.summary} />}
         </div>
         <div
           className={cn(
-            'flex min-h-0 flex-col transition-opacity duration-300 [grid-area:1/1]',
+            // As high as the cell at least, so in a card higher for its summary it fills the card;
+            // the percentage counts only once the row has its height, not while it is sized.
+            'flex min-h-full flex-col transition-opacity duration-300 [grid-area:1/1]',
             far && 'opacity-0',
           )}
+          // The text scrolls above `maxHeight`, unless a height set by hand holds.
+          style={size?.height === undefined && maxHeight !== undefined ? { maxHeight } : undefined}
         >
           <div className='flex items-center gap-2 px-3 pt-2.5 font-mono text-2xs leading-4 text-muted-foreground'>
             <span
@@ -675,7 +675,6 @@ export const DraftNodeCard = ({
               <span className='rounded-md bg-muted px-1.5 py-0.5'>konec</span>
             )}
             {problems.length > 0 && <ProblemSign problems={problems} className='size-4' />}
-            <ReadSign node={node} className='ml-auto' />
           </div>
           <div className='flex flex-col gap-1 px-3 pt-1'>
             <div
@@ -730,7 +729,6 @@ export const DraftNodeCard = ({
           }}
         >
           {problems.length > 0 && <ProblemSign problems={problems} className={FAR_SIGN} />}
-          <ReadSign node={node} className={FAR_SIGN} />
           {node.summary === '' ? (
             <span className='text-foreground/20'>{NO_SUMMARY}</span>
           ) : (
@@ -753,6 +751,7 @@ export const DraftNodeCard = ({
             onResize={edit.onResize}
           />
         ))}
+      <ReadSign node={node} />
       {/* On the bottom edge, where the edges start; over the summary too. */}
       {places.groups.map((group) => (
         <DotPill key={group.members[0]} center={group.center} far={far}>

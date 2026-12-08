@@ -154,6 +154,8 @@ const layoutPass = (
     direction: 'DOWN',
     // Every end on one level, so the story's ends read side by side, where the author asks for it.
     alignEnds,
+    // The cards of one level in a row, their top edges on one line, however high each is.
+    alignLevels: true,
     // The labels are drawn larger than laid out; the room kept for them is that large too.
     labelGrow: LABEL_GROW,
     options: {
@@ -161,6 +163,12 @@ const layoutPass = (
       // Each card over the middle of what it leads to, so the graph spreads to both sides; the
       // default placement keeps the cards to the left of their branches, and it grows to the right.
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+      // The order of the cards in a level is only searched for, from a number of random starts,
+      // and the few tries of the default leave the nodes two cards lead to shuffled together, with
+      // edges crossing for nothing. More tries, and among orders as good the one closest to the
+      // draft's own order of nodes and choices, keep the cards a node leads to side by side.
+      'elk.layered.thoroughness': '100',
+      'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
       ...spacedGaps(spacing),
     },
     nodes: draft.nodes.map((node) => {

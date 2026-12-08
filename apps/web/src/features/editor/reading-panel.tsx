@@ -207,8 +207,8 @@ const NodeBody = ({ node, mode }: { readonly node: DraftNode; readonly mode: Rea
 };
 
 /**
- * The choices of the node the reading stands on, right under it, one short white button each with
- * its text (keys 1–9 take them in order), with the summary of the node it leads to in its tooltip. A
+ * The choices of the node the reading stands on, right under it, one white button each, as wide as
+ * its text and on as many lines as it takes, none of it cut (keys 1–9 take them in order), with the summary of the node it leads to in its tooltip. A
  * choice into a node already on the way shows a loop, one into a node read a dot. The draft has no
  * logic, so every choice is offered.
  */
@@ -240,20 +240,20 @@ const ChoiceList = ({
 
   const onWay = new Set(walk.nodes.map((step) => step.id));
   return (
-    <ol className='mt-3 grid grid-cols-2 gap-1' aria-label='Volby'>
+    <ol className='mt-3 flex flex-wrap gap-1' aria-label='Volby'>
       {node.choices.map((choice, index) => {
         const target = draft.nodes.find((candidate) => candidate.id === choice.to);
         const state = target === undefined ? 'unread' : readStateOf(target);
         return (
           // Choices have no id; their order is all there is.
           // oxlint-disable-next-line react/no-array-index-key
-          <li key={index}>
+          <li key={index} className='max-w-full'>
             <button
               type='button'
               disabled={target === undefined}
               title={target === undefined ? 'Uzel v konceptu není' : target.summary}
               className={cn(
-                'flex w-full items-center gap-2 rounded-md border bg-background px-2 py-1 text-left text-sm tracking-wide shadow-xs hover:bg-muted disabled:opacity-50',
+                'flex max-w-full items-center gap-2 rounded-md border bg-background px-2 py-1 text-left text-sm tracking-wide shadow-xs hover:bg-muted disabled:opacity-50',
                 index === onward && 'border-muted-foreground',
               )}
               onClick={() => {
@@ -262,7 +262,7 @@ const ChoiceList = ({
             >
               <span
                 className={cn(
-                  'min-w-0 flex-1 truncate',
+                  'min-w-0 wrap-break-word',
                   choice.label.trim() === '' && 'text-muted-foreground',
                 )}
               >

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import * as React from 'react';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 
@@ -104,6 +105,13 @@ const CHURCH: DraftNode = {
   choices: [{ label: 'Jít dál', to: 'x' }],
 };
 
+/** The summary from afar at its largest, as the canvas makes it when zoomed far out. */
+const largestSummary = (Story: React.ComponentType) => (
+  <div className='[--zoom-out-soft:2]'>
+    <Story />
+  </div>
+);
+
 /**
  * From afar with the summary as large as it gets, which the canvas reaches when zoomed far out: the
  * card keeps room for the whole summary beside its warning sign, and no word is hyphenated.
@@ -111,11 +119,29 @@ const CHURCH: DraftNode = {
 export const FarLargest: Story = {
   name: 'Zdálky, největší písmo',
   args: { node: CHURCH, far: true, problems: ['loose'] },
-  decorators: [
-    (Story) => (
-      <div className='[--zoom-out-soft:2]'>
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [largestSummary],
+};
+
+const GARDEN: DraftNode = {
+  id: 'zahrada',
+  summary:
+    'Stojím v bylinkové zahradě.\nCircator drží bratry na okraji.\nK tělu vede jediná řada stop. Jeho.\nLeží ve sněhu. Žádná rána, žádná krev, jako by usnul.\nOči má otevřené, skelné. Dívají se do nebe, ale už nic nevidí.\nV ruce svírá snítku šalvěje.',
+  segments: [{ text: 'Sníh křupe pod nohama.\n\nNikdo nemluví.\n\nCircator se křižuje.' }],
+  choices: [{ label: 'Jít blíž', to: 'x' }],
+};
+
+/**
+ * A summary higher than the canvas lets the card's text grow (`maxHeight`): the card is as high
+ * as the summary at its largest, so from afar none of it is cut.
+ */
+export const FarLongSummary: Story = {
+  name: 'Zdálky, shrnutí vyšší než plátno',
+  args: { node: GARDEN, far: true, maxHeight: 300 },
+  decorators: [largestSummary],
+};
+
+/** The same card close up: its content fills the card the summary made higher. */
+export const CloseLongSummary: Story = {
+  name: 'Zblízka, shrnutí vyšší než plátno',
+  args: { node: GARDEN, maxHeight: 300 },
 };

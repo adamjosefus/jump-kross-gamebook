@@ -510,3 +510,23 @@ export const stampChanges = (previous: Draft, next: Draft, at: string): Draft =>
 
   return { ...next, nodes };
 };
+
+/**
+ * The draft `imported` as it replaces `previous`: a node the draft already has with the same
+ * content, by its id, stays as it was, with its time of change, its reading and its card's size;
+ * any other keeps the time it brings, or gets `at` when it brings none.
+ */
+export const importOver = (previous: Draft, imported: Draft, at: string): Draft => {
+  const before = new Map(previous.nodes.map((node) => [node.id, node]));
+  return {
+    ...imported,
+    nodes: imported.nodes.map((node) => {
+      const old = before.get(node.id);
+      if (old !== undefined && contentOf(old) === contentOf(node)) {
+        return old;
+      }
+
+      return node.updatedAt === undefined ? { ...node, updatedAt: at } : node;
+    }),
+  };
+};
