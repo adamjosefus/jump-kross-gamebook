@@ -176,15 +176,15 @@
       "choices": [
         {
           "label": "",
-          "to": "sexta_refektar_kamarad"
+          "to": "sexta_refektar_ji_se"
         }
       ],
-      "updatedAt": "2026-12-07T19:53:04.267Z",
-      "readAt": "2026-12-07T19:53:54.267Z"
+      "updatedAt": "2026-12-08T19:21:16.875Z",
+      "readAt": "2026-12-08T19:25:15.492Z"
     },
     {
-      "id": "sexta_refektar_kamarad",
-      "summary": "Sexta, refektář. Kamarád si ke mně přisedne.\nKamarád: „Prosím tě, o tom, co víš, nikomu neříkej.“\nJá: „O čem?“\nPo jídle musím někoho požádat, aby mě přijal.",
+      "id": "sexta_refektar_ji_se",
+      "summary": "Sexta, refektář. Jí se mlčky, bratr lektor předčítá z Řehole.",
       "segments": [
         {
           "text": ""
@@ -192,19 +192,177 @@
       ],
       "choices": [
         {
-          "label": "požádám celeráře",
-          "to": "celerar_mistr_nemam_cas"
+          "label": "",
+          "to": "rozhlizim_se_po"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:21:16.875Z",
+      "readAt": "2026-12-08T19:25:45.513Z"
+    },
+    {
+      "id": "rozhlizim_se_po",
+      "summary": "Rozhlížím se po refektáři.\nCelerář, bratr Corrado. Spravuje sýpky, sklepy, pole i vesnice kláštera.\nJí rychle a očima počítá, kolik chleba zbylo v košících.\nJeho miska je plnější než ostatní.",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "sakristian_bratr_teodoro"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:23:48.674Z",
+      "readAt": "2026-12-08T19:25:44.742Z"
+    },
+    {
+      "id": "sakristian_bratr_teodoro",
+      "summary": "Sakristián, bratr Teodoro. Stará se o kostel, svíce a posvátné nádoby\na v noci budí bratry. Mě dnes nevzbudil.\nSkoro nejí, prsty má od vosku. Podívá se na mě a uhne pohledem.",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "u_opatova_stolu_sedi"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:23:48.674Z",
+      "readAt": "2026-12-08T19:25:50.492Z"
+    },
+    {
+      "id": "u_opatova_stolu_sedi",
+      "summary": "U opatova stolu sedí host, františkán bratr Gualtiero.\nPřijel kvůli sněmu o chudobě Krista a opat ho pověřil vyšetřováním.\nVíno, které nám Řehole dovoluje, odsune. Jí jen chleba.",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "hospitar_bratr_isidoro"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:23:48.674Z",
+      "readAt": "2026-12-08T19:25:57.774Z"
+    },
+    {
+      "id": "hospitar_bratr_isidoro",
+      "summary": "Hospitář, bratr Isidoro, se stará o hosty a poutníky.\nObsluhuje u opatova stolu a sám nejí.\nDo nešpor se jeden z nich musí stát mým mistrem.",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "celerar"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:23:48.674Z",
+      "readAt": "2026-12-08T19:25:56.908Z"
+    },
+    {
+      "id": "celerar",
+      "summary": "Celerář?",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "zkusím někoho jiného",
+          "to": "sakristian"
         },
         {
-          "label": "požádám františkána",
-          "to": "frantiskan_si_me_dlouho"
+          "label": "požádám celeráře",
+          "to": "celerar_mistr_nemam_cas"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:21:16.875Z",
+      "readAt": "2026-12-08T19:26:30.258Z"
+    },
+    {
+      "id": "sakristian",
+      "summary": "Sakristián?",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "zkusím někoho jiného",
+          "to": "zbyva_host_nebo_hospitar"
         },
         {
           "label": "požádám sakristiána",
           "to": "sakristian_ovsemze_te"
         }
       ],
-      "updatedAt": "2026-12-07T19:53:04.267Z"
+      "updatedAt": "2026-12-08T19:21:16.875Z"
+    },
+    {
+      "id": "zbyva_host_nebo_hospitar",
+      "summary": "Zbývá host, nebo hospitář.",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "požádám františkána",
+          "to": "frantiskan_nejsem_z"
+        },
+        {
+          "label": "požádám hospitáře",
+          "to": "hospitar_vezmu_te_budes"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:21:16.875Z"
+    },
+    {
+      "id": "frantiskan_nejsem_z",
+      "summary": "Františkán: „Nejsem z vašeho řádu, synu. Přijmout tě nemůžu.\nPopros bratra hospitáře, stará se o mě. Budeš mi pak nablízku.“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "hospitar_vezmu_te_budes"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:21:16.875Z"
+    },
+    {
+      "id": "hospitar_vezmu_te_budes",
+      "summary": "Hospitář: „Vezmu tě. Budeš sloužit našemu hostu,\nbratru františkánovi. Potřebuje písaře.\nJestli to dovolí otec opat.“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "zeptám se opata",
+          "to": "opat_dobra_ale_u_nespor"
+        },
+        {
+          "label": "nezeptám se a začnu psát hned",
+          "to": "pisu_pro_frantiskana_bez"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:21:16.875Z"
     },
     {
       "id": "celerar_mistr_nemam_cas",
@@ -415,8 +573,40 @@
       "updatedAt": "2026-12-04T22:42:46.446Z"
     },
     {
+      "id": "opat_dobra_ale_u_nespor",
+      "summary": "Opat: „Dobrá. Ale u nešpor budeš stát\nmezi bratry, ne vedle něj.“",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "frantiskan_si_me_dlouho"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:21:16.875Z"
+    },
+    {
+      "id": "pisu_pro_frantiskana_bez",
+      "summary": "Píšu pro františkána bez svolení.\nKdyby to opat zjistil…",
+      "segments": [
+        {
+          "text": ""
+        }
+      ],
+      "choices": [
+        {
+          "label": "",
+          "to": "frantiskan_si_me_dlouho"
+        }
+      ],
+      "updatedAt": "2026-12-08T19:21:16.875Z"
+    },
+    {
       "id": "frantiskan_si_me_dlouho",
-      "summary": "Františkán si mě dlouho prohlíží.\nFrantiškán: „Než ti odpovím… kde jsi byl v noci, synu?“",
+      "summary": "Františkán si mě dlouho prohlíží.\nFrantiškán: „Kde jsi byl v noci, synu?“",
       "segments": [
         {
           "text": ""
@@ -432,7 +622,7 @@
           "to": "ja_v_kostele_s_ostatnimi_2"
         }
       ],
-      "updatedAt": "2026-12-07T19:53:04.267Z"
+      "updatedAt": "2026-12-08T19:21:16.875Z"
     },
     {
       "id": "ja_spal_jsem_zaspal_jsem_2",
@@ -445,10 +635,10 @@
       "choices": [
         {
           "label": "",
-          "to": "frantiskan_nejsem_z"
+          "to": "v_infirmariu_najdu"
         }
       ],
-      "updatedAt": "2026-12-07T19:53:04.267Z"
+      "updatedAt": "2026-12-08T19:21:16.875Z"
     },
     {
       "id": "ja_v_kostele_s_ostatnimi_2",
@@ -461,62 +651,10 @@
       "choices": [
         {
           "label": "",
-          "to": "frantiskan_nejsem_z"
-        }
-      ],
-      "updatedAt": "2026-12-07T19:53:04.267Z"
-    },
-    {
-      "id": "frantiskan_nejsem_z",
-      "summary": "Františkán: „Nejsem z vašeho řádu.\nMůžeš mi psát, jestli to opat dovolí.“",
-      "segments": [
-        {
-          "text": ""
-        }
-      ],
-      "choices": [
-        {
-          "label": "zeptám se opata",
-          "to": "opat_dobra_ale_u_nespor"
-        },
-        {
-          "label": "nezeptám se a začnu psát hned",
-          "to": "pisu_pro_frantiskana_bez"
-        }
-      ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
-    },
-    {
-      "id": "opat_dobra_ale_u_nespor",
-      "summary": "Opat: „Dobrá. Ale u nešpor budeš stát\nmezi bratry, ne vedle něj.“",
-      "segments": [
-        {
-          "text": ""
-        }
-      ],
-      "choices": [
-        {
-          "label": "",
           "to": "v_infirmariu_najdu"
         }
       ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
-    },
-    {
-      "id": "pisu_pro_frantiskana_bez",
-      "summary": "Píšu pro františkána bez svolení.\nKdyby to opat zjistil…",
-      "segments": [
-        {
-          "text": ""
-        }
-      ],
-      "choices": [
-        {
-          "label": "",
-          "to": "v_infirmariu_najdu"
-        }
-      ],
-      "updatedAt": "2026-12-04T22:42:46.446Z"
+      "updatedAt": "2026-12-08T19:21:16.875Z"
     },
     {
       "id": "v_infirmariu_najdu",
